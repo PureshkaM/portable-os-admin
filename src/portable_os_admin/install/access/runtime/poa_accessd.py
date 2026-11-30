@@ -396,7 +396,7 @@ class Service:
                    f"--setenv=HOME={account.pw_dir}", f"--setenv=XAUTHORITY={account.pw_dir}/.Xauthority",
                    "--", *argv]
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT)
+                                stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C"})
         self.work_process = proc
 
         def finish():

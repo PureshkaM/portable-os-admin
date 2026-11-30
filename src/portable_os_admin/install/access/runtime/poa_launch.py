@@ -143,7 +143,13 @@ def session_error(kind: str, returncode: int, output: list[str]) -> str:
     for line in reversed(output):
         if line.startswith("POA-ERROR: "):
             return line[len("POA-ERROR: "):]
-    if kind != "rdp" or returncode < 128:
+    if kind != "rdp":
+        return ""
+    # systemd-run может вернуть 1 ещё до запуска FreeRDP. Отличаем его
+    # сообщение от низких кодов выхода уже запущенного клиента.
+    if returncode == 1 and any(line.startswith("Failed to start transient service unit:") for line in output):
+        return "Локальная служба не смогла запустить клиент RDP."
+    if returncode < 128:
         return ""
     text = "\n".join(output)
     for markers, reason in RDP_REASONS:

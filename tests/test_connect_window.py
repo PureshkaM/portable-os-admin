@@ -164,6 +164,12 @@ def test_a_normal_end_of_session_is_not_an_error():
     assert launch.session_error("rdp", 12, []) == ""
 
 
+def test_systemd_start_failure_is_not_reported_as_a_normal_rdp_disconnect():
+    output = ["Failed to start transient service unit: Connection reset by peer"]
+    assert launch.session_error("rdp", 1, output) == "Локальная служба не смогла запустить клиент RDP."
+    assert launch.session_error("rdp", 0, output) == ""
+
+
 def test_own_wrappers_name_the_reason_themselves():
     """Обёртка VNC пишет причину строкой POA-ERROR -- окно показывает её как есть."""
     output = ["(poa_vnc.py): Gtk-WARNING: …", "POA-ERROR: Неверный пользователь или пароль."]
