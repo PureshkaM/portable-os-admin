@@ -17,6 +17,7 @@ import importlib.resources
 import os
 import tempfile
 import subprocess
+import sys
 import re
 import time
 import uuid
@@ -38,7 +39,7 @@ from .backends.base import (
     SERVICE_KEY_DIR,
 )
 from .command_runner import BOOTSTRAP_TIMEOUT, CommandPlan, CommandResult, CommandRunner
-from . import distribution, overlay
+from . import distribution, medium_initrd, overlay, verity
 from . import integrity
 from . import medium
 from .devices import BlockDevice, DeviceLister, busy_holders, check_install_eligible, check_kernel_device, reserve_writer
@@ -87,6 +88,11 @@ def slot_cfg(root_hash: str, serial: int) -> str:
     if not (len(root_hash) == 64 and all(c in "0123456789abcdef" for c in root_hash)):
         raise InstallError("корневой хеш образа не похож на sha256")
     return f"set poa_roothash={root_hash}\nset poa_serial={int(serial)}\n"
+
+
+def _release_verity_archive(directory: str, metadata: distribution.DistributionMetadata) -> bytes:
+    blocks = verity.data_blocks(distribution.archive_path(directory, metadata))
+    return medium_initrd.verity_parameters_archive(blocks, metadata.verity_salt, metadata.verity_root_hash)
 
 
 #: Где установка с образа собирает дистрибутив (Э10): постоянный временный
@@ -475,7 +481,10 @@ class OSInstaller:
         warnings = self._check_arch(backend, config)
         if not dry_run:
             # Сборке нужен упаковщик, а не распаковщик: носителя здесь нет.
-            check_tools_available([*backend.required_tools(), "mksquashfs", "veritysetup"])
+            tools = [*backend.required_tools(), "mksquashfs"]
+            if backend.name != "redos":
+                tools.append("veritysetup")
+            check_tools_available(tools)
 
         build_id = crypto.new_short_id()
         root = os.path.join(destination, f"rootfs-{build_id}")
@@ -614,11 +623,22 @@ class OSInstaller:
             # каждом чтении. Считается один раз здесь, на диске администратора,
             # а не на каждом носителе по USB.
             self._progress.step("Дерево проверки образа (dm-verity)")
-            verity = os.path.join(destination, distribution.VERITY_NAME)
-            result = run(["veritysetup", "format", archive, verity], timeout=BOOTSTRAP_TIMEOUT)
             metadata.verity = distribution.VERITY_NAME
-            metadata.verity_root_hash = (distribution.parse_root_hash(result.stdout)
-                                         if not dry_run else "0" * 64)
+            tree = os.path.join(destination, metadata.verity)
+            if backend.name == "redos":
+                # В дочернем процессе, чтобы отмена сборки остановила и хеширование.
+                result = run([
+                    sys.executable, "-c",
+                    "import sys; from portable_os_admin.install.verity import format_image; "
+                    "print(*format_image(*sys.argv[1:]))",
+                    archive, tree,
+                ], timeout=BOOTSTRAP_TIMEOUT)
+                root_hash, salt = result.stdout.split() if not dry_run else ("0" * 64, "0" * 64)
+                metadata.verity_root_hash, metadata.verity_salt = root_hash, salt
+            else:
+                result = run(["veritysetup", "format", archive, tree], timeout=BOOTSTRAP_TIMEOUT)
+                metadata.verity_root_hash = (distribution.parse_root_hash(result.stdout)
+                                             if not dry_run else "0" * 64)
 
         # Номер выпуска (Э4): растёт со временем сборки -- носитель не даст
         # откатиться на выпуск с меньшим номером.
@@ -628,9 +648,9 @@ class OSInstaller:
         if not dry_run:
             _, digest = distribution.write_checksum(archive)
             metadata.sha256 = digest
-            distribution.write_metadata(destination, metadata)
             if generic_initramfs:
                 self._write_release(destination, root, metadata)
+            distribution.write_metadata(destination, metadata)
         return metadata
 
     def _write_release(self, destination: str, root: str, metadata) -> None:
@@ -665,7 +685,10 @@ class OSInstaller:
         import shutil
 
         shutil.copyfile(os.path.join(boot, kernel), os.path.join(destination, "vmlinuz"))
-        shutil.copyfile(os.path.join(boot, initrd), os.path.join(destination, "initrd.img"))
+        release_initrd = os.path.join(destination, "initrd.img")
+        shutil.copyfile(os.path.join(boot, initrd), release_initrd)
+        if metadata.verity_salt:
+            medium_initrd.append_archive(release_initrd, _release_verity_archive(destination, metadata))
 
         def entry(name: str) -> dict:
             path = os.path.join(destination, name)
@@ -770,12 +793,15 @@ class OSInstaller:
         # Версии оболочек приехали вместе с дистрибутивом: образа здесь уже нет.
         self._image = _DeployedImage(metadata.desktop_versions or {})
         warnings = self._check_arch(backend, config)
+        verity_archive = b""
         if not dry_run:
             unpacking = ["mount", "umount", "cp"] if distribution.is_squashfs(metadata.archive) else ["tar"]
             check_tools_available([*backend.required_tools(), *unpacking])
             # Before anything is erased. This is the whole point of doing it
             # here rather than discovering a truncated archive mid-unpack.
             distribution.verify_archive(directory, metadata)
+            if metadata.verity_salt:
+                verity_archive = _release_verity_archive(directory, metadata)
 
         # До стирания, а не на последнем шаге. Дистрибутив без загрузчика для
         # RHEL-семейства бесполезен: собрать его на месте нечем, grub2-install
@@ -808,7 +834,7 @@ class OSInstaller:
             try:
                 self._deploy(
                     device, config, backend, identity, user_passphrase, plan, state,
-                    directory=directory, metadata=metadata,
+                    directory=directory, metadata=metadata, verity_archive=verity_archive,
                     dry_run=dry_run, confirm_device=confirm_device,
                 )
             except Exception as exc:  # noqa: BLE001 - re-raised below
@@ -834,7 +860,7 @@ class OSInstaller:
 
     def _deploy(
         self, device, config, backend, identity, user_passphrase, plan, state,
-        *, directory, metadata, dry_run, confirm_device,
+        *, directory, metadata, dry_run, confirm_device, verity_archive=b"",
     ) -> None:
         run = lambda argv, **kw: self._run(argv, plan, dry_run, confirm_device, **kw)  # noqa: E731
         layout = identity.layout
@@ -896,6 +922,9 @@ class OSInstaller:
         run(["mkdir", "-p", slot_boot])
         run(["sh", "-c", slot_files_script(overlay.LOWER_MOUNT + "/boot", slot_boot)],
             timeout=BOOTSTRAP_TIMEOUT)
+        if verity_archive:
+            # Тот же архив, которым дополняли подписанный initrd для обновления A/B.
+            medium_initrd.append_archive(f"{slot_boot}/initrd.img", verity_archive)
         run(["sh", "-c",
              f"cd {overlay.LOWER_MOUNT}/boot && "
              f"for d in */; do [ -d \"$d\" ] && cp -a \"$d\" {layout.mount_root}/boot/; done; true"],
@@ -1857,8 +1886,6 @@ class OSInstaller:
         """
         if not getattr(config.disk, "system_image", True):
             return False
-        from . import medium_initrd
-
         run = lambda argv, **kw: self._run(argv, plan, dry_run, confirm, **kw)  # noqa: E731
         self._progress.step("Сборка общего initramfs")
         for relative, content in backend.boot_config_files(config).items():
@@ -1882,8 +1909,6 @@ class OSInstaller:
     def _write_medium_initrd(self, backend, identity, config, plan, dry_run, confirm_device) -> None:
         """Второй initrd носителя рядом с ядром (Э2): `/poa/env`, соль и
         запросы восстановления, у Debian -- строка корня для cryptroot."""
-        from . import medium_initrd
-
         layout = identity.layout
         env = recovery_env(config, identity.media_id, layout.luks_uuid, layout.mapper_name,
                            layout.images_uuid)

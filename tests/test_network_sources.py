@@ -70,7 +70,7 @@ def test_redos_takes_enabled_repositories_from_the_release_package(monkeypatch):
     ))
     backend = get_backend("redos")
     backend.bind_install_source("file:///mnt/image", "8.0", arch="x86_64")
-    backend.bind_network(_config(target_os="redos"), "/mnt/image", "/target")
+    backend.bind_network(_config(target_os="redos", network_packages=True), "/mnt/image", "/target")
     argv = backend.system_upgrade_command("/target")
     joined = " ".join(argv)
     assert "--repofrompath=poa-net-base,https://repo1.red-soft.ru/redos/8.0c/x86_64/os" in joined
@@ -104,7 +104,7 @@ def cert_image(monkeypatch):
 ])
 def test_redos_certified_image_enables_only_signed_certified_repos(cert_image, release, mirror, host):
     cert_image.append(repo_metadata.Repo("extra", "https://elsewhere.example/os"))
-    config = _config(target_os="redos", arch="amd64", release=release, mirror=mirror)
+    config = _config(target_os="redos", arch="amd64", release=release, mirror=mirror, network_packages=True)
     backend = get_backend("redos")
     backend.prepare_package_sources(config, image_mountpoint="/mnt/image")
     backend.bind_install_source("file:///mnt/image", "8.0", arch="x86_64")
@@ -132,7 +132,7 @@ def test_redos_certified_image_enables_only_signed_certified_repos(cert_image, r
     "http://repo1.red-soft.ru/redos/8.0c/x86_64/os",
 ])
 def test_redos_certified_image_rejects_unverified_mirrors(cert_image, mirror):
-    config = _config(target_os="redos", arch="amd64", release="8.0", mirror=mirror)
+    config = _config(target_os="redos", arch="amd64", release="8.0", mirror=mirror, network_packages=True)
     backend = get_backend("redos")
     with pytest.raises(InstallError, match="официальное HTTPS-зеркало"):
         backend.prepare_package_sources(config, image_mountpoint="/mnt/image")
@@ -141,7 +141,8 @@ def test_redos_certified_image_rejects_unverified_mirrors(cert_image, mirror):
 def test_redos_certified_image_can_build_offline_but_checks_the_key_for_network_repos(cert_image):
     updates = cert_image.pop()
     cert_image.append(repo_metadata.Repo(updates.repo_id, updates.baseurl, "file:///some-other-key"))
-    config = _config(target_os="redos", arch="amd64", release="8.0c", network_packages=False)
+    config = _config(target_os="redos", arch="amd64", release="8.0c")
+    assert not config.network_packages
     backend = get_backend("redos")
     backend.prepare_package_sources(config, image_mountpoint="/mnt/image")
     backend.bind_network(config, "/mnt/image", "/target")
@@ -157,7 +158,7 @@ def test_redos_mirror_reuses_the_distribution_key(monkeypatch):
         repo_metadata.Repo("base", "https://x/os", "file:///etc/pki/rpm-gpg/RPM-GPG-KEY-RED-SOFT"),))
     backend = get_backend("redos")
     backend.bind_install_source("file:///mnt/image", "8.0", arch="x86_64")
-    backend.bind_network(_config(target_os="redos", mirror="https://repo.corp/redos/8.0c/x86_64/os"),
+    backend.bind_network(_config(target_os="redos", mirror="https://repo.corp/redos/8.0c/x86_64/os", network_packages=True),
                          "/mnt/image", "/target")
     joined = " ".join(backend.system_upgrade_command("/target"))
     assert "--repofrompath=poa-mirror,https://repo.corp/redos/8.0c/x86_64/os" in joined
@@ -185,7 +186,7 @@ def test_redos_drops_the_kernel_left_from_the_image_after_upgrade(monkeypatch):
         repo_metadata.Repo("base", "https://x/os", "file:///etc/pki/rpm-gpg/RPM-GPG-KEY-RED-SOFT"),))
     backend = get_backend("redos")
     backend.bind_install_source("file:///mnt/image", "8.0", arch="x86_64")
-    backend.bind_network(_config(target_os="redos"), "/mnt/image", "/target")
+    backend.bind_network(_config(target_os="redos", network_packages=True), "/mnt/image", "/target")
     script = backend.old_kernels_command("/target")[-1]
     assert "sort -V" in script and "rpm --root /target -qf" in script
     # Из rpm -qf -- только успешный ответ: текст ошибки в dnf remove недопустим.

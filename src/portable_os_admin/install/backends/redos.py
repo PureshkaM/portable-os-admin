@@ -776,9 +776,9 @@ class RedOSInstallBackend(InstallBackend):
             "efibootmgr",
             "dracut",
             "cryptsetup",
-            # Корень -- образ слота под dm-verity (Э3b); в семействе Fedora
-            # veritysetup -- отдельный пакет, в образ сам не приходит.
-            "veritysetup",
+            # Открытие dm-verity на двух loop-устройствах в ранней загрузке.
+            "device-mapper",
+            "util-linux",
             # attr (setfattr) -- метка SELinux корня на tmpfs верхнего слоя в
             # initramfs. Без пакета `inst_multiple -o` молча пропускал утилиту,
             # и `/` получал unlabeled_t (журнал носителя: «метка корня не
@@ -986,7 +986,7 @@ class RedOSInstallBackend(InstallBackend):
             "    # утилиту, если пакета attr не было.\n"
             "    inst_multiple setfattr\n"
             "    # Корень -- образ слота под dm-verity (Э3b).\n"
-            "    inst_multiple veritysetup sed\n"
+            "    inst_multiple dmsetup losetup sed\n"
             '    inst_hook cmdline 30 "$moddir/poa-overlay-parse.sh"\n'
             '    inst_hook mount 90 "$moddir/poa-overlay-hook.sh"\n'
             "}\n"
@@ -1015,7 +1015,8 @@ class RedOSInstallBackend(InstallBackend):
             "fi\n"
         )
         body = overlay_mode.boot_script(
-            layout.mapper_name, overlay_mode.ROOTMNT_DRACUT, mount_container=True, selinux=True
+            layout.mapper_name, overlay_mode.ROOTMNT_DRACUT,
+            mount_container=True, selinux=True, use_dmsetup=True,
         )
         # Хук монтирования вызывается на любом носителе, где включён модуль, а
         # его первая строка -- проверка, что корень наш. Чужой корень (носитель

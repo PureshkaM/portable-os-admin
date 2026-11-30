@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 from portable_os_admin.config.schema import InstallConfig
+from portable_os_admin.errors import InstallError
 from portable_os_admin.install import medium_initrd
 from portable_os_admin.install.backends import get_backend
 from portable_os_admin.install.backends.constants import RECOVERY_INITRAMFS_DIR
@@ -41,6 +42,23 @@ def test_the_archive_is_reproducible():
     one = medium_initrd.medium_archive("A=1\n", b"s", "r\n")
     assert one == medium_initrd.medium_archive("A=1\n", b"s", "r\n")
     assert len(one) % 512 == 0
+
+
+def test_verity_parameters_are_bound_to_the_initrd(tmp_path):
+    salt, root_hash = "ab" * 32, "cd" * 32
+    archive = medium_initrd.verity_parameters_archive(4097, salt, root_hash)
+    initrd = tmp_path / "initrd.img"
+    initrd.write_bytes(b"compressed initrd!!!")
+    medium_initrd.append_archive(str(initrd), archive)
+
+    base = b"compressed initrd!!!"
+    assert initrd.read_bytes() == base + b"\0" * (-len(base) % 4) + archive
+    assert f"4097 {salt} {root_hash}\n".encode("ascii") in archive
+    assert medium_initrd.VERITY_PARAMETERS.lstrip("/").encode("ascii") in archive
+    with pytest.raises(InstallError):
+        medium_initrd.verity_parameters_archive(0, salt, root_hash)
+    with pytest.raises(InstallError):
+        medium_initrd.verity_parameters_archive(4097, "$untrusted", root_hash)
 
 
 @pytest.mark.parametrize("family", ["debian", "redos"])

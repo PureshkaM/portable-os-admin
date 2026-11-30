@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Ткач — приложение администратора системы «Шлейф»
 
 License:        MIT
@@ -19,6 +19,8 @@ Requires:       polkit
 Requires:       parted
 Requires:       gdisk
 Requires:       cryptsetup
+# Сборка дерева dm-verity для РЕД ОС через системную библиотеку из ISO.
+Requires:       cryptsetup-libs
 Requires:       dnf
 Requires:       attr
 # The installer creates the target's filesystems and erases the medium itself,

@@ -820,6 +820,8 @@ class InstallConfig:
         config.remote_access = RemoteAccessConfig(enabled=False)
         config.packages = []
         config.system_tasks = []
+        if target_os == "redos":
+            config.network_packages = False
         # Зеркало -- часть минимальной конфигурации, а не поле, которое
         # администратор обязан заполнить руками. Адрес знает семейство: у
         # Debian он один на все выпуски, у РЕД ОС включает выпуск и

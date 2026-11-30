@@ -434,6 +434,7 @@ def test_config_wizard_creates_and_validates(gui_app, tmp_path):
     wizard.target_os_var.set("redos")
     wizard._on_target_os_changed()
     assert wizard.release_var.get() == "8.0c"
+    assert not wizard.network_packages_var.get()
 
     _allow_an_application(app, wizard)
     _advance_to(app, wizard, "Проверка и сохранение")
@@ -441,6 +442,7 @@ def test_config_wizard_creates_and_validates(gui_app, tmp_path):
     wizard._run_validation()
     app.update()
     assert wizard.config.validation_status == "valid", wizard.config.validation_errors
+    assert not wizard.config.network_packages
 
     wizard._go_next()  # finish: save + navigate to configs list
     app.update()

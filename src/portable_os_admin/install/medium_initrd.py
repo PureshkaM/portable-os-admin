@@ -22,6 +22,7 @@ RECOVERY_INITRAMFS_DIR = "/poa"
 #: Имя второго архива на разделе загрузки, рядом с ядром.
 ARCHIVE_NAME = "poa-medium.img"
 ENV_PATH = f"{RECOVERY_INITRAMFS_DIR}/env"
+VERITY_PARAMETERS = f"{RECOVERY_INITRAMFS_DIR}/verity"
 
 #: Строка, с которой начинается каждый загрузочный скрипт, знающий о носителе.
 #: `set -a` -- чтобы значения дошли и до дочерних скриптов (регистрация,
@@ -89,6 +90,28 @@ def newc_archive(files: dict[str, tuple[bytes, int]]) -> bytes:
         ino += 1
     out += _newc_entry("TRAILER!!!", 0, b"", 0)
     return out + b"\0" * (-len(out) % 512)
+
+
+def verity_parameters_archive(data_blocks: int, salt: str, root_hash: str) -> bytes:
+    """Параметры корня РЕД ОС в общем, подписываемом initramfs выпуска."""
+    from ..errors import InstallError
+    from .verity import MAX_DATA_BLOCKS
+
+    if not 1 <= data_blocks <= MAX_DATA_BLOCKS:
+        raise InstallError("недопустимый размер образа dm-verity")
+    for value in (salt, root_hash):
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise InstallError("неверная соль или корневой хеш dm-verity")
+    data = f"{data_blocks} {salt} {root_hash}\n".encode("ascii")
+    return newc_archive({VERITY_PARAMETERS: (data, 0o400)})
+
+
+def append_archive(path: str, archive: bytes) -> None:
+    """Добавляет выровненный cpio после основного, возможно сжатого initramfs."""
+    with open(path, "r+b") as handle:
+        handle.seek(0, 2)
+        handle.write(b"\0" * (-handle.tell() % 4))
+        handle.write(archive)
 
 
 def medium_archive(env_text: str, recovery_salt: bytes, requests: str,

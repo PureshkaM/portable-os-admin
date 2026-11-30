@@ -227,6 +227,14 @@ class ConfigWizardFrame(WizardFrame):
             editable=True,
         )
         self.mirror_var = tk.StringVar(value=self.config.mirror)
+        self.network_packages_var = tk.BooleanVar(value=self.config.network_packages)
+        self._package_source_os = self.config.target_os
+        self._package_source_choices = {}
+        ttk.Checkbutton(
+            form, text="Пакеты и обновления из сети при сборке",
+            variable=self.network_packages_var,
+        ).grid(row=row, column=1, sticky="w", pady=4)
+        row += 1
         if self.expert_mode:
             # Адрес репозитория знает само семейство, и по умолчанию он верный.
             # Спрашивать его у того, кто собирает обычный носитель, значит
@@ -367,6 +375,10 @@ class ConfigWizardFrame(WizardFrame):
     def _on_target_os_changed(self) -> None:
         target_os = self.target_os_var.get()
         self.os_description_var.set(_os_description(target_os))
+        if target_os != self._package_source_os:
+            self._package_source_choices[self._package_source_os] = self.network_packages_var.get()
+            self.network_packages_var.set(self._package_source_choices.get(target_os, target_os != "redos"))
+            self._package_source_os = target_os
         # The release list belongs to the chosen OS: leaving Debian suite names
         # on offer after picking RedOS would invite exactly the mistake the list
         # exists to prevent.
@@ -392,6 +404,7 @@ class ConfigWizardFrame(WizardFrame):
         self.config.target_os = self.target_os_var.get()
         self.config.release = self.release_var.get().strip()
         self.config.mirror = self.mirror_var.get().strip()
+        self.config.network_packages = self.network_packages_var.get()
         # "как у этой машины" is the label for an empty value, which is what
         # the schema means by "same architecture as the host".
         chosen_arch = self.arch_var.get()

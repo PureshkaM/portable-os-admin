@@ -206,6 +206,8 @@ class DistributionMetadata:
     #: доверяется: с Э4/Э5 он входит в подписанный выпуск.
     verity: str = ""
     verity_root_hash: str = ""
+    #: Соль для initramfs РЕД ОС. Старые выпуски читают заголовок дерева.
+    verity_salt: str = ""
     #: Номер выпуска (Э4): растёт; по нему носитель не даёт откатиться.
     release_serial: int = 0
     #: Emulation note when the root was built for a foreign architecture, so
