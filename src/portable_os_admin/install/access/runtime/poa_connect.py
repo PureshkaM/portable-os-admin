@@ -289,7 +289,7 @@ class ConnectWindow(Gtk.Window):
         box.add(entry)
         exit_hint = self._label(
             "Перед отключением заблокируйте сеанс средствами удалённой системы. "
-            "Когда появится экран разблокировки, нажмите Ctrl+Alt+D."
+            "Когда появится экран разблокировки, нажмите × на верхней панели FreeRDP."
         )
         exit_hint.set_max_width_chars(45)
         exit_hint.set_margin_top(8)

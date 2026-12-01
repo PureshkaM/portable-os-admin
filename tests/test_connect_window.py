@@ -31,6 +31,7 @@ RDP = {"id": "ws1", "type": "rdp", "host": "10.0.0.5", "port": 3389, "user": "iv
 def test_rdp_password_goes_through_stdin_not_argv():
     argv, needs_password = launch.client_command(RDP)
     assert needs_password and "/from-stdin" in argv
+    assert "/floatbar" in argv
     assert not any("/p:" in a for a in argv)
     assert "/f" in argv and "/sec:nla" in argv and "/d:CORP" in argv
     assert f"/cert:fingerprint:sha256:{'ab' * 32}" in argv
@@ -76,54 +77,60 @@ def _fake_service(path: str, answers: dict) -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
+@pytest.fixture
+def connect_module(monkeypatch):
+    connect = _load("poa_connect")
+    # Тесты уничтожают окно без запуска основного цикла GTK.
+    monkeypatch.setattr(connect.Gtk, "main_quit", lambda *_args: None)
+    return connect
+
+
 @pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен экран (xvfb-run)")
 @pytest.mark.parametrize("status,page", [
     ({"authorized": False}, "wait"),
     ({"authorized": True, "activated": False}, "activate"),
     ({"authorized": True, "activated": True}, "totp"),
 ])
-def test_window_picks_the_page_from_the_service_state(tmp_path, monkeypatch, status, page):
+def test_window_picks_the_page_from_the_service_state(tmp_path, monkeypatch, status, page, connect_module):
     path = str(tmp_path / "s.sock")
     _fake_service(path, {"status": status})
     monkeypatch.setattr(launch, "SOCKET", path)
     monkeypatch.setattr(launch.ask, "__defaults__", (path, 120.0))
-    connect = _load("poa_connect")
-    window = connect.ConnectWindow()
+    window = connect_module.ConnectWindow()
     assert window.stack.get_visible_child_name() == page
     window.destroy()
 
 
 @pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен экран (xvfb-run)")
-def test_rdp_password_dialog_shows_how_to_lock_before_disconnect(monkeypatch):
+def test_rdp_password_dialog_shows_how_to_lock_before_disconnect(monkeypatch, connect_module):
     monkeypatch.setattr(launch, "ask", lambda request, timeout=5: {
         "authorized": True, "activated": True,
     })
-    connect = _load("poa_connect")
-    window = connect.ConnectWindow()
+    window = connect_module.ConnectWindow()
     labels = []
 
     def cancel_dialog(dialog):
         labels.extend(
             child.get_text() for child in dialog.get_content_area().get_children()
-            if isinstance(child, connect.Gtk.Label) and child.get_visible()
+            if isinstance(child, connect_module.Gtk.Label) and child.get_visible()
         )
-        return connect.Gtk.ResponseType.CANCEL
+        return connect_module.Gtk.ResponseType.CANCEL
 
-    monkeypatch.setattr(connect.Gtk.Dialog, "run", cancel_dialog)
+    monkeypatch.setattr(connect_module.Gtk.Dialog, "run", cancel_dialog)
     try:
         assert window._ask_password(RDP) is None
         assert ("Перед отключением заблокируйте сеанс средствами удалённой системы. "
-                "Когда появится экран разблокировки, нажмите Ctrl+Alt+D.") in labels
+                "Когда появится экран разблокировки, нажмите × на верхней панели FreeRDP.") in labels
     finally:
         window.destroy()
 
 
 @pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен экран (xvfb-run)")
-def test_window_reports_disconnection_and_unconfirmed_remote_lock(monkeypatch):
+def test_window_reports_disconnection_and_unconfirmed_remote_lock(monkeypatch, connect_module):
     monkeypatch.setattr(launch, "ask", lambda request, timeout=5: {
         "authorized": True, "activated": True,
     })
-    window = _load("poa_connect").ConnectWindow()
+    window = connect_module.ConnectWindow()
     try:
         window._session_over()
         assert window.stack.get_visible_child_name() == "again"

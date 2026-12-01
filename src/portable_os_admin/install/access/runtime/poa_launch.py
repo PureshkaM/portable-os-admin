@@ -87,7 +87,7 @@ def client_command(target: dict) -> tuple[list[str], bool]:
         argv = [freerdp_binary(), f"/v:{target['host']}:{target['port']}",
                 f"/u:{target.get('user', '')}", "/f",
                 f"/sec:{'tls' if target.get('security') == 'tls' else 'nla'}", "/from-stdin",
-                "/dynamic-resolution", "-decorations",
+                "/dynamic-resolution", "/floatbar", "-decorations",
                 # Домен -- всегда, даже пустой: иначе /from-stdin спрашивает
                 # сначала домен, пароль уходит в него, а сам пароль получает
                 # EOF (живая загрузка 02.10.2026: ERRCONNECT_CONNECT_CANCELLED).

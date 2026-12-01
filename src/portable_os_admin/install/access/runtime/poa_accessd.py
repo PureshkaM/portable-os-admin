@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import base64
 import collections
-import re
 import http.client
 import json
 import os
 import pwd
+import re
 import shutil
 import socket
 import struct
@@ -70,6 +70,10 @@ PORTAL_SECONDS = 600
 #: Поправлять часы, если расходятся с сервером больше чем на столько секунд:
 #: OpenVPN-клиент проверяет сроки сертификата шлюза.
 CLOCK_SKEW = 300
+# systemd открывает файл в памяти, а пароль FreeRDP получает через одноразовый
+# канал. Закрываем исходный дескриптор в оболочке и в клиенте до чтения пароля.
+RDP_STDIN = ('exec 3<&0 0</dev/null; /usr/bin/cat <&3 3<&- | "$@" 3<&- & '
+             'client=$!; exec 3<&-; wait "$client"')
 
 
 def load_config() -> dict:
@@ -389,32 +393,63 @@ class Service:
         target = self.grant["target"]
         argv, needs_password = poa_launch.client_command(target)
         unit = f"poa-work-{self.session_id}"
-        command = ["systemd-run", "--quiet", "--collect", "--wait", "--pipe",
+        command = ["systemd-run", "--collect", "--wait",
                    "--service-type=exec", f"--unit={unit}", f"--uid={account.pw_uid}",
                    "-p", "BindsTo=poa-accessd.service", "-p", "After=poa-accessd.service",
                    "-p", "NoNewPrivileges=yes", f"--setenv=DISPLAY={display}",
-                   f"--setenv=HOME={account.pw_dir}", f"--setenv=XAUTHORITY={account.pw_dir}/.Xauthority",
-                   "--", *argv]
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C"})
+                   f"--setenv=HOME={account.pw_dir}", f"--setenv=XAUTHORITY={account.pw_dir}/.Xauthority"]
+        # РЕД ОС 8 отклоняет передачу канала через systemd-run --pipe и его
+        # открытие через StandardInput=file:. Файл в памяти systemd открывает.
+        secret = None
+        try:
+            if needs_password:
+                secret = os.fdopen(os.memfd_create("poa-rdp"), "wb")
+                os.fchmod(secret.fileno(), 0o600)
+                secret.write(password.encode("utf-8") + b"\n")
+                secret.flush()
+                command.extend(("-p", f"StandardInput=file:/proc/{os.getpid()}/fd/{secret.fileno()}"))
+                argv = ["/bin/sh", "-c", RDP_STDIN, "poa-rdp-stdin", *argv]
+            command.extend(("-p", "StandardOutput=journal",
+                            "-p", "StandardError=inherit", "--", *argv))
+            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C"})
+        except Exception:
+            if secret is not None:
+                secret.close()
+            raise
         self.work_process = proc
 
         def finish():
-            tail = collections.deque(maxlen=50)
+            lines = collections.deque(maxlen=50)
             try:
-                with proc.stdin:
-                    if needs_password:
-                        proc.stdin.write(password.encode("utf-8") + b"\n")
+                with proc.stdout:
+                    for raw in proc.stdout:
+                        line = raw.decode("utf-8", "replace").rstrip()
+                        lines.append(line)
+                        if secret is not None and line.startswith("Running as unit:"):
+                            # Type=exec: менеджер уже открыл stdin процесса.
+                            secret.close()
+                result = proc.wait()
             except OSError:
-                pass
-            with proc.stdout:
-                for raw in proc.stdout:
-                    tail.append(raw.decode("utf-8", "replace").rstrip())
-            result = proc.wait()
+                lines.append("Failed to start transient service unit: local I/O error")
+                result = 1
+            finally:
+                if secret is not None:
+                    secret.close()
+            details = list(lines)
+            if result not in (0, 12):
+                try:
+                    report = self.run(["journalctl", "--no-pager", "-o", "cat", "-n", "50",
+                                       "-u", f"{unit}.service"], check=False, capture_output=True,
+                                      encoding="utf-8", errors="replace", timeout=5)
+                    details.extend(report.stdout.splitlines())
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
             with self.lock:
                 if self.work_process is proc:
-                    self.work_process = None
-                    self.work_result = poa_launch.session_error(target["type"], result, list(tail))
+                    self.work_result = poa_launch.session_error(target["type"], result, details)
+                    if result in (0, 12) and not self.work_result:
+                        self.work_process = None
                     self.disconnect()
 
         threading.Thread(target=finish, daemon=True).start()
