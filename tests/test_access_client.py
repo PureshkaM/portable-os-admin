@@ -8,7 +8,7 @@ import secrets
 
 import pytest
 
-from portable_os_admin.admin import access_client, revocation_client
+from portable_os_admin.admin import access_actions, access_client, revocation_client
 
 _spec = importlib.util.spec_from_file_location(
     "access_server_harness", pathlib.Path(__file__).with_name("test_access_server.py"))
@@ -47,7 +47,7 @@ def test_commands_in_quick_succession_get_increasing_numbers(setup):
     server, client = setup
     for name in ("a", "b", "c"):
         client.group(name)
-    client.distribution("d1", "debian", "amd64", 2)
+    client.distribution("d1", "redos", "x86_64", 2)
     client.assign("a", "d1")
     client.allow_vm("b", True)
 
@@ -81,26 +81,25 @@ def _container(client):
     events = []
     return SimpleNamespace(
         data=SimpleNamespace(revocation_server_url=client.url),
+        find_media=lambda _media_id: None,
         admin_authority_secret=client.seed,
         record_event=lambda *args: events.append(args), events=events)
 
 
-def _dist(tmp_path, serial, family="debian", signed=True):
+def _dist(tmp_path, serial, family="redos", signed=True, arch="x86_64"):
     import json
 
-    directory = tmp_path / f"dist-{serial}-{family}-{'s' if signed else 'u'}"
+    directory = tmp_path / f"dist-{serial}-{family}-{arch}-{'s' if signed else 'u'}"
     directory.mkdir()
     for name in ("rootfs.squashfs", "rootfs.verity", "vmlinuz", "initrd.img"):
         (directory / name).write_bytes(name.encode() * 10)
-    release = {"employee_profile": "graphical-v1", "serial": serial, "family": family, "arch": "amd64", "layout": 3}
+    release = {"employee_profile": "graphical-v1", "serial": serial, "family": family, "arch": arch, "layout": 3}
     document = {"release": release, **({"signer": {"cert": {}}} if signed else {})}
     (directory / "release.json").write_text(json.dumps(document))
     return str(directory)
 
 
 def test_a_distribution_is_published_as_a_release_line(setup, tmp_path):
-    from portable_os_admin.admin import access_actions
-
     _server, client = setup
     container = _container(client)
     with pytest.raises(access_actions.AccessActionError, match="не подписан"):
@@ -112,11 +111,11 @@ def test_a_distribution_is_published_as_a_release_line(setup, tmp_path):
     access_actions.set_min_serial(container, "kiosk", 5)
     line = access_actions.overview(container)["distributions"][0]
     assert (line["id"], line["family"], line["releases"], line["min_serial"]) == \
-        ("kiosk", "debian", [5], 5)
+        ("kiosk", "redos", [5], 5)
     with pytest.raises(access_actions.AccessActionError, match="не новее"):
         access_actions.publish_distribution(container, _dist(tmp_path, 4), "kiosk")
     with pytest.raises(access_actions.AccessActionError, match="не подходит"):
-        access_actions.publish_distribution(container, _dist(tmp_path, 6, family="redos"), "kiosk")
+        access_actions.publish_distribution(container, _dist(tmp_path, 6, arch="aarch64"), "kiosk")
     # Публикация следующего выпуска не сбрасывает требование «не ниже».
     access_actions.publish_distribution(container, _dist(tmp_path, 6), "kiosk")
     line = access_actions.overview(container)["distributions"][0]
@@ -124,13 +123,11 @@ def test_a_distribution_is_published_as_a_release_line(setup, tmp_path):
 
 
 def test_groups_assignment_and_vm_policy_round_trip(setup):
-    from portable_os_admin.admin import access_actions
-
     server, client = setup
     device = harness.Device(server)
     server.register(device.media, device.key)
     container = _container(client)
-    client.distribution("kiosk", "debian", "amd64", 3)
+    client.distribution("kiosk", "redos", "x86_64", 3)
     access_actions.create_group(container, "dept", "root")
     access_actions.assign(container, "root", "kiosk")
     access_actions.set_vm_policy(container, "dept", True)
@@ -143,6 +140,29 @@ def test_groups_assignment_and_vm_policy_round_trip(setup):
     assert next(g for g in access_actions.overview(container)["groups"]
                 if g["id"] == "dept")["allow_vm"] is None
     assert len(container.events) == 5
+
+
+@pytest.mark.parametrize("action,args", [
+    (access_actions.issue_activation, ()),
+    (access_actions.set_targets, ([],)),
+    (access_actions.unblock, ()),
+    (access_actions.move_media, ("root",)),
+])
+def test_debian_media_access_cannot_be_changed(action, args, monkeypatch):
+    from types import SimpleNamespace
+
+    container = SimpleNamespace(find_media=lambda _: SimpleNamespace(target_os="debian"))
+    monkeypatch.setattr(access_actions, "client", lambda _: pytest.fail("отправлен запрос серверу"))
+
+    with pytest.raises(access_actions.AccessActionError, match="только.*РЕД ОС"):
+        action(container, "a1b2c3d4-00000001", *args)
+
+
+def test_legacy_debian_release_cannot_be_published_locally(tmp_path, monkeypatch):
+    monkeypatch.setattr(access_actions, "client", lambda _: pytest.fail("отправлен запрос серверу"))
+
+    with pytest.raises(access_actions.AccessActionError, match="только.*РЕД ОС"):
+        access_actions.publish_distribution(None, _dist(tmp_path, 5, family="debian"), "legacy")
 
 
 def test_target_pins_are_normalized_or_refused(tmp_path):

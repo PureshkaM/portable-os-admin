@@ -45,7 +45,7 @@ def make_config():
     """
     from portable_os_admin.config import InstallConfig
 
-    def _make(name: str = "stick1", target_os: str = "debian") -> InstallConfig:
+    def _make(name: str = "stick1", target_os: str = "redos") -> InstallConfig:
         return InstallConfig.create_default(name, target_os)
 
     return _make
@@ -53,7 +53,7 @@ def make_config():
 
 @pytest.fixture
 def make_employee_config(make_config):
-    def make(name="stick1", target_os="debian"):
+    def make(name="stick1", target_os="redos"):
         config = make_config(name, target_os)
         config.profile = "kiosk"
         config.kiosk.enabled = True

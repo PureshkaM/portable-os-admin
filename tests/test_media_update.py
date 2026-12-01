@@ -17,9 +17,9 @@ FILES = {"rootfs.squashfs": b"image" * 1000, "rootfs.verity": b"tree" * 10,
 KEYS = {"rootfs.squashfs": "image", "rootfs.verity": "verity", "vmlinuz": "kernel", "initrd.img": "initrd"}
 
 
-def _payload(serial, family="debian"):
+def _payload(serial, family="redos", arch="x86_64"):
     body = {"employee_profile": "graphical-v1", "kind": "poa-release", "format": 1, "serial": serial, "name": "kiosk", "family": family,
-            "arch": "amd64", "layout": 3, "verity_root_hash": "ab" * 32}
+            "arch": arch, "layout": 3, "verity_root_hash": "ab" * 32}
     for name, data in FILES.items():
         body[KEYS[name]] = {"file": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
     return body
@@ -97,10 +97,32 @@ def test_an_older_or_foreign_release_is_refused_before_touching_the_medium(mediu
     publish(_payload(10))
     with pytest.raises(media_update.MediaUpdateError, match="не новее"):
         _write(anchors, esp, boot, images, dist)
-    publish(_payload(11, family="redos"))
+    publish(_payload(11, arch="aarch64"))
     with pytest.raises(media_update.MediaUpdateError, match="несовместим"):
         _write(anchors, esp, boot, images, dist)
     assert not (boot / "slot-b").exists()
+
+
+def test_legacy_debian_release_cannot_be_loaded_or_written(medium):
+    anchors, publish, esp, boot, images, dist = medium
+    legacy = _payload(11, family="debian")
+    publish(legacy)
+
+    with pytest.raises(media_update.MediaUpdateError, match="только.*РЕД ОС"):
+        media_update.load_release(str(dist), anchors, b"")
+    with pytest.raises(media_update.MediaUpdateError, match="только.*РЕД ОС"):
+        media_update.write_slot(str(dist), legacy, str(esp), str(boot), str(images))
+
+    assert grubenv.read(str(esp / "EFI/poa/grubenv")) == {"poa_good": "a"}
+    assert not (boot / "slot-b").exists() and not (images / "slot-b").exists()
+
+
+def test_a_debian_medium_cannot_be_updated_even_with_a_redos_release(medium):
+    _anchors, _publish, esp, boot, _images, _dist = medium
+    (boot / "slot-a" / "release.json").write_text(json.dumps({"release": _payload(10, family="debian")}))
+
+    with pytest.raises(media_update.MediaUpdateError, match="только.*РЕД ОС"):
+        media_update.plan(str(esp), str(boot), _payload(11))
 
 
 def test_a_release_signed_by_a_stranger_is_refused(medium):

@@ -29,8 +29,8 @@ def session(tmp_path):
 
 @pytest.fixture
 def kiosk_config():
-    config = InstallConfig.create_baseline("kiosk-stick", "debian")
-    config.release = "trixie"
+    config = InstallConfig.create_baseline("kiosk-stick")
+    config.release = "8.0c"
     config.packages = ["mate-calc"]
     config.kiosk = KioskConfig(enabled=True)
     ConfigManager().validate(config)
@@ -197,7 +197,7 @@ def _deployable(directory, kiosk_config):
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real archive")
     metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        kiosk_config, release="8.0c", arch="x86_64", rootfs_bytes=1024, emulated=False
     )
     metadata.sha256 = distribution.sha256_of(str(archive))
     _as_v3(metadata)
@@ -219,6 +219,18 @@ def test_the_installer_refuses_a_distribution_whose_signature_is_broken(
             big_device, str(directory), b"user-passphrase", dry_run=True, confirm_device="/dev/sdb"
         )
     assert "подпись" in str(error.value)
+
+
+def test_a_signed_debian_release_cannot_be_written(session, kiosk_config, big_device, tmp_path, monkeypatch):
+    directory = _deployable(tmp_path / "dist", kiosk_config)
+    _edit_metadata(directory, target_os="debian", config={**kiosk_config.to_dict(), "target_os": "debian"})
+    distribution.sign_distribution(str(directory), session.container.admin_secret)
+    installer = OSInstaller(session)
+    monkeypatch.setattr(installer, "check_possible", lambda *_args: pytest.fail("проверка устройства началась"))
+
+    with pytest.raises(InstallError, match="выпуск РЕД ОС"):
+        installer.deploy_distribution(big_device, str(directory), b"user-passphrase", dry_run=True)
+    assert not installer.medium_modified
 
 
 def test_the_installer_refuses_when_the_verdict_changed_after_consent(
@@ -444,7 +456,7 @@ def test_the_build_writes_every_script_it_then_runs(session, kiosk_config, tmp_p
 
 
 def test_building_refuses_an_unvalidated_configuration(session, tmp_path):
-    config = InstallConfig.create_baseline("stick", "debian")  # validation_status unchecked
+    config = InstallConfig.create_baseline("stick")  # validation_status unchecked
 
     with pytest.raises(ConfigValidationError):
         OSInstaller(session).build_distribution(config, str(tmp_path), dry_run=True)
@@ -462,8 +474,8 @@ def test_the_metadata_describes_what_was_built(session, kiosk_config, tmp_path):
 
     assert result.metadata.profile == "kiosk"
     assert result.metadata.desktop_environment == "mate"
-    assert result.metadata.arch == "amd64"
-    assert result.metadata.target_os == "debian"
+    assert result.metadata.arch == "x86_64"
+    assert result.metadata.target_os == "redos"
     # The configuration travels whole, so deployment writes fstab and the
     # account exactly as the build intended.
     assert result.metadata.config["packages"] == ["mate-calc"]
@@ -523,7 +535,7 @@ def test_deploying_generates_the_encryption_afresh(session, kiosk_config, big_de
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real archive")
     metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        kiosk_config, release="8.0c", arch="x86_64", rootfs_bytes=1024, emulated=False
     )
     metadata.sha256 = distribution.sha256_of(str(archive))
     _as_v3(metadata)
@@ -576,7 +588,7 @@ def test_service_volumes_are_mounted_before_the_system_is_copied(
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real archive")
     metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        kiosk_config, release="8.0c", arch="x86_64", rootfs_bytes=1024, emulated=False
     )
     metadata.sha256 = distribution.sha256_of(str(archive))
     _as_v3(metadata)
@@ -611,7 +623,7 @@ def test_two_deployments_get_different_identities(session, kiosk_config, big_dev
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real archive")
     metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        kiosk_config, release="8.0c", arch="x86_64", rootfs_bytes=1024, emulated=False
     )
     metadata.sha256 = distribution.sha256_of(str(archive))
     _as_v3(metadata)
@@ -769,7 +781,7 @@ def test_the_progress_counter_matches_the_real_number_of_steps(session, kiosk_co
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real image")
     metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        kiosk_config, release="8.0c", arch="x86_64", rootfs_bytes=1024, emulated=False
     )
     metadata.sha256 = distribution.sha256_of(str(archive))
     _as_v3(metadata)
@@ -793,6 +805,7 @@ def test_the_progress_counter_matches_the_real_number_of_steps(session, kiosk_co
 def _as_v3(metadata):
     """Дистрибутив разметки v3 (Э2/Э3b): общий initramfs и дерево dm-verity."""
     metadata.generic_initramfs = True
+    metadata.has_bootloader = True
     metadata.verity = distribution.VERITY_NAME
     metadata.verity_root_hash = "ab" * 32
     metadata.release_serial = 1_800_000_000

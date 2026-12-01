@@ -15,8 +15,9 @@ from portable_os_admin.install import integrity
 
 
 class _Record:
-    def __init__(self, media_id, name="", manifest=None, signature=""):
+    def __init__(self, media_id, name="", manifest=None, signature="", target_os="redos"):
         self.media_id = media_id
+        self.target_os = target_os
         self.name = name
         self.label = f"метка {media_id}"
         self.boot_manifest = manifest or {}
@@ -153,3 +154,14 @@ def test_the_medium_is_looked_for_by_volume_uuid_not_by_path(monkeypatch):
     service.connected()
 
     assert asked == [tuple(records)], "опознание получило не те записи"
+
+
+def test_a_debian_medium_cannot_be_updated_by_record(monkeypatch):
+    record = _Record("aaaabbbb-11112222", target_os="debian")
+    service, _, _ = _service([record])
+    monkeypatch.setattr(service, "connected", lambda *_: pytest.fail("установщик начал поиск носителя"))
+
+    with pytest.raises(PortableOSAdminError, match="только.*РЕД ОС"):
+        service.write_release(record, "не открывать")
+
+    assert service.find(record.media_id) is record

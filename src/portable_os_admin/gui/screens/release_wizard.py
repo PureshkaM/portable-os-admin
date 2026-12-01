@@ -432,6 +432,9 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                 )
                 self._apply_step_plan()
                 return True
+        if self.image_info.family != "redos":
+            self.message_bar.error("Выберите установочный образ РЕД ОС.")
+            return False
         if not self.image_info.complete:
             self.message_bar.error(self.image_info.incomplete_reason)
             return False
@@ -441,9 +444,15 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
     def _accept_distribution(self, directory: str) -> bool:
         try:
             metadata = distribution.read_metadata(directory)
+            config = InstallConfig.from_dict(metadata.config)
         except KNOWN_ERRORS as exc:
             self.metadata = None
             self.message_bar.error(str(exc))
+            return False
+        if metadata.target_os != "redos" or config.target_os != "redos":
+            self.metadata = None
+            self.signature_verdict = None
+            self.message_bar.error("Для записи переносного носителя требуется выпуск РЕД ОС.")
             return False
         verdict = distribution.verify_distribution(directory, self.app.container.admin_secret, expected=metadata)
         if not self._accept_signature(verdict):
@@ -454,7 +463,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.directory = directory
         self.metadata = metadata
         self.signature_verdict = verdict
-        self.dist_config = InstallConfig.from_dict(metadata.config)
+        self.dist_config = config
         self.image_path = ""
         self.image_info = None
         self._apply_step_plan()
@@ -557,6 +566,8 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         семейства с ним просто не работает. Сказано по каждой строке, а не одной
         ошибкой постфактум: ответ нужен в момент выбора, а не после него.
         """
+        if config.target_os != "redos":
+            return False, "выдача доступна для РЕД ОС"
         if self.image_info is None:
             return True, "образ не прочитан — проверка при установке"
         expected = IMAGE_FAMILY.get(config.target_os, config.target_os)

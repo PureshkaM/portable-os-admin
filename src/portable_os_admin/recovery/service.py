@@ -45,6 +45,8 @@ class RecoveryService:
 
         if media.is_revoked:
             raise RecoveryDeniedError("Носитель отозван. Выдача кода восстановления запрещена.")
+        if media.target_os != "redos":
+            raise RecoveryDeniedError("Восстановление доступно только для переносных систем на базе РЕД ОС.")
 
         # Дальше -- полный ID из найденной записи, а не тот, что приехал в
         # запросе: код восстановления выводится из «секрет ‖ media_id ‖ слот»,

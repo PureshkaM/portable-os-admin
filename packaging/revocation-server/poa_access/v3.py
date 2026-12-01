@@ -44,6 +44,7 @@ TOTP_FAIL_LIMIT = 10
 BODY_LIMIT = 64 * 1024
 EVENTS_LIMIT = 256 * 1024
 TARGET_TYPES = ("rdp", "vnc")
+PORTABLE_FAMILY = "redos"
 
 FORBIDDEN = {"error": "forbidden"}
 
@@ -237,13 +238,16 @@ def activate(h) -> None:
     run_step(h, step)
 
 
-def _release_info(db, record, status: dict) -> tuple[dict | None, int]:
+def _release_info(db, record) -> tuple[dict | None, int]:
     distribution = Store.effective(db, record["group_id"], "distribution")
     if not distribution:
         return None, 0
-    dist = db.execute("SELECT * FROM distributions WHERE id = ?", (distribution,)).fetchone()
+    dist = db.execute("SELECT min_serial FROM distributions WHERE id = ? AND family = ?",
+                      (distribution, PORTABLE_FAMILY)).fetchone()
+    if dist is None:
+        return None, 0
     latest = Store.latest_release(db, distribution)
-    if dist is None or latest is None:
+    if latest is None:
         return None, 0
     info = {"distribution": distribution, "serial": latest["serial"],
             "min_serial": dist["min_serial"],
@@ -283,7 +287,7 @@ def session(h) -> None:
             raise Refused(401, {"error": "totp"})
         db.execute("UPDATE access SET last_step = ?, fails = 0 WHERE media_id = ?", (step_no, media))
 
-        release, min_serial = _release_info(db, record, status)
+        release, min_serial = _release_info(db, record)
         serial = status.get("serial")
         if release and min_serial and (not isinstance(serial, int) or serial < min_serial):
             Store.log(db, "denied_update_required", media, serial=serial, min_serial=min_serial)
@@ -449,7 +453,7 @@ def _selection(h, action):
         status = json.loads(state["status"])
         if status.get("virt") not in ("none", "", None) and not Store.effective(db, record["group_id"], "allow_vm"):
             _end_mfa(db, media, 403, "virtualization")
-        release, minimum = _release_info(db, record, status)
+        release, minimum = _release_info(db, record)
         if release and minimum and (type(status.get("serial")) is not int or status["serial"] < minimum):
             _end_mfa(db, media, 426, "update_required")
 
@@ -590,7 +594,17 @@ def release_file(h, rest: str) -> None:
             or not NAME_RE.match(parts[2]):
         h.send_error(404, "no such file")
         return
-    path = h.state_dir / "releases" / parts[0] / parts[1] / parts[2]
+    distribution, serial, name = parts
+    with h.store.tx() as db:
+        published = db.execute(
+            "SELECT r.files FROM releases r JOIN distributions d ON d.id = r.distribution"
+            " WHERE r.distribution = ? AND CAST(r.serial AS TEXT) = ? AND d.family = ?",
+            (distribution, serial, PORTABLE_FAMILY),
+        ).fetchone()
+    if published is None or name not in json.loads(published["files"]):
+        h.send_error(404, "no such file")
+        return
+    path = h.state_dir / "releases" / distribution / serial / name
     if not path.is_file():
         h.send_error(404, "no such file")
         return
@@ -754,12 +768,21 @@ def _cmd_media_group(h, db, obj):
     return {}
 
 
+def _require_portable_distribution(db, distribution):
+    if not isinstance(distribution, str) or not NAME_RE.match(distribution):
+        raise Refused(404, {"error": "unknown_distribution"})
+    row = db.execute("SELECT family FROM distributions WHERE id = ?", (distribution,)).fetchone()
+    if row is None:
+        raise Refused(404, {"error": "unknown_distribution"})
+    if row["family"] != PORTABLE_FAMILY:
+        raise Refused(409, {"error": "unsupported_distribution"})
+
+
 def _cmd_assign(h, db, obj):
     _require_group(db, obj.get("group"))
     distribution = obj.get("distribution")
-    if distribution is not None and db.execute("SELECT 1 FROM distributions WHERE id = ?",
-                                               (distribution,)).fetchone() is None:
-        raise Refused(404, {"error": "unknown_distribution"})
+    if distribution is not None:
+        _require_portable_distribution(db, distribution)
     db.execute("UPDATE groups SET distribution = ? WHERE id = ?", (distribution, obj["group"]))
     return {}
 
@@ -778,21 +801,23 @@ def _cmd_distribution(h, db, obj):
     dist = obj.get("id")
     family, arch, layout = obj.get("family"), obj.get("arch"), obj.get("layout")
     min_serial = obj.get("min_serial", 0)
-    if not isinstance(dist, str) or not NAME_RE.match(dist) or family not in ("debian", "redos") \
+    if not isinstance(dist, str) or not NAME_RE.match(dist) or family != PORTABLE_FAMILY \
             or not isinstance(arch, str) or not NAME_RE.match(arch) or not isinstance(layout, int) \
             or not isinstance(min_serial, int) or min_serial < 0:
         raise Refused(400, {"error": "bad_distribution"})
-    db.execute("INSERT INTO distributions (id, family, arch, layout, min_serial) VALUES (?, ?, ?, ?, ?)"
-               " ON CONFLICT(id) DO UPDATE SET family = excluded.family, arch = excluded.arch,"
-               " layout = excluded.layout, min_serial = excluded.min_serial",
-               (dist, family, arch, layout, min_serial))
+    updated = db.execute("INSERT INTO distributions (id, family, arch, layout, min_serial) VALUES (?, ?, ?, ?, ?)"
+                         " ON CONFLICT(id) DO UPDATE SET arch = excluded.arch, layout = excluded.layout,"
+                         " min_serial = excluded.min_serial WHERE distributions.family = excluded.family",
+                         (dist, family, arch, layout, min_serial))
+    # Старые файлы нельзя снова опубликовать переименованием семейства линейки.
+    if updated.rowcount == 0:
+        raise Refused(409, {"error": "unsupported_distribution"})
     return {}
 
 
 def _cmd_release(h, db, obj):
     dist, serial, files = obj.get("distribution"), obj.get("serial"), obj.get("files")
-    if db.execute("SELECT 1 FROM distributions WHERE id = ?", (dist,)).fetchone() is None:
-        raise Refused(404, {"error": "unknown_distribution"})
+    _require_portable_distribution(db, dist)
     if not isinstance(serial, int) or serial <= 0 or not isinstance(files, dict) or not files:
         raise Refused(400, {"error": "bad_release"})
     directory = h.state_dir / "releases" / dist / str(serial)
@@ -960,7 +985,8 @@ def admin_upload(h, rest: str) -> None:
     """PUT /admin/v3/upload/<дистрибутив>/<номер>/<файл>.
 
     Подписывается строка `poa-upload <дистрибутив> <номер> <файл> <sha256> <размер>`.
-    Сервер считает хеш на лету и кладёт файл на место, только если он сошёлся.
+    Сначала администратор регистрирует линейку РЕД ОС. Сервер считает хеш на
+    лету и кладёт файл на место, только если он сошёлся.
     Счётчик не нужен: содержимое адресовано хешем, повтор кладёт то же самое.
     """
     parts = rest.split("/")
@@ -978,6 +1004,12 @@ def admin_upload(h, rest: str) -> None:
     message = f"poa-upload {parts[0]} {parts[1]} {parts[2]} {digest} {size}".encode("ascii")
     if h._admin_signed(message) is None:
         send_json(h, 403, FORBIDDEN)
+        return
+    try:
+        with h.store.tx() as db:
+            _require_portable_distribution(db, parts[0])
+    except Refused as refusal:
+        send_json(h, refusal.code, refusal.body)
         return
     directory = h.state_dir / "releases" / parts[0] / parts[1]
     directory.mkdir(parents=True, exist_ok=True)

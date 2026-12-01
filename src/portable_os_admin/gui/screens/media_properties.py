@@ -108,11 +108,14 @@ class MediaPropertiesWindow(PropertiesWindow):
         # последней идёт вкладка с отдельным действием стирания.
         self._build_facts()
         self._build_integrity()
-        self._build_update()
+        if self.record.target_os == "redos":
+            self._build_update()
         self._build_logs()
-        self._build_exchange()
-        from .media_access import build_access_tab
-        self._access = build_access_tab(self)
+        self._access = None
+        if self.record.target_os == "redos":
+            self._build_exchange()
+            from .media_access import build_access_tab
+            self._access = build_access_tab(self)
         self._build_revoke()
 
         # Том закрывается вместе с окном, и это не мелочь: окно свойств
@@ -169,6 +172,8 @@ class MediaPropertiesWindow(PropertiesWindow):
         if record.is_revoked:
             rows.append(("Отозван", record.revoked_at))
             rows.append(("Причина отзыва", record.revoked_reason))
+        if record.target_os != "redos":
+            rows.append(("Поддержка", "Архивный носитель. Доступны проверка, журналы и отзыв."))
         # Опись загрузчика -- не факт «да/нет», а ответ на вопрос, можно ли
         # вообще проверить целостность этого носителя.
         rows.append(
@@ -333,6 +338,9 @@ class MediaPropertiesWindow(PropertiesWindow):
             metadata = distribution.read_metadata(chosen)
         except Exception as exc:  # noqa: BLE001 - показать, почему каталог не подходит
             self.message_bar.error(f"Это не каталог дистрибутива: {exc}")
+            return
+        if metadata.target_os != "redos":
+            self.message_bar.error("Для обновления подходит только выпуск переносной системы на базе РЕД ОС.")
             return
         if not metadata.release_serial:
             self.message_bar.error("Дистрибутив собран до слотов A/B: выпуска в нём нет.")
@@ -547,6 +555,9 @@ class MediaPropertiesWindow(PropertiesWindow):
             publish_media_state(self, self.media_id, on_published=self._ask_server)
 
     def _restore(self) -> None:
+        if self.record.target_os != "redos":
+            self.message_bar.error("Возврат в работу доступен только для переносных систем на базе РЕД ОС.")
+            return
         with error_guard(self.message_bar):
             self.app.session.container.restore_media(self.media_id)
             self.app.save_container()
@@ -620,7 +631,8 @@ class MediaPropertiesWindow(PropertiesWindow):
             self.revoke_status.set("Состояние: действует")
         # Доступно ровно одно из двух: пометить нечего, если уже помечено.
         self.mark_btn.configure(state=("disabled" if record.is_revoked else "normal"))
-        can_restore = self.app.session.container.can_cancel_local_revocation(self.media_id)
+        can_restore = (record.target_os == "redos"
+                       and self.app.session.container.can_cancel_local_revocation(self.media_id))
         self.restore_btn.configure(state=("normal" if can_restore else "disabled"))
         self._sync_erase_button()
 

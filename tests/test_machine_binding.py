@@ -21,7 +21,7 @@ from portable_os_admin.install.backends import get_backend
 from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
 
-def make_config(target_os: str = "debian", slots: int = 5) -> InstallConfig:
+def make_config(target_os: str = "redos", slots: int = 5) -> InstallConfig:
     config = InstallConfig.create_default("stick", target_os)
     config.machine_binding.slots = slots
     return config
@@ -183,27 +183,8 @@ def test_the_binding_guarantee_is_checked_on_every_boot():
 # ----------------------------------------------------------------------
 # Как это попадает на носитель
 # ----------------------------------------------------------------------
-def test_debian_asks_cryptsetup_to_call_the_keyscript():
-    """У Debian это штатный механизм: update-initramfs сам копирует скрипт."""
-    config = make_config("debian")
-    crypttab = get_backend("debian").config_files(config, layout_for(config))["etc/crypttab"]
-
-    root_row = next(line for line in crypttab.splitlines() if line.startswith("poa-abc12345"))
-    assert f"keyscript=/{mb.KEY_SCRIPT_PATH}" in root_row
-
-
 def test_redos_crypttab_carries_no_keyscript():
-    """`keyscript=` -- интерфейс cryptsetup-initramfs, то есть Debian.
-
-    В RHEL-семействе том открывает хук dracut, а systemd-cryptsetup такой
-    опции не знает. crypttab при этом один на оба семейства, поэтому опция,
-    написанная для одного, молча уезжала на носитель другого -- тот самый
-    класс ошибки, ради которого киоск разнесли по средам 27.08.2026.
-
-    Найдено ревизией собранного носителя 28.08.2026, а не прогоном: дефекты
-    этого дня сидели на границах этапов загрузки, и искать их оказалось
-    дешевле разбором цепочки, чем очередной загрузкой.
-    """
+    """Хук dracut открывает корень с учётом привязки к машине."""
     config = make_config("redos")
     crypttab = get_backend("redos").config_files(config, layout_for(config))["etc/crypttab"]
 
@@ -349,8 +330,8 @@ def test_the_dracut_module_unlocks_inside_initqueue_not_after_it():
 
 def test_the_scripts_reach_the_root_with_an_execute_bit():
     """Скрипт, записанный без права на запуск, не выполнится и промолчит."""
-    config = make_config("debian")
-    files = get_backend("debian").scripted_files(config, layout_for(config))
+    config = make_config()
+    files = get_backend("redos").scripted_files(config, layout_for(config))
 
     assert files[mb.KEY_SCRIPT_PATH][1] == 0o755
     assert files[mb.REGISTER_SCRIPT_PATH][1] == 0o755
@@ -416,66 +397,19 @@ def test_the_attempt_limit_reaches_the_medium_with_binding():
     assert "POA_MAX_ATTEMPTS=1" in mb.dracut_unlock_script(config, "poa-abc")
 
 
-def test_both_families_actually_run_the_registration_step():
-    """Ключ подставить мало -- машину надо ещё и записать.
+def test_registration_runs_after_root_unlock():
+    """Регистрация меняет заголовок открытого LUKS-тома до запуска системы."""
+    config = make_config(slots=2)
+    files = get_backend("redos").recovery_boot_files(layout_for(config), config)
+    module = "usr/lib/dracut/modules.d/90poa-machine"
+    setup, _ = files[f"{module}/module-setup.sh"]
+    assert 'inst_hook pre-pivot 50 "$moddir/poa-machine-register.sh"' in setup
 
-    Найдено прогоном Debian + KDE 01.09.2026: том открылся, рабочий стол
-    поднялся, а машинные keyslot'ы остались пустыми. Регистрацию у РЕД ОС
-    вызывает свой dracut-хук (pre-pivot), а у Debian такого не было вовсе --
-    то есть привязка, включённая в конфигурации, не действовала совсем: фраза
-    открывала бы носитель на любой машине.
-
-    Заметить это можно было только заглянув в заголовок LUKS: снаружи
-    носитель вёл себя как исправный.
-    """
-    from portable_os_admin.install.backends import get_backend
-
-    for target_os in ("redos", "debian"):
-        config = make_config(target_os)
-        config.machine_binding.slots = 2
-        layout = layout_for(config)
-        backend = get_backend(target_os)
-        # Оба источника сразу: у РЕД ОС вызов регистрации живёт в
-        # dracut-модуле (recovery_boot_files), у Debian -- в хуках
-        # initramfs-tools рядом со скриптами привязки. Смотреть надо туда, где
-        # семейство держит запуск, а не туда, где удобнее искать.
-        files = dict(backend.machine_binding_files(config, layout))
-        files.update(backend.recovery_boot_files(layout, config))
-
-        # Проверяется не наличие скрипта -- он кладётся базовым классом и
-        # был на месте у обоих, -- а то, что его кто-то запускает. Первая
-        # версия этого теста ловила именно скрипт и проходила на семействе,
-        # где регистрация не работала вовсе.
-        launchers = [
-            content
-            for path, (content, _mode) in files.items()
-            if path != mb.REGISTER_SCRIPT_PATH
-            and "poa-machine-register" in content
-        ]
-        assert launchers, f"{target_os}: скрипт регистрации никем не запускается"
-
-
-def test_debian_registers_after_the_root_is_unlocked_not_before():
-    """Хук ставится в local-bottom, и это не деталь оформления.
-
-    Регистрация правит заголовок LUKS и требует открытого тома: до
-    разблокировки писать некуда, после передачи управления системе -- уже
-    поздно и опаснее. local-bottom -- ровно то место, где у initramfs-tools
-    корень уже открыт, а система ещё не запущена; у dracut ему соответствует
-    pre-pivot.
-    """
-    from portable_os_admin.install.backends import get_backend
-
-    config = make_config("debian")
-    config.machine_binding.slots = 2
-    files = get_backend("debian").machine_binding_files(config, layout_for(config))
-
-    assert "etc/initramfs-tools/scripts/local-bottom/poa-machine" in files
-    script, _mode = files["etc/initramfs-tools/scripts/local-bottom/poa-machine"]
-    assert 'PREREQ="cryptroot"' in script, "хук может сработать раньше разблокировки"
-    # Пароль берётся из того же места, куда его кладёт keyscript: второй
-    # запрос выглядел бы как сбой.
-    assert "/run/poa-passphrase" in script
+    script, mode = files[f"{module}/poa-machine-register.sh"]
+    assert mode == 0o755
+    assert "cat /run/poa-passphrase" in script
+    assert "cryptsetup luksAddKey" in script
+    assert shell_is_valid(script)
 
 
 def _functions(script: str, *names: str) -> str:

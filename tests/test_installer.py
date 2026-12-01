@@ -30,10 +30,24 @@ def big_removable_device():
 
 
 def test_run_rejects_unvalidated_config(session, big_removable_device):
-    config = InstallConfig.create_default("stick1", "debian")  # validation_status == "unchecked"
+    config = InstallConfig.create_default("stick1")  # validation_status == "unchecked"
     installer = OSInstaller(session)
     with pytest.raises(ConfigValidationError):
         installer.run(big_removable_device, config, b"user-passphrase", dry_run=True)
+
+
+def test_debian_configuration_is_refused_before_build_or_media_checks(session, big_removable_device, tmp_path, monkeypatch):
+    config = InstallConfig.create_baseline("legacy-stick", "debian")
+    config.validation_status = "valid"
+    installer = OSInstaller(session)
+    monkeypatch.setattr(installer, "check_possible", lambda *_args: pytest.fail("проверка устройства началась"))
+
+    with pytest.raises(ConfigValidationError, match="РЕД ОС"):
+        installer.run(big_removable_device, config, b"user-passphrase", dry_run=True)
+    destination = tmp_path / "release"
+    with pytest.raises(ConfigValidationError, match="РЕД ОС"):
+        installer.build_distribution(config, str(destination), dry_run=True)
+    assert not destination.exists()
 
 
 @pytest.mark.parametrize(("path", "mode"), [
@@ -78,7 +92,7 @@ def test_successful_dry_run_produces_media_and_recovery_records(session, big_rem
     installer = OSInstaller(session)
     result = installer.run(big_removable_device, config, b"user-passphrase-123", dry_run=True)
 
-    assert result.media_record.target_os == "debian"
+    assert result.media_record.target_os == "redos"
     # Первый из выданных кодов. Слот зависит от того, сколько машин разрешено:
     # они занимают начало заголовка, восстановления -- весь остаток.
     assert result.recovery_record.slot == machine_binding.recovery_keyslots(config)[0]
@@ -90,7 +104,7 @@ def test_successful_dry_run_produces_media_and_recovery_records(session, big_rem
     assert session.container.find_recovery(result.media_record.media_id, 7) is not None
 
 
-def _plan_argvs(session, make_employee_config, target_os="debian", image_path=""):
+def _plan_argvs(session, make_employee_config, target_os="redos", image_path=""):
     cfgm = ConfigManager()
     config = make_employee_config("stick1", target_os)
     cfgm.validate(config)
@@ -120,7 +134,7 @@ def test_target_system_is_actually_written_onto_the_medium(session, make_employe
     argvs, _ = _plan_argvs(session, make_employee_config)
     flat = [" ".join(a) for a in argvs]
 
-    bootstrap_idx = next(i for i, a in enumerate(argvs) if "debootstrap" in a)
+    bootstrap_idx = next(i for i, a in enumerate(argvs) if "dnf" in a)
     squash_idx = next(i for i, a in enumerate(argvs) if a[0] == "mksquashfs")
     open_idx = next(i for i, a in enumerate(argvs) if a[0] == "cryptsetup" and "luksOpen" in a)
     mapper = argvs[open_idx][3]
@@ -136,10 +150,10 @@ def test_target_system_is_actually_written_onto_the_medium(session, make_employe
 
     # a bootable result needs a kernel, an initramfs that can unlock the root,
     # and a bootloader -- debootstrap/dnf install none of the three
-    assert any("linux-image" in f for f in flat)
-    assert any("cryptsetup-initramfs" in f for f in flat)
-    assert any("update-initramfs" in f for f in flat)
-    assert any("grub-install" in f for f in flat)
+    assert any("kernel" in f for f in flat)
+    assert any("cryptsetup" in f and "dnf" in f for f in flat)
+    assert any("dracut" in f for f in flat)
+    assert any("grub2-efi" in f for f in flat)
 
     # and it needs to know what to mount at boot -- written onto the medium
     mount_root = argvs[mount_idx][-1]
@@ -209,7 +223,7 @@ def test_fstab_and_crypttab_reference_uuids_not_device_names(session):
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1")
     layout = build_media_layout(plan_partitions("/dev/sdb", config.disk), "poa-abc", "/mnt/poa-abc")
     layout.root_uuid = "11111111-1111-1111-1111-111111111111"
     layout.boot_uuid = "22222222-2222-2222-2222-222222222222"
@@ -218,7 +232,7 @@ def test_fstab_and_crypttab_reference_uuids_not_device_names(session):
     layout.exchange_uuid = "66666666-6666-6666-6666-666666666666"
     layout.luks_uuid = "77777777-7777-7777-7777-777777777777"
 
-    files = get_backend("debian").config_files(config, layout)
+    files = get_backend("redos").config_files(config, layout)
     fstab = files["etc/fstab"]
     assert "/dev/sd" not in fstab
     assert f"UUID={layout.root_uuid}\t/\t" in fstab
@@ -234,10 +248,10 @@ def test_locked_account_still_gets_a_way_to_log_in(session):
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1")
     config.account.username = "portable"
     layout = build_media_layout(plan_partitions("/dev/sdb", config.disk), "poa-abc", "/mnt/poa-abc")
-    files = get_backend("debian").config_files(config, layout)
+    files = get_backend("redos").config_files(config, layout)
 
     autologin = files["etc/systemd/system/getty@tty1.service.d/autologin.conf"]
     assert "--autologin portable" in autologin
@@ -330,11 +344,11 @@ def test_crypttab_opens_the_service_volumes_from_that_key_file(session):
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1")
     layout = build_media_layout(plan_partitions("/dev/sdb", config.disk), "poa-abc", "/mnt/poa-abc")
     layout.luks_uuid = "11111111-1111-1111-1111-111111111111"
     layout.logs_luks_uuid = "22222222-2222-2222-2222-222222222222"
-    crypttab = get_backend("debian").config_files(config, layout)["etc/crypttab"]
+    crypttab = get_backend("redos").config_files(config, layout)["etc/crypttab"]
 
     lines = [line for line in crypttab.splitlines() if line and not line.startswith("#")]
     assert len(lines) == 2
@@ -395,8 +409,8 @@ def test_installing_from_the_network_uses_the_configured_mirror(session, make_em
     installer = OSInstaller.__new__(OSInstaller)
     installer._progress = _Progress(None)
     config = make_employee_config()
-    config.mirror = "https://mirror.example.org/debian"
-    config.release = "trixie"
+    config.mirror = "https://mirror.example.org/redos/8.0/x86_64/os"
+    config.release = "8.0"
 
     release, source = installer._prepare_source(
         MountedImage("/nonexistent.iso", mountpoint="/mnt/poa-image-test"),
@@ -405,8 +419,8 @@ def test_installing_from_the_network_uses_the_configured_mirror(session, make_em
         get_backend(config.target_os),
         dry_run=False,
     )
-    assert source == "https://mirror.example.org/debian"
-    assert release == "trixie"
+    assert source == "https://mirror.example.org/redos/8.0/x86_64/os"
+    assert release == "8.0"
 
 
 def test_without_an_image_the_release_has_to_come_from_the_configuration(session, make_employee_config):
@@ -420,7 +434,7 @@ def test_without_an_image_the_release_has_to_come_from_the_configuration(session
     installer = OSInstaller.__new__(OSInstaller)
     installer._progress = _Progress(None)
     config = make_employee_config()
-    config.mirror = "https://mirror.example.org/debian"
+    config.mirror = "https://mirror.example.org/redos/8.0/x86_64/os"
     config.release = ""
 
     with pytest.raises(InstallError, match="выпуск"):
@@ -450,52 +464,12 @@ def test_redos_certified_network_source_requires_an_image(make_employee_config, 
         )
 
 
-def test_the_image_is_visible_from_inside_the_chroot(session, make_employee_config):
-    """debootstrap points the target's sources.list at the URL it was given --
-    file:///mnt/poa-image-<id> -- and that path exists only on the
-    administrator's machine. Without a bind mount into the target tree,
-    apt-get inside the chroot finds no packages at all and the medium ends up
-    with no kernel and no bootloader. Found by running an install from a local
-    image to the end for the first time."""
-    argvs, _ = _plan_argvs(session, make_employee_config, image_path="/images/debian.iso")
-
-    binds = [a for a in argvs if a[0] == "mount" and "--bind" in a and "poa-image-" in a[-1]]
-    assert binds, "the image is never made visible inside the chroot"
-
-    bind = binds[0]
-    source, target = bind[2], bind[3]
-    # same path on both sides, or the file:// URL still does not resolve
-    assert target.endswith(source), f"{target} does not expose {source} at its own path"
-
-    bind_idx = argvs.index(bind)
-    refresh_idx = next(i for i, a in enumerate(argvs) if "apt-get" in a and "update" in a)
-    assert bind_idx < refresh_idx, "the image is mounted after apt has already looked for packages"
-
-
-def test_apt_in_the_chroot_is_told_where_the_packages_are(session, make_employee_config):
-    """After a bootstrap from a local image the target's sources.list is empty:
-    debootstrap writes it for an http mirror and not for a file:// one. Checked
-    on the medium after a real run, where the consequence was "Unable to locate
-    package linux-image-amd64" for every boot package."""
-    argvs, _ = _plan_argvs(session, make_employee_config, image_path="/images/debian.iso")
-    flat = [" ".join(a) for a in argvs]
-
-    write_idx = next(i for i, line in enumerate(flat) if line.startswith("<write-file>") and line.endswith("/etc/apt/sources.list"))
-    refresh_idx = next(i for i, a in enumerate(argvs) if "apt-get" in a and "update" in a)
-    assert write_idx < refresh_idx, "apt is asked for packages before it is told where they are"
-
-
-def test_a_local_image_is_trusted_explicitly_because_it_carries_no_signature():
-    """An installation image has dists/<suite>/Release and no signature over
-    it, and apt drops an unsigned repository entirely rather than warning."""
-    backend = get_backend("debian")
-    _, text = backend.install_time_sources("trixie", "file:///mnt/poa-image-x", ("main", "contrib"))
-    assert "[trusted=yes]" in text
-    assert "main contrib" in text
-
-    # a network mirror is signed, and must not be marked trusted blindly
-    _, text = backend.install_time_sources("trixie", "https://deb.debian.org/debian", ("main",))
-    assert "[trusted=yes]" not in text
+def test_the_iso_is_visible_before_installing_configured_packages(session, make_employee_config):
+    argvs, _ = _plan_argvs(session, make_employee_config, image_path="/images/redos.iso")
+    bind = next(a for a in argvs if a[0] == "mount" and "--bind" in a and "poa-image-" in a[-1])
+    assert bind[-1].endswith(bind[-2])
+    install = next(i for i, a in enumerate(argvs) if a[0] == "dnf" and "install" in a and "mate-calc" in a)
+    assert argvs.index(bind) < install
 
 
 def test_medium_is_not_reported_as_erased_when_nothing_was_written(session, make_employee_config):

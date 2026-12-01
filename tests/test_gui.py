@@ -498,7 +498,8 @@ def test_config_wizard_final_step_edits_are_applied_or_refused(gui_app, tmp_path
     wizard._go_next()
     app.update()
     saved = app.config_manager.open(app.container, "stick1")
-    assert saved.release == "trixie"
+    assert saved.release == "8.0c"
+    assert saved.localisation.timezone == "Asia/Yekaterinburg"
 
 
 def test_config_wizard_account_step_blocks_invalid_username(gui_app, tmp_path):
@@ -622,13 +623,13 @@ def test_config_wizard_package_list_sorts_by_any_column(gui_app, tmp_path, monke
     assert column("version") == ["1.0", "3.2.0", "4.8"]
 
 
-def _make_validated_debian_config(app, iso_path=None):
+def _make_validated_redos_config(app, iso_path=None):
     """Проверенная конфигурация в контейнере; возвращает её имя.
 
     Имя, а не путь: с 09.09.2026 конфигурации живут внутри контейнера, и
     экраны адресуют их именем.
     """
-    config = app.config_manager.create(app.container, "stick1", "debian")
+    config = app.config_manager.create(app.container, "stick1")
     config.kiosk.enabled = True
     config.profile = "kiosk"
     config.packages = ["mate-calc"]
@@ -729,7 +730,7 @@ def test_install_wizard_records_media_and_recovery(gui_app, tmp_path, monkeypatc
     _stub_install(monkeypatch)
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
 
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
@@ -793,7 +794,7 @@ def test_install_wizard_passes_the_real_device_not_the_form_fields(gui_app, tmp_
 
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
 
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
@@ -820,7 +821,7 @@ def test_install_wizard_says_root_is_needed_instead_of_failing_inside_parted(gui
 
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
 
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
@@ -842,7 +843,7 @@ def test_install_wizard_blocks_mismatched_confirmation(gui_app, tmp_path, monkey
     _stub_install(monkeypatch)
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
 
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
@@ -885,7 +886,7 @@ def test_install_wizard_lists_what_will_be_destroyed(gui_app, tmp_path, monkeypa
 
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
     _fill_install_wizard(app, wizard)
@@ -955,7 +956,7 @@ def test_the_wizard_can_open_system_settings_to_the_user(gui_app, tmp_path):
 def test_configs_list_delete(gui_app, tmp_path, monkeypatch):
     app = gui_app
     _open_container(app, tmp_path)
-    name = _make_validated_debian_config(app)
+    name = _make_validated_redos_config(app)
     assert app.config_manager.list_configs(app.container) == [name]
 
     app.show_frame(ConfigsListFrame)
@@ -982,7 +983,7 @@ def test_a_configuration_survives_a_refused_confirmation(gui_app, tmp_path, monk
     """
     app = gui_app
     _open_container(app, tmp_path)
-    name = _make_validated_debian_config(app)
+    name = _make_validated_redos_config(app)
 
     app.show_frame(ConfigsListFrame)
     configs = app._current_frame
@@ -995,58 +996,20 @@ def test_a_configuration_survives_a_refused_confirmation(gui_app, tmp_path, monk
     assert configs._names == [name]
 
 
-def test_configurations_are_marked_against_the_chosen_image(gui_app, tmp_path, monkeypatch):
-    """The image is chosen first because it decides what can be installed at
-    all. A configuration written for another family cannot be used with it, and
-    saying so in the list is more useful than an error after the choice."""
-    from portable_os_admin.config import InstallConfig
+def test_release_wizard_refuses_a_debian_iso(gui_app, tmp_path, monkeypatch):
     from portable_os_admin.gui.screens import release_wizard as release_wizard_module
     from portable_os_admin.install.image_source import ImageInfo
 
     app = gui_app
     _open_container(app, tmp_path)
-    for name, target_os in (("debian-stick", "debian"), ("redos-stick", "redos")):
-        config = InstallConfig.create_default(name, target_os)
-        app.config_manager.validate(config)
-        app.config_manager.save(app.container, config)
-
-    debian_image = ImageInfo(
-        path="/images/debian.iso", family="debian", release="trixie",
-        architectures=("amd64",), label="Debian 13.6 DVD",
-    )
-    monkeypatch.setattr(
-        release_wizard_module.image_source, "probe", lambda path: debian_image
-    )
-
+    path = _throwaway_image(app)
+    monkeypatch.setattr(release_wizard_module.image_source, "probe", lambda _path: ImageInfo(
+        path=path, family="debian", release="trixie", architectures=("amd64",), label="Debian 13 DVD",
+    ))
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
-    assert wizard.step_titles[0] == "Источник"
-
-    wizard.source_var.set(_throwaway_image(app))
-    wizard._examine_image(wizard.source_var.get())
-    _pump(app, lambda: wizard.image_info is not None)
-    wizard._go_next()
-    app.update()
-
-    rows = {
-        wizard.config_table.item(r)["values"][0]: wizard.config_table.item(r)
-        for r in wizard.config_table.get_children()
-    }
-    assert rows["debian-stick"]["values"][2] == "да"
-    assert "нет" in str(rows["redos-stick"]["values"][2])
-    # the unusable one stays visible but marked, rather than vanishing
-    assert "unfit" in rows["redos-stick"]["tags"]
-
-    # and choosing it is refused, with the reason
-    redos_row = next(
-        r for r in wizard.config_table.get_children()
-        if wizard.config_table.item(r)["values"][0] == "redos-stick"
-    )
-    wizard.config_table.selection_set(redos_row)
-    wizard._go_next()
-    app.update()
-    assert wizard.step_titles[wizard.step_index] == "Конфигурация"
-    assert "не подходит" in wizard.message_bar.var.get()
+    assert wizard._accept_image(path) is False
+    assert "образ РЕД ОС" in wizard.message_bar.var.get()
 
 
 def test_leaving_a_screen_does_not_leave_tk_variables_for_another_thread(gui_app, tmp_path):
@@ -2009,7 +1972,7 @@ def _issue_a_medium(app, media_id: str = "46aed677"):
         label="Kingston DT",
         name="Иванов, бухгалтерия",
         config_name="kiosk",
-        target_os="debian",
+        target_os="redos",
     )
     app.session.container.add_media_record(record)
     return record
@@ -2596,7 +2559,7 @@ def test_nothing_about_configurations_is_written_next_to_the_container(gui_app, 
     app = gui_app
     _open_container(app, tmp_path)
 
-    config = app.config_manager.create(app.container, "secret-stick", "debian")
+    config = app.config_manager.create(app.container, "secret-stick")
     config.account.username = "buhgalter"
     app.config_manager.save(app.container, config)
     app.save_container()
@@ -2650,7 +2613,7 @@ def test_configurations_travel_between_administrators_through_the_screen(gui_app
 
     app = gui_app
     _open_container(app, tmp_path)
-    config = app.config_manager.create(app.container, "stick1", "debian")
+    config = app.config_manager.create(app.container, "stick1")
     config.packages = ["mate-calc"]
     app.config_manager.save(app.container, config)
     app.save_container()
@@ -2732,7 +2695,7 @@ def test_the_build_wizard_offers_a_place_to_put_the_distribution(gui_app, tmp_pa
 
     app = gui_app
     _open_container(app, tmp_path)
-    _make_validated_debian_config(app)
+    _make_validated_redos_config(app)
 
     app.show_frame(ReleaseWizardFrame)
     wizard = app._current_frame
@@ -2915,7 +2878,7 @@ def test_the_releases_tab_shows_the_tree_and_assigns_a_distribution(gui_app, tmp
     from portable_os_admin.gui.screens.maintenance import MaintenanceFrame
 
     data = {
-        "distributions": [{"id": "kiosk", "family": "debian", "arch": "amd64", "layout": 3,
+        "distributions": [{"id": "kiosk", "family": "redos", "arch": "x86_64", "layout": 3,
                            "min_serial": 0, "releases": [7, 5]}],
         "groups": [
             {"id": "team", "parent": "dept", "distribution": None, "allow_vm": None,

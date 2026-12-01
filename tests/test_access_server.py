@@ -136,6 +136,15 @@ class _Server:
         }, body)
         return status, json.loads(raw) if raw else {}
 
+    def upload_release_file(self, distribution, serial, name, data):
+        digest = hashlib.sha256(data).hexdigest()
+        message = f"poa-upload {distribution} {serial} {name} {digest} {len(data)}".encode("ascii")
+        return self.request("PUT", f"/admin/v3/upload/{distribution}/{serial}/{name}", {
+            "X-POA-Key-Id": self.admin_id, "X-POA-SHA256": digest,
+            "X-POA-Signature": canon.b64(self.admin.sign(message)),
+            "Content-Length": str(len(data)),
+        }, data)
+
     def register(self, media: str, device) -> None:
         raw = device.public_key().public_bytes(serialization.Encoding.Raw,
                                                serialization.PublicFormat.Raw)
@@ -485,14 +494,10 @@ def test_virtual_machine_is_refused_unless_the_group_allows_it(server, device):
 def test_old_release_gets_426_with_the_release_to_take(server, device):
     data = b"image"
     digest = hashlib.sha256(data).hexdigest()
-    message = f"poa-upload d1 5 system.squashfs {digest} {len(data)}".encode()
-    status, _, _ = server.request("PUT", "/admin/v3/upload/d1/5/system.squashfs", {
-        "X-POA-Key-Id": server.admin_id, "X-POA-SHA256": digest,
-        "X-POA-Signature": canon.b64(server.admin.sign(message)),
-        "Content-Length": str(len(data))}, data)
-    assert status == 200
-    assert server.admin_cmd("distribution", id="d1", family="debian", arch="amd64",
+    assert server.admin_cmd("distribution", id="d1", family="redos", arch="x86_64",
                             layout=2, min_serial=5)[0] == 200
+    assert server.upload_release_file("d1", 5, "system.squashfs", data)[0] == 200
+    assert server.request("GET", "/v3/release/d1/5/system.squashfs")[0] == 404
     assert server.admin_cmd("release", distribution="d1", serial=5,
                             files={"system.squashfs": digest})[0] == 200
     assert server.admin_cmd("assign", group="root", distribution="d1")[0] == 200
@@ -505,9 +510,39 @@ def test_old_release_gets_426_with_the_release_to_take(server, device):
     assert status == 200 and body["release"]["serial"] == 5
 
 
+def test_retired_debian_releases_cannot_be_updated_or_downloaded(server, device):
+    directory = server.root / "releases" / "legacy" / "5"
+    directory.mkdir(parents=True)
+    archive = directory / "system.squashfs"
+    archive.write_bytes(b"old image")
+    files = {archive.name: hashlib.sha256(archive.read_bytes()).hexdigest()}
+    with server.handler.store.tx() as db:
+        db.execute("INSERT INTO distributions (id, family, arch, layout, min_serial) VALUES (?, ?, ?, ?, ?)",
+                   ("legacy", "debian", "amd64", 2, 5))
+        db.execute("INSERT INTO releases (distribution, serial, files, published_at) VALUES (?, ?, ?, ?)",
+                   ("legacy", 5, json.dumps(files), int(server.clock.time())))
+        db.execute("UPDATE groups SET distribution = ? WHERE id = ?", ("legacy", "root"))
+
+    assert server.admin_cmd("distribution", id="new-debian", family="debian", arch="amd64", layout=2)[0] == 400
+    assert server.admin_cmd("distribution", id="legacy", family="debian", arch="amd64", layout=2)[0] == 400
+    assert server.admin_cmd("distribution", id="legacy", family="redos", arch="x86_64", layout=2)[0] == 409
+    assert server.admin_cmd("assign", group="root", distribution="legacy")[0] == 409
+    assert server.admin_cmd("release", distribution="legacy", serial=6, files=files)[0] == 409
+    assert server.upload_release_file("legacy", 5, archive.name, b"replacement")[0] == 409
+    assert server.upload_release_file("unknown", 1, archive.name, b"new image")[0] == 404
+    assert server.request("GET", "/v3/release/legacy/5/system.squashfs", {"Range": "bytes=1-"})[0] == 404
+    assert archive.read_bytes() == b"old image"
+    status, body = device.session(serial=4)
+    assert status == 200 and body["release"] is None
+    assert server.admin_cmd("assign", group="root", distribution=None)[0] == 200
+    with server.handler.store.tx() as db:
+        assert Store.effective(db, "root", "distribution") is None
+        assert Store.latest_release(db, "legacy")["serial"] == 5
+
+
 def test_group_assignment_is_inherited_and_overridden(server, device):
     for name in ("d1", "d2"):
-        server.admin_cmd("distribution", id=name, family="debian", arch="amd64", layout=2)
+        server.admin_cmd("distribution", id=name, family="redos", arch="x86_64", layout=2)
     server.admin_cmd("group", id="dept", parent="root")
     server.admin_cmd("group", id="team", parent="dept")
     server.admin_cmd("assign", group="dept", distribution="d1")
@@ -521,7 +556,7 @@ def test_group_assignment_is_inherited_and_overridden(server, device):
 
 
 def test_overview_shows_groups_with_inherited_assignment_and_releases(server, device):
-    server.admin_cmd("distribution", id="d1", family="debian", arch="amd64", layout=3, min_serial=4)
+    server.admin_cmd("distribution", id="d1", family="redos", arch="x86_64", layout=3, min_serial=4)
     server.admin_cmd("group", id="dept", parent="root")
     server.admin_cmd("assign", group="root", distribution="d1")
     server.admin_cmd("policy", group="dept", allow_vm=True)

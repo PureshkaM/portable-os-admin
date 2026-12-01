@@ -13,16 +13,17 @@ from portable_os_admin.install.backends import get_backend
 
 
 def _config(enabled: bool) -> InstallConfig:
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
     config.revocation.enabled = enabled
     config.revocation.url = "https://access.example.org/"
     return config
 
 
 def test_nothing_without_a_server():
-    assert access_files.image_files(_config(False)) == {}
-    assert not set(get_backend("debian").ACCESS_PACKAGES) & set(
-        get_backend("debian").desktop_packages(_config(False)))
+    config = _config(False)
+    backend = get_backend(config.target_os)
+    assert access_files.image_files(config) == {}
+    assert not set(backend.ACCESS_PACKAGES) & set(backend.desktop_packages(config))
 
 
 def test_image_carries_the_client_units_and_autostart():
@@ -40,11 +41,11 @@ def test_client_files_reach_the_image_through_the_backend():
     assert f"{access_files.RUNTIME_DIR}/poa_accessd.py" in files
 
 
-def test_family_packages_are_added_to_the_desktop():
-    for family in ("debian", "redos"):
-        backend = get_backend(family)
-        packages = backend.desktop_packages(_config(True))
-        assert "openvpn" in packages and set(backend.ACCESS_PACKAGES) <= set(packages)
+def test_access_packages_are_added_to_the_desktop():
+    config = _config(True)
+    backend = get_backend(config.target_os)
+    packages = backend.desktop_packages(config)
+    assert "openvpn" in packages and set(backend.ACCESS_PACKAGES) <= set(packages)
 
 
 def test_medium_config_names_the_server_and_its_keys():

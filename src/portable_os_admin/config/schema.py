@@ -648,7 +648,7 @@ class RevocationConfig:
 @dataclass
 class InstallConfig:
     name: str
-    target_os: str = "debian"
+    target_os: str = "redos"
     release: str = ""
     # Where *additional* packages come from: a company repository, a public
     # mirror, or nothing. The system itself is not installed from here -- it
@@ -657,17 +657,12 @@ class InstallConfig:
     # particular machine, and a configuration copied to another admin station
     # would carry a path that does not exist there.
     mirror: str = ""
-    #: Брать ли при сборке пакеты и обновления из сетевого репозитория: из
-    #: `mirror`, если он задан (репозиторий компании), иначе из официального,
-    #: записанного в самом образе. Решение 01.10.2026 (LIVE-2.0, этап Э22):
-    #: LiveCD собирается из максимально свежих пакетов, а DVD-1 Debian к тому
-    #: же неполон -- на нём нет OpenVPN и клиента FreeRDP. Базовая система при
-    #: этом всё равно ставится с образа: он быстрее и даёт сведения о выпуске.
-    #: False -- сборка только с образа, без сети (изолированный контур).
-    network_packages: bool = True
+    #: Сетевой репозиторий может дополнять ISO при стендовой сборке.
+    #: По умолчанию пакеты берутся из установочного образа РЕД ОС.
+    network_packages: bool = False
     # CPU architecture of the *target* system. Empty means "same as the machine
     # running the installer", which is the only combination that works without
-    # extra tooling: debootstrap/dnf populate a foreign-architecture root only
+    # extra tooling: dnf populates a foreign-architecture root only
     # under qemu-user-static, and the chroot steps below would otherwise fail
     # with "Exec format error". Kept explicit in the config so a wrong value is
     # reported by validation instead of surfacing as a cryptic chroot failure.
@@ -761,7 +756,7 @@ class InstallConfig:
         )
 
     @classmethod
-    def create_default(cls, name: str, target_os: str = "debian") -> "InstallConfig":
+    def create_default(cls, name: str, target_os: str = "redos") -> "InstallConfig":
         """A plain configuration: the dataclass defaults, nothing decided.
 
         Kept as it was because the installer, the tests and any code that just
@@ -775,7 +770,7 @@ class InstallConfig:
         return cls(name=name, target_os=target_os, release=release)
 
     @classmethod
-    def create_baseline(cls, name: str, target_os: str = "debian") -> "InstallConfig":
+    def create_baseline(cls, name: str, target_os: str = "redos") -> "InstallConfig":
         """What a new configuration starts as: the locked-down minimum.
 
         The starting point is a decision, not a blank. A wizard that opens on
@@ -811,8 +806,7 @@ class InstallConfig:
             # Refused: a mounted stick is arbitrary files, and this is the
             # single most useful thing to have to turn on consciously.
             allow_removable_media=False,
-            # Off because it cannot be promised -- the package is in the RED OS
-            # image and absent from the Debian DVD.
+            # Firejail включается отдельно при наличии пакета на образе.
             firejail=False,
         )
         # Every optional opening starts closed.
@@ -820,13 +814,8 @@ class InstallConfig:
         config.remote_access = RemoteAccessConfig(enabled=False)
         config.packages = []
         config.system_tasks = []
-        if target_os == "redos":
-            config.network_packages = False
-        # Зеркало -- часть минимальной конфигурации, а не поле, которое
-        # администратор обязан заполнить руками. Адрес знает семейство: у
-        # Debian он один на все выпуски, у РЕД ОС включает выпуск и
-        # архитектуру. Раньше оба адреса лежали в мастере конфигурации, и
-        # конфигурация, созданная не через мастер, оставалась без зеркала.
+        # Зеркало РЕД ОС учитывает выпуск и архитектуру. Оно используется,
+        # когда администратор разрешает сетевые пакеты.
         from ..install.backends import BACKENDS
 
         backend_cls = BACKENDS.get(target_os)

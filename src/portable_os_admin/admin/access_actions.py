@@ -18,14 +18,22 @@ def client(container) -> access_client.AccessClient:
                                       container.admin_authority_secret)
 
 
+def _require_media_service(container, media_id: str) -> None:
+    record = container.find_media(media_id)
+    if record is not None and record.target_os != "redos":
+        raise AccessActionError("Настройка доступа доступна только для переносных систем на базе РЕД ОС.")
+
+
 def issue_activation(container, media_id: str) -> str:
     """Новый код активации. Показывается администратору один раз."""
+    _require_media_service(container, media_id)
     code = client(container).issue_activation(media_id)
     container.record_event("access_activation", media_id, "выдан код активации")
     return code
 
 
 def set_targets(container, media_id: str, targets: list[dict]) -> int:
+    _require_media_service(container, media_id)
     if any(target.get("type") not in ("rdp", "vnc") for target in targets):
         raise AccessActionError("Носителю можно назначить только графическое рабочее место.")
     count = client(container).set_targets(media_id, targets)
@@ -74,6 +82,7 @@ def get_targets(container, media_id: str) -> list[dict]:
 
 
 def unblock(container, media_id: str) -> None:
+    _require_media_service(container, media_id)
     client(container).unblock(media_id)
     container.record_event("access_unblock", media_id, "носитель разблокирован на сервере")
 
@@ -188,6 +197,11 @@ class AccessActionError(Exception):
     pass
 
 
+def _require_redos_release(family: str | None) -> None:
+    if family != "redos":
+        raise AccessActionError("Поддерживаются только выпуски переносных систем на базе РЕД ОС.")
+
+
 def overview(container) -> dict:
     return client(container).overview()
 
@@ -210,6 +224,7 @@ def publish_distribution(container, directory: str, dist_id: str, progress=None)
             "выпуск не подписан: рабочий ключ контейнера не заверен корнем организации "
             "(Обслуживание → Корень), а неподписанный выпуск носитель не примет")
     release = document["release"]
+    _require_redos_release(release.get("family"))
     from ..install.access.runtime.poa_trust import EMPLOYEE_PROFILE
 
     if release.get("employee_profile") != EMPLOYEE_PROFILE:
@@ -239,6 +254,7 @@ def set_min_serial(container, dist_id: str, serial: int) -> None:
     line = {d["id"]: d for d in api.overview()["distributions"]}.get(dist_id)
     if line is None:
         raise AccessActionError(f"дистрибутива {dist_id} на сервере нет")
+    _require_redos_release(line["family"])
     api.distribution(dist_id, line["family"], line["arch"], line["layout"], min_serial=serial)
     container.record_event("access_min_serial", "", f"{dist_id}: не ниже {serial}")
 
@@ -249,7 +265,12 @@ def create_group(container, group_id: str, parent: str) -> None:
 
 
 def assign(container, group_id: str, dist_id: str | None) -> None:
-    client(container).assign(group_id, dist_id)
+    api = client(container)
+    if dist_id:
+        line = next((d for d in api.overview()["distributions"] if d["id"] == dist_id), None)
+        if line is not None:
+            _require_redos_release(line["family"])
+    api.assign(group_id, dist_id)
     container.record_event("access_assign", "",
                            f"{group_id}: {dist_id or 'по наследству'}")
 
@@ -261,5 +282,6 @@ def set_vm_policy(container, group_id: str, allow: bool | None) -> None:
 
 
 def move_media(container, media_id: str, group_id: str) -> None:
+    _require_media_service(container, media_id)
     client(container).move_media(media_id, group_id)
     container.record_event("access_group", media_id, f"в группу {group_id}")

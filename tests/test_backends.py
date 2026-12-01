@@ -1,30 +1,14 @@
+import pytest
+
 from portable_os_admin.config import InstallConfig
 from portable_os_admin.install.backends import get_backend
-from portable_os_admin.install.backends.debian import DebianInstallBackend
 from portable_os_admin.install.backends.redos import RedOSInstallBackend
 
 
-def test_get_backend_returns_expected_types():
-    assert isinstance(get_backend("debian"), DebianInstallBackend)
+def test_get_backend_accepts_redos_and_refuses_debian():
     assert isinstance(get_backend("redos"), RedOSInstallBackend)
-
-
-def _assert_debootstrap(argv, config):
-    # debootstrap is wrapped in eatmydata when the host provides it, so this
-    # must not assume it sits at argv[0] -- otherwise the suite would pass or
-    # fail depending on which packages the test machine happens to have.
-    assert argv[0] in ("debootstrap", "eatmydata")
-    assert "debootstrap" in argv
-    assert config.release in argv
-    assert "/mnt/poa" in argv
-    # the base system comes from the local image, never from a network mirror
-    assert "file:///mnt/image" in argv
-
-
-def test_debian_bootstrap_command():
-    config = InstallConfig.create_default("stick1", "debian")
-    backend = DebianInstallBackend()
-    _assert_debootstrap(backend.bootstrap_command("/mnt/poa", config, "file:///mnt/image", config.release), config)
+    with pytest.raises(ValueError, match="только для РЕД ОС"):
+        get_backend("debian")
 
 
 def test_redos_bootstrap_command():
@@ -37,19 +21,19 @@ def test_redos_bootstrap_command():
 
 
 def test_chroot_setup_commands_include_account_sudo_and_system_tasks():
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1", "redos")
     config.account.username = "ivanov"
     config.account.sudo = True
     config.extra_users = [{"username": "guest"}]
     config.system_tasks = ["echo hi > /etc/motd"]
 
-    backend = DebianInstallBackend()
+    backend = RedOSInstallBackend()
     commands = backend.chroot_setup_commands("/mnt/poa", config)
 
     account_commands = {c[-1]: c for c in commands if c[:3] == ["chroot", "/mnt/poa", "useradd"]}
     assert set(account_commands) == {"ivanov", "guest"}
     assert all(c[c.index("-p") + 1] == "!" for c in account_commands.values())
-    assert any("usermod" in c and "sudo" in c for c in commands)
+    assert any("usermod" in c and "wheel" in c for c in commands)
     assert any("sh" in c and "-c" in c and "echo hi > /etc/motd" in c for c in commands)
     assert not any("passwd" in c and "-l" in c for c in commands)
 
@@ -67,29 +51,6 @@ def test_redos_uses_wheel_group_and_sshd_service():
     assert any("sshd" in c for c in commands)
 
 
-def test_debootstrap_skips_signature_check_for_a_local_image():
-    """Installation images carry dists/<suite>/Release but no Release.gpg and
-    no InRelease -- measured on debian-13.6.0-amd64-DVD-1.iso. Without
-    --no-check-gpg debootstrap aborts with "Failed getting release signature
-    file" before unpacking anything, so installing from a local image (the
-    only supported source) fails every time."""
-    config = InstallConfig.create_default("stick1", "debian")
-    argv = DebianInstallBackend().bootstrap_command("/mnt/poa", config, "file:///mnt/image", config.release)
-    assert "--no-check-gpg" in argv
-    # the flag must precede the positional arguments, or debootstrap reads it
-    # as the suite name
-    assert argv.index("--no-check-gpg") < argv.index(config.release)
-
-
-def test_debootstrap_keeps_signature_check_for_a_network_mirror():
-    """A network mirror does publish signatures, so there the check stays on."""
-    config = InstallConfig.create_default("stick1", "debian")
-    argv = DebianInstallBackend().bootstrap_command(
-        "/mnt/poa", config, "https://deb.debian.org/debian", config.release
-    )
-    assert "--no-check-gpg" not in argv
-
-
 def test_redos_leaves_the_distributions_own_repository_files_alone():
     """`@core` installs redos-release, which writes correct repository files
     and ships the signing key. Verified by unpacking that package off a RED OS
@@ -102,18 +63,10 @@ def test_redos_leaves_the_distributions_own_repository_files_alone():
 
 
 def test_the_finished_system_keeps_no_package_sources_even_with_a_mirror():
-    """Э10: обновление -- образом, а не пакетами. Зеркало нужно сборке, но в
-    готовую систему не попадает; Debian затирает путь сборки комментарием."""
-    for family, backend in (("redos", RedOSInstallBackend()), ("debian", DebianInstallBackend())):
-        config = InstallConfig.create_default("stick1", family)
-        config.mirror = "https://repo.example.org/" + family
-        text = backend.sources_list(config, "8.0") or ""
-        assert "repo.example.org" not in text
-        assert not any(line.startswith("deb ") for line in text.splitlines())
-
-
-def test_each_family_writes_its_sources_where_that_family_keeps_them():
-    assert DebianInstallBackend().sources_path == "etc/apt/sources.list"
+    """Зеркало нужно для сборки. Готовая система обновляется образом."""
+    config = InstallConfig.create_default("stick1", "redos")
+    config.mirror = "https://repo.example.org/redos"
+    assert RedOSInstallBackend().sources_list(config, "8.0") is None
 
 
 def test_redos_package_installs_use_the_image_not_the_host_repositories():
@@ -193,7 +146,7 @@ def test_the_medium_id_reaches_the_script_whole():
     из восьми знаков, это работало; с приставкой перестало."""
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick", "redos")
     config.revocation.enabled = True
     config.revocation.url = "https://revoke.example.org"
     media_id = "51839da0-63dd0905"
@@ -206,7 +159,7 @@ def test_the_medium_id_reaches_the_script_whole():
         media_id=media_id,
     )
     layout.luks_uuid = uuid
-    files = get_backend("debian").scripted_files(config, layout)
+    files = get_backend("redos").scripted_files(config, layout)
     script = files["usr/local/sbin/poa-revocation"][0]
     assert f"MEDIA_ID={media_id}" in script
     assert "MEDIA_ID=63dd0905" not in script
@@ -222,7 +175,7 @@ def test_the_medium_id_reaches_the_script_whole():
         mount_root="/mnt/root",
     )
     old.luks_uuid = uuid
-    old_script = get_backend("debian").scripted_files(config, old)["usr/local/sbin/poa-revocation"][0]
+    old_script = get_backend("redos").scripted_files(config, old)["usr/local/sbin/poa-revocation"][0]
     assert f"MEDIA_ID={media_id}" in old_script
 
 
@@ -495,7 +448,7 @@ def test_the_boot_screen_is_built_only_from_plugins_the_image_carries():
     assert "plymouth-plugin-label" in packages
 
 
-def test_both_families_build_a_generic_initramfs():
+def test_redos_builds_a_generic_initramfs():
     """Носитель поедет на машину, которой никто не видел.
 
     Цена ошибки измерена: собранный по умолчанию образ РЕД ОС занял 21 МБ и не
@@ -503,14 +456,10 @@ def test_both_families_build_a_generic_initramfs():
     которого он должен грузиться. Ядро не видело флешку, раздел LUKS не
     появлялся, загрузка уходила в аварийный режим, а симптом — «нет устройства
     с таким UUID» — уводил в сторону.
-
-    Требование общее для обоих семейств, потому что общая причина; способ
-    разный, поэтому проверяется результат, а не команда.
     """
     from portable_os_admin.install.backends import get_backend
 
     redos = get_backend("redos")
-    debian = get_backend("debian")
 
     redos_initramfs = " ".join(redos.initramfs_command("/mnt/root"))
     assert "--no-hostonly" in redos_initramfs
@@ -528,11 +477,8 @@ def test_both_families_build_a_generic_initramfs():
     # носителе: без неё первое же автообновление на чужой машине сделало бы
     # носитель незагружаемым на всех остальных.
     redos_conf = redos.generic_initramfs_files()
-    debian_conf = debian.generic_initramfs_files()
     assert redos_conf, "РЕД ОС не закрепляет универсальность образа"
-    assert debian_conf, "Debian не закрепляет универсальность образа"
     assert "hostonly=no" in "".join(v[0] for v in redos_conf.values())
-    assert "MODULES=most" in "".join(v[0] for v in debian_conf.values())
 
 
 def test_the_generic_setting_reaches_the_medium():
@@ -541,14 +487,13 @@ def test_the_generic_setting_reaches_the_medium():
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    for family, marker in (("redos", "dracut.conf.d"), ("debian", "initramfs-tools")):
-        config = InstallConfig.create_baseline("stick", family)
-        config.release = "8.0" if family == "redos" else "trixie"
-        layout = build_media_layout(
-            plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-        )
-        scripted = get_backend(family).scripted_files(config, layout)
-        assert any(marker in path for path in scripted), f"{family}: настройка не пишется"
+    config = InstallConfig.create_baseline("stick", "redos")
+    config.release = "8.0"
+    layout = build_media_layout(
+        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
+    )
+    scripted = get_backend("redos").scripted_files(config, layout)
+    assert any("dracut.conf.d" in path for path in scripted), "настройка не пишется"
 
 
 def test_labels_are_set_once_per_distribution_not_per_medium():
@@ -590,8 +535,6 @@ def test_labels_are_set_once_per_distribution_not_per_medium():
     assert "SELINUX=enforcing" in files["etc/selinux/config"]
     assert ".autorelabel" not in files, "этот путь не работает без меток"
 
-    assert get_backend("debian").relabel_commands("/mnt/root") == []
-
 
 def test_the_kernel_command_line_is_built_in_one_place():
     """Параметр, забытый в одной из копий, проявится только на живой загрузке.
@@ -604,32 +547,22 @@ def test_the_kernel_command_line_is_built_in_one_place():
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    for family, release in (("redos", "8.0"), ("debian", "trixie")):
-        config = InstallConfig.create_baseline("stick", family)
-        config.release = release
-        config.boot.kernel_parameters = "intel_iommu=on"
-        config.boot.menu_timeout_seconds = 3
-        layout = build_media_layout(
-            plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-        )
-        layout.luks_uuid = "U1"
-        backend = get_backend(family)
-
-        grub = backend.config_files(config, layout)["etc/default/grub"]
-        assert "intel_iommu=on" in grub, f"{family}: параметры администратора потерялись"
-        assert "GRUB_TIMEOUT=3" in grub, f"{family}: таймаут меню не задан"
-        # Носитель поедет на чужую машину: чужие диски в меню ему не нужны.
-        assert "GRUB_DISABLE_OS_PROBER=true" in grub
-
-    # Про зашифрованный корень сообщают по-разному, и это не стилистика:
-    # в Debian ту же роль играет cryptsetup-initramfs, читающий crypttab.
-    redos_layout = build_media_layout(
-        plan_partitions("/dev/sdb", InstallConfig.create_baseline("x", "redos").disk),
-        mapper_name="poa-x", mount_root="/m",
+    config = InstallConfig.create_baseline("stick", "redos")
+    config.release = "8.0"
+    config.boot.kernel_parameters = "intel_iommu=on"
+    config.boot.menu_timeout_seconds = 3
+    layout = build_media_layout(
+        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
     )
-    redos_layout.luks_uuid = "U1"
-    assert get_backend("redos").unlock_kernel_parameters(redos_layout)
-    assert get_backend("debian").unlock_kernel_parameters(redos_layout) == []
+    layout.luks_uuid = "U1"
+    backend = get_backend("redos")
+
+    grub = backend.config_files(config, layout)["etc/default/grub"]
+    assert "intel_iommu=on" in grub, "параметры администратора потерялись"
+    assert "GRUB_TIMEOUT=3" in grub, "таймаут меню не задан"
+    # Носитель поедет на чужую машину: чужие диски в меню ему не нужны.
+    assert "GRUB_DISABLE_OS_PROBER=true" in grub
+    assert backend.unlock_kernel_parameters(layout)
 
 
 # ----------------------------------------------------------------------
@@ -651,53 +584,51 @@ def test_service_volumes_get_more_than_the_default_wait():
 
     assert SERVICE_DEVICE_TIMEOUT > 90, "запас меньше значения systemd по умолчанию бессмыслен"
 
-    for family in ("redos", "debian"):
-        config = InstallConfig.create_default("stick1", family)
-        backend = get_backend(family)
-        layout = build_media_layout(
-            plan_partitions("/dev/sdb", config.disk),
-            mapper_name="poa-x",
-            mount_root="/mnt/root",
-        )
-        files = backend.config_files(config, layout)
-        option = f"x-systemd.device-timeout={SERVICE_DEVICE_TIMEOUT}"
+    config = InstallConfig.create_default("stick1", "redos")
+    backend = get_backend("redos")
+    layout = build_media_layout(
+        plan_partitions("/dev/sdb", config.disk),
+        mapper_name="poa-x",
+        mount_root="/mnt/root",
+    )
+    files = backend.config_files(config, layout)
+    option = f"x-systemd.device-timeout={SERVICE_DEVICE_TIMEOUT}"
 
-        for line in files["etc/fstab"].splitlines():
-            # /mnt/exchange в разметке v3 -- привязка каталога, а не том.
-            if "/var/log" in line:
-                assert option in line, f"{family}: том службы в fstab ждёт по умолчанию: {line}"
+    for line in files["etc/fstab"].splitlines():
+        # /mnt/exchange в разметке v3 -- привязка каталога, а не том.
+        if "/var/log" in line:
+            assert option in line, f"том службы в fstab ждёт по умолчанию: {line}"
 
-        for line in files["etc/crypttab"].splitlines():
-            if "-logs" in line or "-exch" in line:
-                assert option in line, f"{family}: том службы в crypttab ждёт по умолчанию: {line}"
+    for line in files["etc/crypttab"].splitlines():
+        if "-logs" in line or "-exch" in line:
+            assert option in line, f"том службы в crypttab ждёт по умолчанию: {line}"
 
 
-def test_graphical_boot_parameter_matches_the_family():
+def test_redos_enables_the_graphical_boot_screen():
     """Regression: `splash` писался обоим семействам, а RHEL слушает `rhgb`.
 
     Ценой была не заставка: без графического plymouth запрос пароля LUKS
     остаётся текстовым и **без эха**, то есть человек за носителем не видит,
     набралось ли хоть что-нибудь.
     """
-    for target_os, expected in (("debian", "splash"), ("redos", "rhgb")):
-        config = InstallConfig.create_default("stick", target_os)
-        config.boot.quiet = True
-        cmdline = get_backend(target_os).kernel_cmdline(config)
-        assert expected in cmdline, target_os
-        assert "quiet" in cmdline, target_os
+    config = InstallConfig.create_default("stick", "redos")
+    config.boot.quiet = True
+    cmdline = get_backend("redos").kernel_cmdline(config)
+    assert "rhgb" in cmdline
+    assert "quiet" in cmdline
 
-        # И заставка не зависит от `quiet`. Это две разные вещи: `quiet`
-        # убирает сообщения ядра, а заставка -- то, чем носитель разговаривает
-        # с человеком до загрузки системы. Пока они были связаны, графика
-        # пропадала ровно тогда, когда администратор хотел видеть подробности
-        # загрузки, и вместе с ней пропадал экран ввода пароля.
-        config.boot.quiet = False
-        verbose = get_backend(target_os).kernel_cmdline(config)
-        assert expected in verbose, target_os
-        assert "quiet" not in verbose, target_os
+    # И заставка не зависит от `quiet`. Это две разные вещи: `quiet`
+    # убирает сообщения ядра, а заставка -- то, чем носитель разговаривает
+    # с человеком до загрузки системы. Пока они были связаны, графика
+    # пропадала ровно тогда, когда администратор хотел видеть подробности
+    # загрузки, и вместе с ней пропадал экран ввода пароля.
+    config.boot.quiet = False
+    verbose = get_backend("redos").kernel_cmdline(config)
+    assert "rhgb" in verbose
+    assert "quiet" not in verbose
 
 
-def test_verbose_boot_drops_quiet_but_keeps_the_boot_screen_on_both_families():
+def test_verbose_boot_drops_quiet_but_keeps_the_boot_screen():
     """Подробная загрузка главнее `quiet`, но заставку оставляет.
 
     Заставкой носитель спрашивает пароль, привязку к машине и код
@@ -705,15 +636,14 @@ def test_verbose_boot_drops_quiet_but_keeps_the_boot_screen_on_both_families():
     обратно то, что исправлено 31.08.2026: графика пропадала ровно тогда,
     когда администратор хотел видеть подробности загрузки.
     """
-    for target_os, splash in (("debian", "splash"), ("redos", "rhgb")):
-        config = InstallConfig.create_default("stick", target_os)
-        config.boot.quiet = True
-        config.boot.verbose = True
-        words = get_backend(target_os).kernel_cmdline(config).split()
+    config = InstallConfig.create_default("stick", "redos")
+    config.boot.quiet = True
+    config.boot.verbose = True
+    words = get_backend("redos").kernel_cmdline(config).split()
 
-        assert "systemd.show_status=1" in words, target_os
-        assert "quiet" not in words, target_os
-        assert splash in words, target_os
+    assert "systemd.show_status=1" in words
+    assert "quiet" not in words
+    assert "rhgb" in words
 
 
 def test_serial_console_keeps_the_screen_as_the_main_console():
@@ -722,49 +652,31 @@ def test_serial_console_keeps_the_screen_as_the_main_console():
     Ядро делает главной последнюю названную консоль, поэтому `tty0` обязана
     стоять последней -- в том числе после параметров администратора.
     """
-    for target_os, splash in (("debian", "splash"), ("redos", "rhgb")):
-        config = InstallConfig.create_default("stick", target_os)
-        config.boot.kernel_parameters = "nomodeset"
-        config.boot.serial_console = True
-        words = get_backend(target_os).kernel_cmdline(config).split()
+    config = InstallConfig.create_default("stick", "redos")
+    config.boot.kernel_parameters = "nomodeset"
+    config.boot.serial_console = True
+    words = get_backend("redos").kernel_cmdline(config).split()
 
-        consoles = [w for w in words if w.startswith("console=")]
-        assert consoles == ["console=ttyS0,115200", "console=tty0"], target_os
-        assert words.index("console=tty0") > words.index("nomodeset"), target_os
-        # Без него plymouth, увидев порт, уходит в текстовый режим: квадратики
-        # вместо кириллицы и невидимый запрос пароля (живая загрузка 15.09.2026).
-        assert "plymouth.ignore-serial-consoles" in words, target_os
-        # Порт сам по себе не отключает заставку -- это решает только verbose.
-        assert splash in words, target_os
+    consoles = [w for w in words if w.startswith("console=")]
+    assert consoles == ["console=ttyS0,115200", "console=tty0"]
+    assert words.index("console=tty0") > words.index("nomodeset")
+    # Без него plymouth, увидев порт, уходит в текстовый режим: квадратики
+    # вместо кириллицы и невидимый запрос пароля (живая загрузка 15.09.2026).
+    assert "plymouth.ignore-serial-consoles" in words
+    # Порт сам по себе не отключает заставку -- это решает только verbose.
+    assert "rhgb" in words
 
-        config.boot.serial_console = False
-        assert "console=" not in get_backend(target_os).kernel_cmdline(config), target_os
+    config.boot.serial_console = False
+    assert "console=" not in get_backend("redos").kernel_cmdline(config)
 
 
 # ----------------------------------------------------------------------
 # Чего не должно быть в базовой системе
 # ----------------------------------------------------------------------
-def test_neither_family_installs_an_editor_or_a_file_manager():
-    """Определение минимальной базовой системы держится составом, а не запретами.
-
-    Найдено осмотром собранного корня 01.09.2026, в тот же день, когда из
-    состава убирали caja: файловый менеджер выносили через дверь, а mc стоял
-    в соседней комнате. В группе `core` образа РЕД ОС mc, nano и vim-minimal
-    числятся mandatory, htop -- default; в Debian nano и vim-tiny имеют
-    приоритет important, и debootstrap ставит их сам.
-
-    Опаснее всех mc: файловый менеджер, редактор и командная строка разом, то
-    есть готовый трамплин для всякого, кто найдёт способ выполнить программу.
-    """
-    from portable_os_admin.install.backends import get_backend
-
-    for target_os, forbidden in (
-        ("redos", ("mc", "nano", "vim-minimal", "htop")),
-        ("debian", ("nano", "vim-tiny")),
-    ):
-        unwanted = get_backend(target_os).UNWANTED_PACKAGES
-        for name in forbidden:
-            assert name in unwanted, f"{target_os}: {name} остаётся в базовой системе"
+def test_redos_does_not_install_an_editor_or_a_file_manager():
+    unwanted = get_backend("redos").UNWANTED_PACKAGES
+    for name in ("mc", "nano", "vim-minimal", "htop"):
+        assert name in unwanted, f"{name} остаётся в базовой системе"
 
 
 def test_redos_filters_the_unwanted_out_of_the_images_own_core_group():
@@ -788,42 +700,11 @@ def test_redos_filters_the_unwanted_out_of_the_images_own_core_group():
         assert name not in names, f"{name} прошёл из comps образа"
 
 
-def test_debian_excludes_them_at_bootstrap_time():
-    """У Debian отсечь можно только на входе: debootstrap ставит important сам.
-
-    Не поставить дешевле, чем поставить и потом удалить: удаление стоит ещё
-    одного прохода apt по зависимостям внутри chroot.
-    """
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-
-    config = InstallConfig.create_default("stick", "debian")
-    config.arch = "amd64"
-    backend = get_backend("debian")
-    argv = backend.bootstrap_command("/mnt/t", config, "file:///mnt/iso", "trixie")
-
-    excludes = [arg for arg in argv if arg.startswith("--exclude=")]
-    assert excludes, "debootstrap зовётся без --exclude"
-    named = excludes[0].split("=", 1)[1].split(",")
-    assert "nano" in named and "vim-tiny" in named
-
-
 # ----------------------------------------------------------------------
 # Экран загрузки: облик один, рисуют его разные плагины
 # ----------------------------------------------------------------------
-def test_each_family_names_the_plugin_it_actually_has():
-    """Общего графического плагина у семейств нет, и это проверенный факт.
-
-    В plymouth 24.004.60 Debian 13 лежат details, script, text и tribar --
-    `two-step`, на котором написана тема РЕД ОС, отсутствует, отдельного
-    пакета с темами на DVD тоже нет. В образе РЕД ОС наоборот: есть
-    `two-step`, нет `script`. Собирать носитель из сети этот проект не умеет
-    принципиально, поэтому «доставить недостающий плагин» -- не выход.
-    """
-    from portable_os_admin.install.backends import get_backend
-
+def test_redos_uses_the_installed_two_step_plugin():
     assert get_backend("redos").PLYMOUTH_PLUGIN == "two-step"
-    assert get_backend("debian").PLYMOUTH_PLUGIN == "script"
 
 
 def test_the_theme_names_the_plugin_of_its_family():
@@ -831,45 +712,12 @@ def test_the_theme_names_the_plugin_of_its_family():
     from portable_os_admin.install.backends import get_backend
 
     redos_theme = get_backend("redos")._plymouth_theme()
-    debian_theme = get_backend("debian")._plymouth_theme()
 
     assert "ModuleName=two-step" in redos_theme
     assert "[two-step]" in redos_theme
-    assert "ModuleName=script" in debian_theme
-    assert "ScriptFile=" in debian_theme
-    # У script-плагина ключей нет вовсе: всё, что two-step получает строками,
-    # он получает кодом. Ключи two-step в его теме -- признак копипасты.
-    assert "MessageBelowAnimation" not in debian_theme
 
 
-def test_the_script_theme_answers_every_question_the_medium_asks():
-    """Скрипт обязан отвечать на все четыре события, иначе экран нем.
-
-    Носитель разговаривает с человеком ровно четырьмя способами: сообщение,
-    запрос пароля, вопрос с видимым вводом (согласие занять слот, код
-    восстановления) и возврат к обычному экрану. Плагин `script` рисует
-    только то, для чего в теме есть обработчик: пропущенный -- это молчащий
-    экран в том самом месте, где человек ждёт ответа.
-    """
-    from portable_os_admin.install.backends import get_backend
-
-    script = get_backend("debian").plymouth_script()
-
-    for handler in (
-        "Plymouth.SetDisplayMessageFunction",
-        "Plymouth.SetHideMessageFunction",
-        "Plymouth.SetDisplayPasswordFunction",
-        "Plymouth.SetDisplayQuestionFunction",
-        "Plymouth.SetDisplayNormalFunction",
-    ):
-        assert handler in script, f"нет обработчика {handler}"
-
-    # Чёрный фон и белый текст -- то же, что у второго семейства.
-    assert "Window.SetBackgroundTopColor(0, 0, 0)" in script
-    assert "Image.Text(text, 1, 1, 1)" in script
-
-
-def test_the_script_file_travels_only_with_the_family_that_reads_it():
+def test_redos_does_not_carry_an_unused_plymouth_script():
     """Скрипт кладётся туда, где его читают, и никуда больше.
 
     Файл рядом с темой `two-step` был бы безвреден, но лжив: при следующем
@@ -879,34 +727,15 @@ def test_the_script_file_travels_only_with_the_family_that_reads_it():
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    for target_os, expected in (("debian", True), ("redos", False)):
-        config = InstallConfig.create_default("stick", target_os)
-        layout = build_media_layout(
-            plan_partitions("/dev/sdz", config.disk),
-            mapper_name="poa-t",
-            mount_root="/mnt/t",
-        )
-        files = get_backend(target_os).config_files(config, layout)
-        has_script = any(name.endswith("poa.script") for name in files)
-        assert has_script is expected, f"{target_os}: скрипт темы там, где не нужен"
-
-
-def test_debian_carries_what_the_boot_screen_needs():
-    """Экрана не было не потому, что не собирался, а потому, что не из чего.
-
-    plymouth в наборе Debian не значился вовсе. Вместе с ним нужны
-    plymouth-label (label-pango.so, которым рисуется текст) и fontconfig:
-    штатный хук выбирает шрифт через `fc-match`, и без него текст идёт
-    прямоугольниками -- ровно то, на чём стоял РЕД ОС до 31.08.2026.
-    """
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-
-    config = InstallConfig.create_default("stick", "debian")
-    packages = get_backend("debian").boot_packages(config)
-
-    for name in ("plymouth", "plymouth-label", "fontconfig"):
-        assert name in packages, f"в загрузочном наборе нет {name}"
+    config = InstallConfig.create_default("stick", "redos")
+    layout = build_media_layout(
+        plan_partitions("/dev/sdz", config.disk),
+        mapper_name="poa-t",
+        mount_root="/mnt/t",
+    )
+    files = get_backend("redos").config_files(config, layout)
+    has_script = any(name.endswith("poa.script") for name in files)
+    assert not has_script
 
 
 # ----------------------------------------------------------------------
@@ -925,7 +754,7 @@ def _console_files(target_os):
     return get_backend(target_os).config_files(config, layout)
 
 
-def test_both_families_name_a_console_font_that_knows_cyrillic():
+def test_redos_names_a_console_font_that_knows_cyrillic():
     """Шрифт консоли по умолчанию кириллицы не знает.
 
     Все сообщения носителя при вводе пароля написаны по-русски, а на экране
@@ -941,12 +770,10 @@ def test_both_families_name_a_console_font_that_knows_cyrillic():
     from portable_os_admin.install.backends import get_backend
 
     assert get_backend("redos").CONSOLE_FONT == "LatArCyrHeb-16"
-    assert get_backend("debian").CONSOLE_FONT == "CyrSlav-Terminus16"
 
-    for target_os in ("redos", "debian"):
-        vconsole = _console_files(target_os)["etc/vconsole.conf"]
-        assert "KEYMAP=ru" in vconsole
-        assert "FONT=" in vconsole, f"{target_os}: шрифт не назван"
+    vconsole = _console_files("redos")["etc/vconsole.conf"]
+    assert "KEYMAP=ru" in vconsole
+    assert "FONT=" in vconsole, "шрифт не назван"
 
 
 def test_redos_carries_the_font_files_themselves():
@@ -960,33 +787,6 @@ def test_redos_carries_the_font_files_themselves():
 
     names = get_backend("redos").core_package_names()
     assert "kbd-misc" in names, "шрифтов консоли нет в наборе"
-
-
-def test_debian_puts_the_font_into_the_initramfs_its_own_way():
-    """У Debian шрифт кладёт не dracut, а хук keymap -- и только по условиям.
-
-    Хук выходит первой же строкой, если в настройках initramfs-tools не задано
-    `KEYMAP=y`, и второй -- если нет `setupcon` («setupcon is missing. Please
-    install the 'console-setup' package»). Прочитано в самом хуке
-    initramfs-tools 0.148.4, а не предположено.
-
-    `setupcon` берёт, что класть, из /etc/default/console-setup: имя шрифта
-    там не пишется целиком, оно складывается из набора символов, гарнитуры и
-    размера.
-    """
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-
-    files = _console_files("debian")
-    assert "KEYMAP=y" in files["etc/initramfs-tools/conf.d/poa-console"]
-
-    console_setup = files["etc/default/console-setup"]
-    assert 'CODESET="CyrSlav"' in console_setup
-    assert 'FONTFACE="Terminus"' in console_setup
-    assert 'FONTSIZE="16"' in console_setup
-
-    config = InstallConfig.create_default("stick", "debian")
-    assert "console-setup" in get_backend("debian").boot_packages(config)
 
 
 def test_redos_needs_no_extra_console_files():
@@ -1045,71 +845,10 @@ def test_redos_drops_sudo_and_with_it_the_editor():
     assert "sudo" in with_sudo, "администратор просил права, а sudo не поставлен"
 
 
-def test_debian_installs_sudo_when_it_is_asked_for():
-    """Обратная ошибка, и она была в другом семействе.
-
-    В индексе Debian у sudo приоритет optional, то есть debootstrap его не
-    ставит, и до 01.09.2026 не ставили и мы -- а `usermod -aG sudo`
-    выполнялся. Администратор просил права для дополнительной учётной записи и
-    получал членство в группе, за которой нет программы.
-    """
-    from portable_os_admin.install.backends import get_backend
-
-    backend = get_backend("debian")
-    assert "sudo" not in backend.boot_packages(_config_with_sudo("debian"))
-    assert "sudo" in backend.boot_packages(_config_with_sudo("debian", account_sudo=True))
-    assert "sudo" in backend.boot_packages(_config_with_sudo("debian", extra_sudo=True))
-
-
-def test_debian_installs_what_its_own_locale_step_calls():
-    """Сборка зовёт `locale-gen` -- значит пакет, который его даёт, обязан быть.
-
-    Прогон Debian + KDE 01.09.2026 встал ровно здесь: «chroot: не удалось
-    выполнить команду `locale-gen`: No such file or directory». Дефект жил
-    незамеченным, потому что Debian не собирали с 21.08.2026, а у РЕД ОС
-    локали приходят готовыми пакетами glibc-langpack-* и шага сборки нет
-    вовсе.
-    """
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-
-    config = InstallConfig.create_default("stick", "debian")
-    backend = get_backend("debian")
-
-    commands = backend.locale_generation_commands("/mnt/t", config)
-    calls_locale_gen = any("locale-gen" in " ".join(argv) for argv in commands)
-    assert calls_locale_gen, "тест устарел: сборка больше не зовёт locale-gen"
-
-    assert "locales" in backend.boot_packages(config), (
-        "locale-gen зовётся, а пакет, который его приносит, не ставится"
-    )
-
-
-def test_debian_asks_for_the_tool_that_opens_the_service_volumes():
-    """Без systemd-cryptsetup служебные тома носителя не открываются.
-
-    Найдено живой загрузкой 13.09.2026: носитель поднял рабочий стол, а том
-    журналов не смонтировался -- «Timed out waiting for device …-logs.device»,
-    и ни одной строки от systemd-cryptsetup@. Генератор, который делает из
-    crypttab юниты, без этого бинаря молча не делает ничего, а в Debian 13 он
-    выделен из systemd в отдельный пакет.
-
-    Необязательный, а не обязательный: в Debian 12 такого пакета нет вовсе.
-    """
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-
-    config = InstallConfig.create_baseline("stick", "debian")
-    debian = get_backend("debian")
-
-    assert "systemd-cryptsetup" in debian.optional_packages(config)
-    # И ставится командой, которой позволено не найти пакет.
-    argv = debian.optional_package_command("/mnt/root", debian.optional_packages(config))
-    assert argv[0] == "sh" and "|| true" in argv[-1]
-
-    # У РЕД ОС бинарь внутри systemd, отдельного пакета не существует.
-    redos_config = InstallConfig.create_baseline("stick", "redos")
-    assert get_backend("redos").optional_packages(redos_config) == []
+def test_redos_brings_systemd_cryptsetup_with_systemd():
+    """В РЕД ОС отдельного пакета systemd-cryptsetup нет."""
+    config = InstallConfig.create_baseline("stick", "redos")
+    assert get_backend("redos").optional_packages(config) == []
 
 
 def test_a_new_slot_is_confirmed_only_after_the_whole_image_is_read():
@@ -1118,11 +857,11 @@ def test_a_new_slot_is_confirmed_only_after_the_whole_image_is_read():
     читается целиком до подтверждения; старый -- нет (зачем каждый раз)."""
     import subprocess
 
-    for backend in (DebianInstallBackend(), RedOSInstallBackend()):
-        files = backend.boot_ok_files()
-        script = files[backend.BOOT_OK_SCRIPT][0]
-        subprocess.run(["sh", "-n"], input=script.encode(), check=True)
-        read = script.index("dd if=/dev/mapper/poa-root")
-        assert script.index('[ "$trial" = "$slot" ]') < read < script.index("set poa_good")
-        assert "exit 1" in script[read:script.index("set poa_good")]
-        assert "TimeoutStartSec=" in files[backend.BOOT_OK_UNIT][0]
+    backend = RedOSInstallBackend()
+    files = backend.boot_ok_files()
+    script = files[backend.BOOT_OK_SCRIPT][0]
+    subprocess.run(["sh", "-n"], input=script.encode(), check=True)
+    read = script.index("dd if=/dev/mapper/poa-root")
+    assert script.index('[ "$trial" = "$slot" ]') < read < script.index("set poa_good")
+    assert "exit 1" in script[read:script.index("set poa_good")]
+    assert "TimeoutStartSec=" in files[backend.BOOT_OK_UNIT][0]

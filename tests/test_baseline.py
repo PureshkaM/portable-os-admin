@@ -14,7 +14,7 @@ from portable_os_admin.config.validator import BuiltinConfigValidator
 
 def test_a_new_configuration_starts_as_a_kiosk():
     """Not as an ordinary system someone must know to restrict."""
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
 
     assert config.profile == "kiosk"
     assert config.kiosk.enabled is True
@@ -22,7 +22,7 @@ def test_a_new_configuration_starts_as_a_kiosk():
 
 
 def test_every_optional_opening_starts_closed():
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
 
     assert config.kiosk.allow_removable_media is False
     assert config.account.sudo is False
@@ -33,7 +33,7 @@ def test_every_optional_opening_starts_closed():
 
 def test_shutdown_is_granted_because_the_alternative_is_worse():
     """Without it the only way to stop the machine is pulling the medium out."""
-    assert InstallConfig.create_baseline("stick", "debian").kiosk.allow_shutdown is True
+    assert InstallConfig.create_baseline("stick").kiosk.allow_shutdown is True
 
 
 def test_the_baseline_asks_for_the_one_thing_it_cannot_guess():
@@ -44,7 +44,7 @@ def test_the_baseline_asks_for_the_one_thing_it_cannot_guess():
     принять сам. С 02.09.2026 оно принимается выбором пакетов -- система
     собирается минимальной, и что поставлено, то пользователю и доступно.
     """
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
     assert config.kiosk.hidden_launchers == []
 
     errors = BuiltinConfigValidator().validate(config).errors
@@ -56,7 +56,7 @@ def test_the_baseline_asks_for_the_one_thing_it_cannot_guess():
 
 def test_create_default_is_left_alone():
     """The installer and the tests rely on it being a plain configuration."""
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
 
     assert config.profile == "console"
     assert config.kiosk.enabled is False
@@ -66,14 +66,14 @@ def test_create_default_is_left_alone():
 # The change list
 # ----------------------------------------------------------------------
 def test_an_untouched_configuration_reports_no_changes():
-    baseline = InstallConfig.create_baseline("stick", "debian")
-    assert InstallConfig.create_baseline("stick", "debian").diff_from(baseline) == []
+    baseline = InstallConfig.create_baseline("stick")
+    assert InstallConfig.create_baseline("stick").diff_from(baseline) == []
 
 
 def test_changes_are_reported_in_the_words_the_interface_uses():
     """A path like kiosk.allow_removable_media tells an administrator nothing."""
-    baseline = InstallConfig.create_baseline("stick", "debian")
-    config = InstallConfig.create_baseline("stick", "debian")
+    baseline = InstallConfig.create_baseline("stick")
+    config = InstallConfig.create_baseline("stick")
     config.kiosk.allow_removable_media = True
     config.account.sudo = True
 
@@ -84,8 +84,8 @@ def test_changes_are_reported_in_the_words_the_interface_uses():
 
 
 def test_lists_and_empty_values_are_readable():
-    baseline = InstallConfig.create_baseline("stick", "debian")
-    config = InstallConfig.create_baseline("stick", "debian")
+    baseline = InstallConfig.create_baseline("stick")
+    config = InstallConfig.create_baseline("stick")
     config.packages = ["mate-calc", "atril"]
     config.arch = "amd64"
 
@@ -97,8 +97,8 @@ def test_lists_and_empty_values_are_readable():
 
 def test_derived_fields_are_not_reported_as_changes():
     """Validation status is computed, not authored -- listing it is noise."""
-    baseline = InstallConfig.create_baseline("stick", "debian")
-    config = InstallConfig.create_baseline("stick", "debian")
+    baseline = InstallConfig.create_baseline("stick")
+    config = InstallConfig.create_baseline("stick")
     config.validation_status = "valid"
     config.validation_errors = []
 
@@ -126,7 +126,7 @@ def test_a_configuration_written_by_the_previous_version_still_opens():
     'allowed_apps'`, и экран остался пустым -- у администратора при этом лежало
     рядом пять готовых файлов.
     """
-    old = InstallConfig.create_baseline("stick", "debian").to_dict()
+    old = InstallConfig.create_baseline("stick").to_dict()
     old["kiosk"]["allowed_apps"] = ["mate-calc", "atril"]
     old["packages"] = []
 
@@ -142,7 +142,7 @@ def test_a_configuration_written_by_the_previous_version_still_opens():
 
 def test_a_configuration_from_a_newer_version_opens_too():
     """Незнакомый ключ -- повод не понять его, а не повод не открыться."""
-    data = InstallConfig.create_baseline("stick", "debian").to_dict()
+    data = InstallConfig.create_baseline("stick").to_dict()
     data["ещё_не_придумано"] = {"какое-то": "значение"}
     data["kiosk"]["будущий_ключ"] = True
 
@@ -154,7 +154,7 @@ def test_a_configuration_from_a_newer_version_opens_too():
 
 def test_migration_does_not_overwrite_packages_that_are_already_there():
     """Если пакеты заданы, старое поле не должно их подменять."""
-    old = InstallConfig.create_baseline("stick", "debian").to_dict()
+    old = InstallConfig.create_baseline("stick").to_dict()
     old["kiosk"]["allowed_apps"] = ["atril"]
     old["packages"] = ["mate-calc"]
 
@@ -167,7 +167,7 @@ def test_a_configuration_written_with_package_autoupdate_still_opens():
     """Пакетное автообновление упразднено в LIVE-2.0 -- носитель обновляется
     выпуском образа целиком. Конфигурации, сохранённые раньше, несут ключ
     `auto_update`; он должен молча отбрасываться, а не ронять загрузку."""
-    data = InstallConfig.create_baseline("stick", "debian").to_dict()
+    data = InstallConfig.create_baseline("stick").to_dict()
     data["auto_update"] = {"enabled": True, "include_kernel": True, "delay_minutes": 5}
 
     config = InstallConfig.from_dict(data)
@@ -199,7 +199,7 @@ def test_a_kde_configuration_opens_as_mate():
 def test_a_mate_configuration_with_the_old_session_key_keeps_its_status():
     """Ключ сеанса у MATE-конфигурации просто лишний: он отбрасывается, а
     проверенная конфигурация остаётся проверенной."""
-    data = InstallConfig.create_baseline("stick", "debian").to_dict()
+    data = InstallConfig.create_baseline("stick").to_dict()
     data["kiosk"]["session_type"] = "x11"
     data["validation_status"] = "valid"
 
@@ -213,7 +213,7 @@ def test_a_mate_configuration_with_the_old_session_key_keeps_its_status():
 def test_kde_set_directly_is_refused_by_validation():
     """Миграция работает при чтении; значение, вписанное в обход неё,
     отклоняется проверкой, а не собирается молча."""
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
     config.kiosk.desktop_environment = "kde"
 
     errors = BuiltinConfigValidator().validate(config).errors

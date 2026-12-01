@@ -413,6 +413,8 @@ class OSInstaller:
         через час было бы хуже, чем сразу.
         """
         self.session.require_open()
+        if config.target_os != "redos":
+            raise ConfigValidationError(["Переносные системы создаются только на базе РЕД ОС."])
         if config.validation_status != "valid":
             raise ConfigValidationError(
                 ["установка запрещена: файл конфигурации не прошёл проверку"]
@@ -463,6 +465,8 @@ class OSInstaller:
         keys, no passphrase and no recovery data -- see distribution.py.
         """
         self.session.require_open()
+        if config.target_os != "redos":
+            raise ConfigValidationError(["Переносные системы создаются только на базе РЕД ОС."])
         self._extra_packages = self._check_extra_packages(extra_packages or [], config)
         self._progress = _Progress(
             on_step,
@@ -481,10 +485,7 @@ class OSInstaller:
         warnings = self._check_arch(backend, config)
         if not dry_run:
             # Сборке нужен упаковщик, а не распаковщик: носителя здесь нет.
-            tools = [*backend.required_tools(), "mksquashfs"]
-            if backend.name != "redos":
-                tools.append("veritysetup")
-            check_tools_available(tools)
+            check_tools_available([*backend.required_tools(), "mksquashfs"])
 
         build_id = crypto.new_short_id()
         root = os.path.join(destination, f"rootfs-{build_id}")
@@ -625,20 +626,15 @@ class OSInstaller:
             self._progress.step("Дерево проверки образа (dm-verity)")
             metadata.verity = distribution.VERITY_NAME
             tree = os.path.join(destination, metadata.verity)
-            if backend.name == "redos":
-                # В дочернем процессе, чтобы отмена сборки остановила и хеширование.
-                result = run([
-                    sys.executable, "-c",
-                    "import sys; from portable_os_admin.install.verity import format_image; "
-                    "print(*format_image(*sys.argv[1:]))",
-                    archive, tree,
-                ], timeout=BOOTSTRAP_TIMEOUT)
-                root_hash, salt = result.stdout.split() if not dry_run else ("0" * 64, "0" * 64)
-                metadata.verity_root_hash, metadata.verity_salt = root_hash, salt
-            else:
-                result = run(["veritysetup", "format", archive, tree], timeout=BOOTSTRAP_TIMEOUT)
-                metadata.verity_root_hash = (distribution.parse_root_hash(result.stdout)
-                                             if not dry_run else "0" * 64)
+            # В дочернем процессе, чтобы отмена сборки остановила и хеширование.
+            result = run([
+                sys.executable, "-c",
+                "import sys; from portable_os_admin.install.verity import format_image; "
+                "print(*format_image(*sys.argv[1:]))",
+                archive, tree,
+            ], timeout=BOOTSTRAP_TIMEOUT)
+            root_hash, salt = result.stdout.split() if not dry_run else ("0" * 64, "0" * 64)
+            metadata.verity_root_hash, metadata.verity_salt = root_hash, salt
 
         # Номер выпуска (Э4): растёт со временем сборки -- носитель не даст
         # откатиться на выпуск с меньшим номером.
@@ -786,6 +782,8 @@ class OSInstaller:
         config = InstallConfig.from_dict(metadata.config)
         from .access.runtime.poa_trust import EMPLOYEE_PROFILE
 
+        if metadata.target_os != "redos" or config.target_os != "redos":
+            raise InstallError("Для записи переносного носителя требуется выпуск РЕД ОС.")
         if (metadata.employee_profile != EMPLOYEE_PROFILE or metadata.profile != "kiosk"
                 or config.profile != "kiosk" or not config.kiosk.enabled or config.remote_access.enabled):
             raise InstallError("Для выдачи нужен заново собранный графический выпуск без SSH и текстового входа.")

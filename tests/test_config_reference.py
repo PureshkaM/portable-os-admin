@@ -60,7 +60,7 @@ def test_the_reference_does_not_describe_fields_that_no_longer_exist():
     assert not stale, "справочник описывает несуществующие поля: " + ", ".join(stale)
 
 
-def test_the_reference_says_what_the_file_is_not():
+def test_the_reference_describes_validation_and_installation():
     """Важная оговорка: установка выполняется не этим файлом.
 
     Без неё администратор решит, что программа передаёт конфигурацию штатному
@@ -68,8 +68,8 @@ def test_the_reference_says_what_the_file_is_not():
     """
     text = _reference_text()
 
-    assert "kickstart" in text and "preseed" in text
-    assert "установка выполняется не этим файлом" in text.lower()
+    assert "kickstart" in text and "для внешней проверки" in text.lower()
+    assert "dnf --installroot" in text
 
 
 def test_the_reference_admits_what_cannot_be_configured_yet():

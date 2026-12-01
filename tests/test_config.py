@@ -1,3 +1,6 @@
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from portable_os_admin.config import ConfigManager, InstallConfig
@@ -5,14 +8,31 @@ from portable_os_admin.config.validator import (
     BuiltinConfigValidator,
     ConfigValidationUnavailableError,
     ExternalCommandValidator,
+    NativeToolValidator,
 )
+from portable_os_admin.errors import ConfigError
 
 
 def test_create_default_config_is_initially_unchecked(container):
     cm = ConfigManager()
-    config = cm.create(container, "stick1", "debian")
+    config = cm.create(container, "stick1")
     assert config.validation_status == "unchecked"
-    assert config.target_os == "debian"
+    assert config.target_os == "redos"
+    assert config.release == "8.0c" and not config.network_packages
+
+
+def test_legacy_debian_configuration_can_be_opened_but_not_created_or_validated(container):
+    cm = ConfigManager()
+    with pytest.raises(ConfigError, match="РЕД ОС"):
+        cm.create(container, "new", "debian")
+    assert cm.list_configs(container) == []
+
+    container.put_config("old", {"name": "old", "target_os": "debian", "release": "trixie"})
+    config = cm.open(container, "old")
+    assert (config.target_os, config.release) == ("debian", "trixie")
+    cm.validate(config)
+    assert config.validation_status == "invalid"
+    assert any("целевая ОС" in error for error in config.validation_errors)
 
 
 def test_valid_config_passes_builtin_validation(make_config):
@@ -58,7 +78,7 @@ def test_save_and_open_round_trip(container):
     устройство защищаемой системы.
     """
     cm = ConfigManager()
-    config = cm.create(container, "stick1", "debian")
+    config = cm.create(container, "stick1")
     config.account.username = "ivanov"
     config.packages = ["vim", "htop"]
     cm.save(container, config)
@@ -76,7 +96,7 @@ def test_a_configuration_is_not_a_file_next_to_the_container(container, tmp_path
     ничего похожего на ошибку, просто другое хранилище.
     """
     cm = ConfigManager()
-    cm.create(container, "stick1", "debian")
+    cm.create(container, "stick1")
 
     assert list(tmp_path.glob("**/*.json")) == []
     assert [record.name for record in container.list_configs()] == ["stick1"]
@@ -84,7 +104,7 @@ def test_a_configuration_is_not_a_file_next_to_the_container(container, tmp_path
 
 def test_external_validator_unavailable_when_command_missing():
     validator = ExternalCommandValidator("this-command-does-not-exist-poa")
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1")
     with pytest.raises(ConfigValidationUnavailableError):
         validator.validate(config)
 
@@ -95,23 +115,29 @@ def test_list_configs_is_empty_in_a_fresh_container(container):
 
 
 def test_configuration_is_checked_by_the_distributions_own_tool(make_config, monkeypatch):
-    """The project's own rules only prove a configuration agrees with itself.
+    """Встроенные правила дополняются проверкой Kickstart через ksvalidator."""
+    from portable_os_admin.config import validator as validator_module
 
-    Each target family ships an official validator for its own automated-install
-    file, so the configuration is rendered into that format and handed to it --
-    ksvalidator for the RHEL family, debconf-set-selections for Debian.
-    """
+    def run(argv, **kwargs):
+        assert argv[0] == "ksvalidator"
+        source = Path(argv[-1])
+        assert source.suffix == ".ks"
+        assert "lang en_US.UTF-8" in source.read_text(encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 1, "", "Некорректная строка")
+
+    monkeypatch.setattr(validator_module.shutil, "which", lambda tool: f"/usr/bin/{tool}")
+    monkeypatch.setattr(validator_module.subprocess, "run", run)
+    result = NativeToolValidator().validate(make_config())
+    assert not result.ok
+    assert result.errors == ["ksvalidator: Некорректная строка"]
+
+
+def test_native_rendering_refuses_a_legacy_debian_configuration():
     from portable_os_admin.config import native
-    from portable_os_admin.config.validator import NATIVE_VALIDATORS
 
-    assert native.render(make_config("s", "debian"))[0] == "preseed"
-    assert native.render(make_config("s", "redos"))[0] == "kickstart"
-
-    # The Debian tool reports a malformed file as a *warning* and still exits 0
-    # -- verified against the real tool -- so its verdict has to come from its
-    # output. Trusting the exit status would pass everything.
-    assert NATIVE_VALIDATORS["preseed"][2] == "output"
-    assert NATIVE_VALIDATORS["kickstart"][2] == "status"
+    config = InstallConfig.from_dict({"name": "old", "target_os": "debian", "release": "trixie"})
+    with pytest.raises(ValueError, match="РЕД ОС"):
+        native.render(config)
 
 
 def test_missing_distribution_tool_is_reported_not_silently_skipped(make_config, monkeypatch):
@@ -126,7 +152,7 @@ def test_missing_distribution_tool_is_reported_not_silently_skipped(make_config,
     manager.validate(config)
 
     assert config.validation_status == "valid"  # internal rules passed
-    assert "не установлено" in manager.native_validation_note
+    assert "ksvalidator не установлен" in manager.native_validation_note
 
 
 def test_native_rendering_carries_the_authored_values(make_config):
@@ -293,13 +319,12 @@ def test_dhcp_writes_no_network_file_at_all():
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    config.release = "trixie"
+    config = InstallConfig.create_baseline("stick")
     layout = build_media_layout(
         plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
     )
 
-    files = get_backend("debian").config_files(config, layout)
+    files = get_backend(config.target_os).config_files(config, layout)
     assert not any("NetworkManager" in path for path in files)
 
 
@@ -307,8 +332,7 @@ def test_kernel_parameters_reach_the_bootloader():
     from portable_os_admin.install.backends import get_backend
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    config.release = "trixie"
+    config = InstallConfig.create_baseline("stick")
     config.boot.kernel_parameters = "intel_iommu=on"
     config.boot.menu_timeout_seconds = 0
     config.boot.quiet = True
@@ -316,13 +340,11 @@ def test_kernel_parameters_reach_the_bootloader():
         plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
     )
 
-    grub = get_backend("debian").config_files(config, layout)["etc/default/grub"]
-    # Теперь строка одна на оба семейства: пользовательские параметры и
-    # «тихая загрузка» складываются в неё вместе.
+    grub = get_backend(config.target_os).config_files(config, layout)["etc/default/grub"]
     assert "intel_iommu=on" in grub
     assert "GRUB_TIMEOUT=0" in grub
     # Заставка и «тихая загрузка» -- рядом, но независимо: первая рисует экран
     # пользователю и стоит всегда, вторая убирает сообщения ядра по просьбе
     # администратора.
-    assert "splash" in grub
+    assert "rhgb" in grub
     assert "quiet" in grub

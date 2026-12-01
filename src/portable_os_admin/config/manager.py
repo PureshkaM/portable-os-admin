@@ -40,8 +40,10 @@ class ConfigManager:
         #: so a caller can tell the user what was and was not checked.
         self.native_validation_note = ""
 
-    def create(self, container, name: str, target_os: str = "debian") -> InstallConfig:
+    def create(self, container, name: str, target_os: str = "redos") -> InstallConfig:
         """Новая конфигурация с умолчаниями, сразу сохранённая в контейнер."""
+        if target_os != "redos":
+            raise ConfigError("Новые переносные системы создаются только на базе РЕД ОС.")
         config = InstallConfig.create_default(name=name, target_os=target_os)
         self.save(container, config)
         return config
@@ -89,8 +91,7 @@ class ConfigManager:
         structural rules cover its own requirements -- that /boot must sit
         outside the LUKS volume, which key sizes a given cipher accepts -- which
         no distribution tool has any reason to know. The distribution's own
-        validator (ksvalidator for the RHEL family, debconf-set-selections for
-        Debian) checks the configuration against a real external standard
+        validator (ksvalidator for РЕД ОС) checks the configuration against a real external standard
         instead of against rules invented here, which is what the
         specification's "внешнее средство проверки конфигурации" means.
 
@@ -103,12 +104,13 @@ class ConfigManager:
         errors = list(result.errors)
         self.native_validation_note = ""
 
-        try:
-            native = self.native_validator.validate(config)
-        except ConfigValidationUnavailableError as exc:
-            self.native_validation_note = str(exc)
-        else:
-            errors += [e for e in native.errors if e not in errors]
+        if config.target_os == "redos":
+            try:
+                native = self.native_validator.validate(config)
+            except ConfigValidationUnavailableError as exc:
+                self.native_validation_note = str(exc)
+            else:
+                errors += [e for e in native.errors if e not in errors]
 
         config.validation_errors = errors
         config.validation_status = "valid" if not errors else "invalid"

@@ -18,7 +18,7 @@ from portable_os_admin.install import revocation
 
 
 def _config(url: str = "https://revoke.example.org", enabled: bool = True) -> InstallConfig:
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
     config.revocation.enabled = enabled
     config.revocation.url = url
     return config
@@ -104,38 +104,13 @@ def test_the_validator_refuses_configurations_that_would_install_but_not_work():
     assert manager.validate(_config()).ok
 
 
-def test_both_families_carry_what_the_check_needs():
-    """Проверка отзыва ходит curl и проверяет подпись openssl.
-
-    Ни того, ни другого в минимальной системе нет по умолчанию, а отсутствие
-    вылезает худшим образом: носитель выглядит исправным, проверка молча не
-    срабатывает ни разу, и заметить это можно только в журнале носителя.
-    """
-    from portable_os_admin.config import InstallConfig
+def test_redos_carries_what_the_check_needs():
+    """Проверке нужны curl, openssl, корневые сертификаты и notify-send."""
     from portable_os_admin.install.backends import get_backend
 
-    for family in ("debian", "redos"):
-        config = InstallConfig.create_baseline("stick", family)
-        packages = get_backend(family).boot_packages(config)
-        for tool in ("curl", "openssl"):
-            assert tool in packages, f"{family}: в наборе нет {tool}"
-
-    # notify-send: у семейств он в пакетах с разными именами -- сверено по
-    # образам 15.09.2026 (libnotify-bin_0.8.6 на DVD Debian, libnotify-0.8.3 у
-    # РЕД ОС, где программа лежит в самой библиотеке).
-    assert "libnotify-bin" in get_backend("debian").boot_packages(
-        InstallConfig.create_baseline("stick", "debian")
-    )
-    assert "libnotify" in get_backend("redos").boot_packages(
-        InstallConfig.create_baseline("stick", "redos")
-    )
-
-    # Корневые сертификаты -- явно у обоих. У Debian libcurl4t64 их лишь
-    # рекомендует, и носитель уехал без них: curl (77), сервер «недоступен»
-    # всегда, шлюз сеанса не открывается (живая загрузка 15.09.2026).
-    for family in ("debian", "redos"):
-        packages = get_backend(family).boot_packages(InstallConfig.create_baseline("stick", family))
-        assert "ca-certificates" in packages, f"{family}: в наборе нет ca-certificates"
+    config = InstallConfig.create_baseline("stick")
+    packages = get_backend(config.target_os).boot_packages(config)
+    assert {"curl", "openssl", "libnotify", "ca-certificates"} <= set(packages)
 
 
 def test_the_check_names_the_tool_it_lacks():
@@ -173,7 +148,7 @@ def test_nothing_enables_the_service_through_chroot_any_more():
 
 
 def _kiosk_config():
-    config = InstallConfig.create_baseline("stick", "debian")
+    config = InstallConfig.create_baseline("stick")
     config.revocation.enabled = True
     config.revocation.url = "https://revoke.example.org"
     return config

@@ -27,7 +27,7 @@ def _record(**overrides):
         luks_uuid="00000000-0000-0000-0000-000000000000",
         label="Cruzer",
         config_name="stick1",
-        target_os="debian",
+        target_os="redos",
         service_key_b64=base64.b64encode(b"k" * 64).decode("ascii"),
         logs_luks_uuid="11111111-1111-1111-1111-111111111111",
         exchange_luks_uuid="22222222-2222-2222-2222-222222222222",
@@ -58,6 +58,13 @@ def test_logs_are_opened_read_only_and_exchange_is_not():
     record = _record()
     assert open_logs(record).read_only is True
     assert open_exchange(record).read_only is False
+
+
+def test_a_debian_medium_can_supply_logs_but_cannot_open_writable_exchange():
+    record = _record(target_os="debian")
+    assert open_logs(record).read_only is True
+    with pytest.raises(ServiceVolumeError, match="только.*РЕД ОС"):
+        open_exchange(record)
 
 
 def test_the_two_volumes_of_one_medium_get_distinct_mapper_names():

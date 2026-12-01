@@ -9,6 +9,13 @@ from __future__ import annotations
 from portable_os_admin.install import overlay
 
 
+def _redos_boot_script(mapper_name: str) -> str:
+    return overlay.boot_script(
+        mapper_name, overlay.ROOTMNT_DRACUT,
+        mount_container=True, selinux=True, use_dmsetup=True,
+    )
+
+
 def test_the_image_is_copied_as_one_file():
     """Вся выгода в том, что запись последовательная.
 
@@ -89,7 +96,7 @@ def test_the_boot_script_refuses_instead_of_booting_half_a_system():
     одного файла system.squashfs не загрузится, а понять это по симптомам
     почти невозможно.
     """
-    script = overlay.boot_script("poa-abc123")
+    script = _redos_boot_script("poa-abc123")
 
     assert "exit 1" in script
     for step in ("не смонтировать контейнер", "не подключить образ системы", "не собрать overlay"):
@@ -104,20 +111,20 @@ def test_the_boot_script_keeps_the_container_reachable():
     Размонтировать его нельзя, пока система работает, поэтому он переносится
     внутрь собранного корня.
     """
-    script = overlay.boot_script("poa-abc123")
+    script = _redos_boot_script("poa-abc123")
 
-    assert f"mount --move \"$container\" \"$rootmnt{overlay.CONTAINER_MOUNT}\"" in script
+    move_container = f'mount --move "$container" "$NEWROOT{overlay.CONTAINER_MOUNT}"'
+    assert move_container in script
     # Нижний слой -- тоже, и это стоило целого прогона 11.09.2026. Носитель
     # доходил до graphical.target, после чего каждая служба падала с кодом 127,
     # включая journald: overlay держится на смонтированном squashfs, а тот
     # оставался в initramfs. Записи в верхний слой шли, уже открытые файлы
     # работали, а любой новый exec из /usr получал "файла нет".
-    assert f"mount --move \"$lower\" \"$rootmnt{overlay.LOWER_MOUNT}\"" in script, (
-        "образ системы не переносится в новый корень"
-    )
+    move_lower = f'mount --move "$lower" "$NEWROOT{overlay.LOWER_MOUNT}"'
+    assert move_lower in script, "образ системы не переносится в новый корень"
     # Сперва нижний слой, потом контейнер: оба лежат в /run/poa, и перенос
     # родителя раньше ребёнка оставил бы ребёнка за бортом.
-    assert script.index('"$lower"') < script.index(f'"$rootmnt{overlay.CONTAINER_MOUNT}"')
+    assert script.index(move_lower) < script.index(move_container)
 
 
 def test_the_root_is_not_described_in_fstab():
@@ -129,64 +136,29 @@ def test_the_root_is_not_described_in_fstab():
     assert overlay.fstab_rows() == []
 
 
-def test_both_families_get_the_same_body_with_their_own_wrapper():
-    """Действие одно, обвязка разная — и разойтись они не должны.
-
-    initramfs-tools зовёт точку монтирования будущего корня `$rootmnt`,
-    dracut — `$NEWROOT`. Разница ровно в имени: две копии текста разошлись бы
-    при первой же правке, и на одном из семейств носитель перестал бы
-    грузиться незаметно.
-    """
-    from portable_os_admin.config import InstallConfig
+def test_the_dracut_hook_uses_the_root_path_and_verity_verifier(layout):
+    """Dracut ждёт собранный корень в `$NEWROOT`."""
     from portable_os_admin.install.backends import get_backend
-    from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    layout = build_media_layout(
-        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-    )
-
-    debian = get_backend("debian").overlay_boot_files(layout)
     redos = get_backend("redos").overlay_boot_files(layout)
-
-    deb_script = debian["etc/initramfs-tools/scripts/local-bottom/poa-overlay"][0]
     red_script = redos["usr/lib/dracut/modules.d/50poa-overlay/poa-overlay-hook.sh"][0]
 
-    assert "$rootmnt" in deb_script and "$NEWROOT" not in deb_script
     assert "$NEWROOT" in red_script and "$rootmnt" not in red_script
-    # Тело одно: сравниваем по опорным строкам, а не по всему тексту.
-    for landmark in ("не подключить образ системы", "lowerdir=", "poa-overlay"):
-        assert landmark in deb_script and landmark in red_script
+    assert "lowerdir=$medium:$lower" in red_script
+    assert "dmsetup --readonly --noudevsync create" in red_script
 
 
-def test_the_kernel_modules_are_put_into_the_image_explicitly():
-    """Ни dracut, ни initramfs-tools не положат их сами.
-
-    Оба кладут то, что нужно найденной конфигурации, а overlay, squashfs и
-    loop в неё не входят: на момент сборки корень — обычная ext4.
-    """
-    from portable_os_admin.config import InstallConfig
+def test_the_kernel_modules_are_put_into_the_image_explicitly(layout):
+    """Dracut не включает модули, которые не нужны при сборке на ext4."""
     from portable_os_admin.install.backends import get_backend
-    from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    layout = build_media_layout(
-        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-    )
-
-    deb_hook = get_backend("debian").overlay_boot_files(layout)[
-        "etc/initramfs-tools/hooks/poa-overlay"
-    ][0]
-    red_setup = get_backend("redos").overlay_boot_files(layout)[
-        "usr/lib/dracut/modules.d/50poa-overlay/module-setup.sh"
-    ][0]
-
-    for module in ("overlay", "squashfs", "loop"):
-        assert module in deb_hook, f"initramfs-tools не получит {module}"
-        assert module in red_setup, f"dracut не получит {module}"
+    files = get_backend("redos").overlay_boot_files(layout)
+    setup = files["usr/lib/dracut/modules.d/50poa-overlay/module-setup.sh"][0]
+    drivers = next(line.split()[1:] for line in setup.splitlines() if line.strip().startswith("instmods "))
+    assert {"overlay", "squashfs", "loop", "dm-verity"} <= set(drivers)
 
     # dracut не включает модуль просто потому, что он есть.
-    conf = get_backend("redos").overlay_boot_files(layout)["etc/dracut.conf.d/50-poa-overlay.conf"][0]
+    conf = files["etc/dracut.conf.d/50-poa-overlay.conf"][0]
     assert "add_dracutmodules" in conf
 
 
@@ -209,8 +181,7 @@ def kiosk_config():
     from portable_os_admin.config import ConfigManager, InstallConfig
     from portable_os_admin.config.schema import KioskConfig
 
-    config = InstallConfig.create_baseline("kiosk-stick", "debian")
-    config.release = "trixie"
+    config = InstallConfig.create_baseline("kiosk-stick")
     config.packages = ["mate-calc"]
     config.kiosk = KioskConfig(enabled=True)
     ConfigManager().validate(config)
@@ -232,7 +203,7 @@ def layout():
     from portable_os_admin.config import InstallConfig
     from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
     return build_media_layout(
         plan_partitions("/dev/sdz", config.disk), mapper_name="poa-abc123", mount_root="/mnt/poa"
     )
@@ -248,8 +219,9 @@ def _deployed_commands(session, config, device, tmp_path):
     archive = directory / distribution.ARCHIVE_NAME
     archive.write_bytes(b"not a real image")
     metadata = distribution.DistributionMetadata.for_config(
-        config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
+        config, release=config.release, arch="x86_64", rootfs_bytes=1024, emulated=False
     )
+    metadata.has_bootloader = True
     metadata.sha256 = distribution.sha256_of(str(archive))
     metadata.generic_initramfs, metadata.verity, metadata.verity_root_hash = (
         True, distribution.VERITY_NAME, "ab" * 32)
@@ -311,7 +283,7 @@ def test_the_medium_learns_to_assemble_that_root_at_boot(kiosk_config, layout):
     """
     from portable_os_admin.install.backends import get_backend
 
-    backend = get_backend("debian")
+    backend = get_backend("redos")
     # overlay_root=True -- это и есть «корень собран из образа». Носитель с
     # обычным корнем таких хуков не получает: см. соседний тест.
     deployed = backend.scripted_files(kiosk_config, layout, overlay_root=True)
@@ -335,51 +307,24 @@ def test_the_image_cannot_be_turned_off_any_more(session, kiosk_config, big_devi
     assert any(c.startswith("mount -t overlay") for c in commands)
 
 def test_the_boot_menu_is_written_by_us_when_the_root_is_an_image(layout):
-    """Генератор дистрибутива на overlay-корне не работает, и это не мелочь.
-
-    `update-grub` (и `grub2-mkconfig` в RHEL-семействе) первым делом
-    выясняет, на каком устройстве лежит корень:
-    ``GRUB_DEVICE=`grub-probe --target=device /` `` -- присваивание
-    безусловное, подсказать нельзя. У overlay устройства нет, и запись на
-    настоящую флешку 09.09.2026 остановилась на пятнадцатом шаге из
-    восемнадцати с «failed to get canonical path of 'poa-overlay'».
-
-    Поэтому при системе из образа меню пишется своё: у носителя ровно один
-    пункт, и всё, что в нём стоит, известно программе.
-    """
+    """`grub2-mkconfig` запрашивает устройство корня, которого у overlay нет."""
     from portable_os_admin.config import InstallConfig
     from portable_os_admin.install.backends import get_backend
 
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
     layout.boot_uuid = "1111-2222"
+    backend = get_backend(config.target_os)
+    commands = backend.bootloader_commands(layout, config, overlay_root=True)
+    joined = "\n".join(" ".join(command) for command in commands)
 
-    for family in ("debian", "redos"):
-        backend = get_backend(family)
-        commands = [" ".join(c) for c in backend.bootloader_commands(layout, config, overlay_root=True)]
-        joined = "\n".join(commands)
-
-        assert "update-grub" not in joined, f"{family}: зовётся генератор, который тут не работает"
-        assert "grub2-mkconfig" not in joined, f"{family}: то же для RHEL-семейства"
-        assert "1111-2222" in joined, f"{family}: меню не находит /boot по UUID"
-        assert backend.overlay_root_arguments(layout) in joined, (
-            f"{family}: в меню нет описания корня"
-        )
+    assert "grub2-mkconfig" not in joined, "зовётся генератор, который тут не работает"
+    assert "1111-2222" in joined, "меню не находит /boot по UUID"
+    assert backend.overlay_root_arguments(layout) in joined, "в меню нет описания корня"
 
 
-def test_the_root_is_named_the_way_the_family_understands_it(layout):
-    """Одно и то же устройство описано по-разному, и разница не косметическая.
-
-    У initramfs-tools корень монтирует сам образ, а наш скрипт подменяет его
-    после -- поэтому `root=` там обычное устройство. У dracut корня в
-    командной строке нет вовсе: любое значение `root=` монтирует systemd
-    внутри initramfs, ещё до всякого нашего хука. Три загрузки РЕД ОС
-    10.09.2026 перебрали все варианты -- устройство, `poa:<устройство>`,
-    `poa`, -- и каждый кончался аварийной оболочкой со своим сообщением.
-    """
+def test_the_boot_arguments_defer_root_mounting_to_the_dracut_hook(layout):
+    """`root=` заставил бы systemd монтировать контейнер до хука dracut."""
     from portable_os_admin.install.backends import get_backend
-
-    debian = get_backend("debian").overlay_root_arguments(layout)
-    assert debian == f"root={layout.mapper_path}"
 
     redos = get_backend("redos").overlay_root_arguments(layout)
     assert redos == "rd.poa.overlay=1", "признак корня из образа назван иначе"
@@ -396,12 +341,10 @@ def test_the_distributions_own_generator_stays_for_the_plain_root(layout):
     from portable_os_admin.config import InstallConfig
     from portable_os_admin.install.backends import get_backend
 
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
 
-    debian = " ".join(" ".join(c) for c in get_backend("debian").bootloader_commands(layout, config))
     redos = " ".join(" ".join(c) for c in get_backend("redos").bootloader_commands(layout, config))
 
-    assert "update-grub" in debian
     assert "grub2-mkconfig" in redos
 
 
@@ -416,7 +359,7 @@ def test_the_menu_finds_the_kernel_by_name_on_the_medium(layout):
 
     script = slot_files_script("/run/poa/lower/boot", "/mnt/x/boot/slot-a")
     assert "sort -V | tail -n 1" in script, "берётся не последняя версия ядра"
-    assert "initrd.img-$v" in script and "initramfs-$v.img" in script, "учтено имя только одного семейства"
+    assert "initramfs-$v.img" in script, "скрипт не находит initramfs ядра РЕД ОС"
     assert "exit 1" in script
     assert script.endswith('cp "$i" "/mnt/x/boot/slot-a/initrd.img"')
 
@@ -456,73 +399,37 @@ def test_what_the_image_keeps_on_the_service_volumes_is_carried_onto_them(
 
 
 def test_the_encrypted_root_is_named_in_the_initramfs_explicitly(layout):
-    """Образ должен знать про шифрование, даже когда корень -- overlay.
-
-    cryptsetup-initramfs обычно обходится без подсказки: он смотрит, какое
-    устройство держит корень, находит его в crypttab и включает описание в
-    образ. У носителя с системой из образа корень -- overlay, устройства у
-    него нет, и хук не включает ничего.
-
-    Загрузка с настоящей флешки 10.09.2026 показала это в чистом виде:
-    носитель дошёл до аварийной оболочки initramfs, не спросив пароля, а
-    `/conf/conf.d/cryptroot` в образе отсутствовал. Опция `initramfs` в
-    crypttab -- то самое явное указание, и она описана в crypttab(5).
-    """
+    """Без привязки к машине dracut должен открыть том по UUID и имени."""
     from portable_os_admin.config import InstallConfig
     from portable_os_admin.install.backends import get_backend
 
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick")
+    config.machine_binding.slots = 0
     layout.luks_uuid = "aaaa-bbbb"
+    backend = get_backend(config.target_os)
 
-    crypttab = get_backend("debian")._crypttab(layout, config)
+    args = backend.unlock_kernel_parameters(layout, config)
+    assert f"rd.luks.uuid={layout.luks_uuid}" in args
+    assert f"rd.luks.name={layout.luks_uuid}={layout.mapper_name}" in args
+
+    crypttab = backend._crypttab(layout, config)
     root_line = next(line for line in crypttab.splitlines() if layout.mapper_name in line)
 
-    assert "initramfs" in root_line, "образ не узнает, что корень зашифрован"
     assert "luks" in root_line and "discard" in root_line, "прежние опции корня потеряны"
 
 
 def test_the_medium_gets_the_scripts_that_could_not_be_in_the_image(
     session, kiosk_config, big_device, tmp_path
 ):
-    """Хуки, собирающие корень, доезжают до носителя.
-
-    В образ их не кладут: там ещё нет ни тома, ни имени его отображения. А
-    развёртывание писало только `config_files` -- и хуки не попадали никуда.
-
-    Загрузка с флешки 10.09.2026 показала это в чистом виде: пароль принят,
-    том открыт, `/dev/mapper/poa-...` на месте -- и аварийная оболочка, потому
-    что собрать из образа корень оказалось некому. В `/scripts/local-bottom`
-    лежали только штатные скрипты дистрибутива.
-    """
-    from portable_os_admin.install.installer import OSInstaller
-
-    directory = tmp_path / "dist"
-    directory.mkdir()
-    from portable_os_admin.install import distribution
-
-    archive = directory / distribution.ARCHIVE_NAME
-    archive.write_bytes(b"not a real image")
-    metadata = distribution.DistributionMetadata.for_config(
-        kiosk_config, release="trixie", arch="amd64", rootfs_bytes=1024, emulated=False
-    )
-    metadata.sha256 = distribution.sha256_of(str(archive))
-    metadata.generic_initramfs, metadata.verity, metadata.verity_root_hash = (
-        True, distribution.VERITY_NAME, "ab" * 32)
-    metadata.release_serial = 1_800_000_000
-    distribution.write_metadata(str(directory), metadata)
-    distribution.sign_distribution(str(directory), session.container.admin_secret)
-
-    result = OSInstaller(session).deploy_distribution(
-        big_device, str(directory), b"user-passphrase", dry_run=True, confirm_device="/dev/sdb"
-    )
-    written = [" ".join(r.argv) for r in result.plan.results]
+    """Развёртывание добавляет персональный initrd к общему initramfs РЕД ОС."""
+    written = _deployed_commands(session, kiosk_config, big_device, tmp_path)
 
     # С Э2 хуки, собирающие корень, -- в образе (общий initramfs); носителю
     # пишется только его второй initrd с данными носителя.
     assert any(c.endswith("/boot/poa-medium.img") for c in written), (
         "второй initrd носителя не пишется"
     )
-    assert not any("local-bottom" in c for c in written), (
+    assert not any("poa-overlay-hook.sh" in c for c in written), (
         "хуки с данными носителя заслонили бы общие из образа"
     )
     # А то, что и так лежит в образе, второй раз не пишется.
@@ -531,38 +438,20 @@ def test_the_medium_gets_the_scripts_that_could_not_be_in_the_image(
     )
 
 
-def test_the_boot_script_speaks_busybox():
-    """В initramfs команды выполняет BusyBox, а он длинных опций не знает.
+def test_the_boot_script_has_two_forms_for_moving_mounts():
+    script = _redos_boot_script("poa-abc123")
 
-    Загрузка с флешки 10.09.2026: `mount --move` молча не срабатывал -- вывод
-    уходил в /dev/null, -- и следом попытка смонтировать том второй раз
-    падала с «Device or resource busy», потому что он уже был корнем. Носитель
-    оставался в аварийной оболочке при открытом томе и доехавших хуках.
-
-    Тот же класс ошибки, что уже ловили в этом проекте: команда, написанная
-    для полноценной системы и выполненная в initramfs.
-    """
-    script = overlay.boot_script("poa-abc123")
-
-    assert "mount -o move" in script, "перенос точки монтирования не по-BusyBox'овски"
-    move_at = script.index("mount -o move")
-    long_at = script.index("mount --move")
+    move_at = script.index('mount -o move "$lower"')
+    long_at = script.index('mount --move "$lower"')
     assert move_at < long_at, "короткая форма должна идти первой, длинная -- запасной"
 
 
-def test_the_container_is_remounted_writable_before_the_overlay():
-    """Слой изменений лежит на контейнере, а корень ядро монтирует только на чтение.
+def test_the_container_is_mounted_writable_before_the_overlay():
+    """Хук подключает том с постоянным состоянием в режиме записи."""
+    script = _redos_boot_script("poa-abc123")
 
-    `ro` в командной строке -- обычное дело: systemd перемонтирует корень сам
-    после проверки. Но overlay собирается раньше, и upperdir на томе только
-    для чтения не даёт собрать ничего.
-    """
-    script = overlay.boot_script("poa-abc123")
-
-    assert "remount,rw" in script, "контейнер остаётся только для чтения"
-    assert script.index("remount,rw") < script.index("lowerdir="), (
-        "перемонтирование идёт после сборки overlay -- то есть поздно"
-    )
+    mount = 'mount /dev/mapper/poa-abc123 "$container"'
+    assert script.index(mount) < script.index("lowerdir="), "контейнер нужен до сборки overlay"
 
 
 def test_dracut_is_told_that_our_root_is_legal(layout):
@@ -614,7 +503,6 @@ def test_the_dracut_hook_does_not_leave_strict_mode_behind(layout):
     нами.
     """
     from portable_os_admin.install.backends import get_backend
-    from portable_os_admin.install import overlay
 
     hook = get_backend("redos").overlay_boot_files(layout)[
         "usr/lib/dracut/modules.d/50poa-overlay/poa-overlay-hook.sh"
@@ -623,60 +511,38 @@ def test_the_dracut_hook_does_not_leave_strict_mode_behind(layout):
     assert "set -u" not in hook, "строгий режим утечёт в оболочку dracut"
     assert "return 0" in hook, "чужой корень не пропускается без выхода из dracut"
     assert "rd.poa.overlay" in hook, "хук не проверяет, что корень собирает он"
-    # У initramfs-tools скрипт запускается сам по себе, и там строгий режим уместен.
-    assert "set -u" in overlay.boot_script("poa-x")
 
 
-def test_the_overlay_scripts_stay_off_a_plain_root():
-    """Скрипты overlay -- только на носитель, чей корень собран из образа.
-
-    Разойдись это решение с тем, что делает установщик, и носитель с обычным
-    корнем получит скрипт, который при загрузке унесёт корень из `$rootmnt`
-    ради образа, которого нет. Ровно так Debian + MATE 13.09.2026 переставал
-    грузиться после регистрации машины.
-    """
-    from portable_os_admin.config import InstallConfig
+def test_the_overlay_scripts_stay_off_a_plain_root(kiosk_config, layout):
+    """Хук сборки слоёв нужен только загрузке с корнем из образа."""
     from portable_os_admin.install.backends import get_backend
-    from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    layout = build_media_layout(
-        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-    )
-    backend = get_backend("debian")
-    path = "etc/initramfs-tools/scripts/local-bottom/poa-overlay"
+    backend = get_backend(kiosk_config.target_os)
+    path = "usr/lib/dracut/modules.d/50poa-overlay/poa-overlay-hook.sh"
 
-    assert path not in backend.scripted_files(config, layout)
-    assert path in backend.scripted_files(config, layout, overlay_root=True)
+    assert path not in backend.scripted_files(kiosk_config, layout)
+    assert path in backend.scripted_files(kiosk_config, layout, overlay_root=True)
 
 
-def test_the_script_looks_for_the_image_before_it_moves_the_root():
-    """Порядок двух строк -- разница между «носитель просто загрузился» и
-    «носитель не грузится и не объясняет почему»."""
-    from portable_os_admin.config import InstallConfig
-    from portable_os_admin.install.backends import get_backend
-    from portable_os_admin.install.disk import build_media_layout, plan_partitions
+def test_the_script_checks_both_lower_layers_before_it_mounts_the_root():
+    """Сборка корня начинается после проверки образа и слоя носителя."""
+    script = _redos_boot_script("poa-abc123")
 
-    config = InstallConfig.create_baseline("stick", "debian")
-    layout = build_media_layout(
-        plan_partitions("/dev/sdb", config.disk), mapper_name="poa-x", mount_root="/mnt/root"
-    )
-    script = get_backend("debian").overlay_boot_files(layout)[
-        "etc/initramfs-tools/scripts/local-bottom/poa-overlay"
-    ][0]
-
-    assert script.index('[ -d "$rootmnt/') < script.index('mount -o move "$rootmnt"')
+    verified = script.index("dmsetup --readonly --noudevsync create")
+    medium = script.index('[ -d "$medium" ]')
+    mount = script.index("mount -t overlay")
+    assert verified < medium < mount
 
 
 # -- LIVE-2.0, этап Э3: корень в оперативной памяти ---------------------------
 def test_upper_layer_lives_in_ram_and_vanishes_at_shutdown():
-    script = overlay.boot_script("poa-root")
+    script = _redos_boot_script("poa-root")
     assert "mount -t tmpfs" in script and f"size={overlay.RW_SIZE}" in script
     assert 'upper="$rw/upper"' in script and 'work="$rw/work"' in script
 
 
 def test_medium_layer_sits_between_tmpfs_and_the_image():
-    script = overlay.boot_script("poa-root")
+    script = _redos_boot_script("poa-root")
     assert 'lowerdir=$medium:$lower' in script, "слой носителя должен лежать над образом"
     assert f'medium="$container/{overlay.MEDIUM_DIR}"' in script
 
@@ -684,24 +550,26 @@ def test_medium_layer_sits_between_tmpfs_and_the_image():
 def test_tmpfs_is_moved_into_the_new_root_like_the_lower_layer():
     """Иначе -- та же поломка 11.09.2026: overlay держится на смонтированном
     в initramfs, и каждый новый exec получает ENOENT."""
-    script = overlay.boot_script("poa-root")
-    move_rw = script.index(f'"$rootmnt{overlay.RW_MOUNT}"')
-    move_container = script.index(f'"$rootmnt{overlay.CONTAINER_MOUNT}"')
+    script = _redos_boot_script("poa-root")
+    move_rw = script.index(f'mount --move "$rw" "$NEWROOT{overlay.RW_MOUNT}"')
+    move_container = script.index(f'mount --move "$container" "$NEWROOT{overlay.CONTAINER_MOUNT}"')
     assert move_rw < move_container
 
 
 def test_only_the_listed_state_survives_and_is_seeded_from_the_system():
-    script = overlay.boot_script("poa-root")
+    script = _redos_boot_script("poa-root")
+    assert script.count("mount -o bind") == len(overlay.STATE_BINDS)
     for name, path in overlay.STATE_BINDS:
-        assert f'mount -o bind "$state/{name}" "$rootmnt/{path}"' in script
-        assert f'cp -a "$rootmnt/{path}/." "$state/{name}/"' in script
+        copy = f'cp -a "$NEWROOT/{path}/." "$state/{name}/"'
+        bind = f'mount -o bind "$state/{name}" "$NEWROOT/{path}"'
+        assert script.index(copy) < script.index(bind)
     assert "--bind" not in script, "BusyBox в initramfs не знает длинных опций"
 
 
-def test_root_label_is_set_only_where_selinux_exists():
-    assert "setfattr" not in overlay.boot_script("poa-root")
-    assert "setfattr" in overlay.boot_script("poa-root", overlay.ROOTMNT_DRACUT,
-                                             mount_container=True, selinux=True)
+def test_root_label_is_set_before_mounting_the_root():
+    script = _redos_boot_script("poa-root")
+    label = f'setfattr -n security.selinux -v "{overlay.ROOT_CONTEXT}" "$upper"'
+    assert script.index(label) < script.index("mount -t overlay")
 
 
 def test_state_directories_are_created_and_labelled_at_deploy():

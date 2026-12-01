@@ -265,6 +265,8 @@ def open_logs(record, **kwargs) -> ServiceVolume:
 
 def open_exchange(record, **kwargs) -> ServiceVolume:
     """The exchange volume of `record`, writable -- files go both ways."""
+    if record.target_os != "redos":
+        raise ServiceVolumeError("Обмен файлами доступен только для переносных систем на базе РЕД ОС.")
     return ServiceVolume(
         record.exchange_luks_uuid,
         record.service_key,

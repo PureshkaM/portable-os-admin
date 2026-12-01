@@ -17,7 +17,7 @@ def session_with_media(tmp_path):
     session = AdminSession(container)
     media_id = crypto.new_media_id("a1b2c3d4")
     container.add_media_record(
-        MediaRecord(media_id=media_id, luks_uuid="u-1", label="stick", config_name="cfg", target_os="debian")
+        MediaRecord(media_id=media_id, luks_uuid="u-1", label="stick", config_name="cfg", target_os="redos")
     )
     code = crypto.generate_recovery_code()
     salt = crypto.new_salt()
@@ -205,6 +205,19 @@ def test_revoked_media_cannot_consume_an_offline_recovery_record(session_with_me
     session.container.revoke_media(media_id, "отозван владельцем")
 
     with pytest.raises(RecoveryDeniedError, match="отозван"):
+        RecoveryService(session).issue_code(request)
+
+    record = session.container.find_recovery(media_id, 7)
+    assert record.status == "available"
+    assert not record.used_at
+
+
+def test_debian_media_cannot_consume_an_offline_recovery_record(session_with_media):
+    session, media_id, _ = session_with_media
+    session.container.find_media(media_id).target_os = "debian"
+    request = RecoveryRequest(media_id=media_id, slot=7).encode()
+
+    with pytest.raises(RecoveryDeniedError, match="только.*РЕД ОС"):
         RecoveryService(session).issue_code(request)
 
     record = session.container.find_recovery(media_id, 7)

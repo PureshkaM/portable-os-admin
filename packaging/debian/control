@@ -20,18 +20,18 @@ Depends: ${misc:Depends}, ${python3:Depends},
  util-linux,
  udev,
  cryptsetup,
- debootstrap,
+ dnf,
+ attr,
  zstd,
  squashfs-tools,
  ca-certificates
-Recommends: eatmydata,
- polkit-kde-agent-1 | policykit-1-gnome | mate-polkit | xfce-polkit | lxqt-policykit | lxpolkit,
+Recommends: polkit-kde-agent-1 | policykit-1-gnome | mate-polkit | xfce-polkit | lxqt-policykit | lxpolkit,
  libarchive-tools | rpm,
  cpio
 Suggests: qemu-user-static, binfmt-support
 Description: Tkach — administrator application for the Shleif system
  Creates and administers an encrypted admin container, builds install
- configurations, installs Debian or RedOS onto an external
+ configurations, installs RedOS onto an external
  LUKS-encrypted medium, and manages its logs, exchange partition and
  recovery codes afterwards. The interface is a guided Tkinter GUI.
  .
@@ -45,7 +45,7 @@ Description: Tkach — administrator application for the Shleif system
  and gdisk to partition, wipefs (util-linux) to erase the previous
  contents, cryptsetup for the LUKS volume, mkfs.ext4 (e2fsprogs) and
  mkfs.vfat (dosfstools) for the filesystems, udevadm to wait for the
- kernel to see the new partitions, debootstrap to populate the medium,
+ kernel to see the new partitions, dnf to populate the medium,
  and zstd to read RedOS repository metadata. pkexec is how the program
  asks the desktop for administrator rights -- policykit-1 is the
  alternative because pkexec only became its own package in Debian 12;

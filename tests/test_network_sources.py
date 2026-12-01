@@ -16,49 +16,10 @@ from portable_os_admin.install import repo_metadata, repo_trust
 
 def _config(**overrides) -> InstallConfig:
     """Базовая конфигурация: `mirror` в ней -- официальный адрес по умолчанию."""
-    config = InstallConfig.create_baseline("stick", overrides.get("target_os", "debian"))
+    config = InstallConfig.create_baseline("stick")
     for key, value in overrides.items():
         setattr(config, key, value)
     return config
-
-
-def _debian(config):
-    backend = get_backend("debian")
-    backend.bind_install_source("file:///mnt/image", "trixie", arch="amd64")
-    backend.bind_network(config, "/mnt/image", "/target")
-    return backend
-
-
-def test_debian_takes_the_official_repository_with_updates_and_security():
-    backend = _debian(_config())
-    _, text = backend.install_time_sources("trixie", "file:///mnt/image", ("main",))
-    assert "deb [trusted=yes] file:///mnt/image trixie main" in text
-    assert "deb http://deb.debian.org/debian trixie main" in text
-    assert "deb http://deb.debian.org/debian trixie-updates main" in text
-    assert "deb http://security.debian.org/debian-security trixie-security main" in text
-    # Сетевые строки подписаны и проверяются -- trusted=yes только у образа.
-    assert text.count("trusted=yes") == 1
-
-
-def test_a_company_mirror_replaces_the_official_repository():
-    backend = _debian(_config(mirror="http://repo.corp.local/debian/"))
-    _, text = backend.install_time_sources("trixie", "file:///mnt/image", ("main",))
-    assert "deb http://repo.corp.local/debian trixie main" in text
-    assert "deb http://repo.corp.local/debian trixie-updates main" in text
-    assert "deb.debian.org" not in text and "security.debian.org" not in text
-
-
-def test_isolated_build_uses_the_image_only_and_upgrades_nothing():
-    backend = _debian(_config(network_packages=False))
-    _, text = backend.install_time_sources("trixie", "file:///mnt/image", ("main",))
-    assert "http" not in text
-    assert backend.system_upgrade_command("/target") is None
-
-
-def test_debian_upgrade_keeps_the_files_this_program_wrote():
-    argv = _debian(_config()).system_upgrade_command("/target")
-    assert argv[:2] == ["chroot", "/target"]
-    assert "dist-upgrade" in argv and "Dpkg::Options::=--force-confold" in argv
 
 
 def test_redos_takes_enabled_repositories_from_the_release_package(monkeypatch):
@@ -173,10 +134,11 @@ def test_the_default_official_address_is_not_taken_for_a_company_mirror():
     """`mirror` по умолчанию -- официальный адрес семейства; он не считается
     репозиторием компании, и официальные репозитории берутся из образа."""
     config = _config()
+    backend = get_backend(config.target_os)
     assert config.mirror, "базовая конфигурация заполняет mirror"
-    assert get_backend("debian").company_mirror(config) == ""
-    config.mirror = "http://repo.corp.local/debian"
-    assert get_backend("debian").company_mirror(config) == "http://repo.corp.local/debian"
+    assert backend.company_mirror(config) == ""
+    config.mirror = "https://repo.corp.local/redos/8.0c/x86_64/os"
+    assert backend.company_mirror(config) == config.mirror
 
 
 def test_redos_drops_the_kernel_left_from_the_image_after_upgrade(monkeypatch):

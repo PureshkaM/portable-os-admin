@@ -232,6 +232,9 @@ class ReleasesTab:
             self.bar.error("Выберите дистрибутив.")
             return
         line = next(d for d in self.data["distributions"] if d["id"] == dist_id)
+        if line["family"] != "redos":
+            self.bar.error("Минимальный выпуск настраивается для переносной РЕД ОС.")
+            return
         serial = simpledialog.askinteger(
             "Минимальный выпуск",
             f"{dist_id}: носители с выпуском ниже этого номера обновятся до входа "
@@ -258,15 +261,16 @@ class ReleasesTab:
             self.bar.error("Выберите группу.")
             return
         group = next(g for g in self.data["groups"] if g["id"] == group_id)
-        values = [INHERIT] + [d["id"] for d in self.data["distributions"]]
+        values = [INHERIT] + [d["id"] for d in self.data["distributions"] if d["family"] == "redos"]
 
         def accept(value: str) -> None:
             dist = None if value == INHERIT else value
             self._act(lambda: access_actions.assign(self.container, group_id, dist),
                       f"{group_id}: {dist or 'по наследству'}.")
 
+        current = group["distribution"]
         ChoiceDialog(self.page, "Назначение", f"Дистрибутив группы «{group_id}»:", values,
-                     group["distribution"] or INHERIT, accept)
+                     current if current in values else INHERIT, accept)
 
     def _vm_policy(self) -> None:
         group_id = self._selected(self.group_tree)

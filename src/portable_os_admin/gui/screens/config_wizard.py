@@ -101,7 +101,7 @@ class ConfigWizardFrame(WizardFrame):
             # opening something on purpose.
             # Зеркало приходит вместе с базовой конфигурацией: его знает
             # семейство, а не этот экран.
-            self.config = InstallConfig.create_baseline(name="", target_os="debian")
+            self.config = InstallConfig.create_baseline(name="")
         # Kept for the change list on the last step: what the administrator
         # started from, so "what did I actually alter?" has an answer.
         self._baseline = InstallConfig.create_baseline(
@@ -1068,12 +1068,12 @@ class ConfigWizardFrame(WizardFrame):
         """
         kiosk = self.config.kiosk
 
-        backend_supported = self.config.target_os in ("debian", "redos")
+        backend_supported = self.config.target_os == "redos"
         if not backend_supported:
             ttk.Label(
                 body,
                 text=f"Режим киоска недоступен для {self.config.target_os}: "
-                "реализован и проверен только для debian и redos.",
+                "доступен для РЕД ОС.",
                 style="Warning.TLabel",
                 wraplength=theme.TEXT_WRAP,
             ).pack(anchor="w", pady=(0, theme.SPACE_XS))
@@ -1302,7 +1302,7 @@ class ConfigWizardFrame(WizardFrame):
             return False
         kiosk = self.config.kiosk
         if self.config.profile == "kiosk":
-            if self.config.target_os not in ("debian", "redos"):
+            if self.config.target_os != "redos":
                 self.message_bar.error(
                     f"Режим киоска не поддерживается для {self.config.target_os}. "
                     "Выберите консольную систему или другую целевую ОС."

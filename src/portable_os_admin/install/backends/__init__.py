@@ -1,14 +1,14 @@
 from .base import InstallBackend
-from .debian import DebianInstallBackend
 from .redos import RedOSInstallBackend
 
 BACKENDS: dict[str, type[InstallBackend]] = {
-    "debian": DebianInstallBackend,
     "redos": RedOSInstallBackend,
 }
 
 
 def get_backend(target_os: str) -> InstallBackend:
+    if target_os == "debian":
+        raise ValueError("Создание переносных систем поддерживается только для РЕД ОС.")
     try:
         return BACKENDS[target_os]()
     except KeyError as exc:
@@ -17,7 +17,6 @@ def get_backend(target_os: str) -> InstallBackend:
 
 __all__ = [
     "InstallBackend",
-    "DebianInstallBackend",
     "RedOSInstallBackend",
     "BACKENDS",
     "get_backend",

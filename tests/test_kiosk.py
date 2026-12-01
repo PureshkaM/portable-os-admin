@@ -1,7 +1,7 @@
 """The restricted desktop.
 
 These tests assert the *shape* of what gets written, which is all a test can
-do here: whether MATE honours a lock, whether lightdm autologins into a locked
+do here: whether MATE honours a lock, whether SDDM autologins into a locked
 account and whether `noexec` stops the thing an administrator worried about
 are properties of the medium, not of this code, and are recorded as verified or
 unverified in README, раздел «Проверки, стенд и уроки».
@@ -29,7 +29,7 @@ from portable_os_admin.install.backends import get_backend
 from portable_os_admin.install.disk import build_media_layout, plan_partitions
 
 
-def make_kiosk_config(target_os: str = "debian", **kiosk_kwargs) -> InstallConfig:
+def make_kiosk_config(**kiosk_kwargs) -> InstallConfig:
     """Киоск с парой прикладных пакетов.
 
     Пакеты, а не список разрешённых имён: с 02.09.2026 доступное пользователю
@@ -37,7 +37,7 @@ def make_kiosk_config(target_os: str = "debian", **kiosk_kwargs) -> InstallConfi
     ещё встречается -- он принимается и превращается в пакеты, чтобы старые
     тесты продолжали проверять то, ради чего писались, а не форму вызова.
     """
-    config = InstallConfig.create_default("kiosk-stick", target_os)
+    config = InstallConfig.create_default("kiosk-stick", "redos")
     packages = kiosk_kwargs.pop("allowed_apps", None)
     config.packages = list(packages) if packages is not None else ["mate-calc", "firefox-esr"]
     config.kiosk = KioskConfig(enabled=True, **kiosk_kwargs)
@@ -47,7 +47,7 @@ def make_kiosk_config(target_os: str = "debian", **kiosk_kwargs) -> InstallConfi
 
 @pytest.fixture
 def layout():
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick", "redos")
     return build_media_layout(
         plan_partitions("/dev/sdz", config.disk), mapper_name="poa-t", mount_root="/mnt/t"
     )
@@ -57,11 +57,11 @@ def layout():
 # The profile switch
 # ----------------------------------------------------------------------
 def test_console_profile_generates_nothing_of_the_kiosk():
-    config = InstallConfig.create_default("stick", "debian")
+    config = InstallConfig.create_default("stick", "redos")
 
     assert not kiosk.is_enabled(config)
     assert kiosk.config_files(config) == {}
-    assert get_backend("debian").desktop_packages(config) == []
+    assert get_backend("redos").desktop_packages(config) == []
 
 
 def test_profile_and_enabled_flag_cannot_disagree():
@@ -83,7 +83,7 @@ def test_profile_and_enabled_flag_cannot_disagree():
 
 def test_configuration_written_before_the_kiosk_existed_still_loads():
     """An older configuration file has no `kiosk` key at all."""
-    config = InstallConfig.from_dict({"name": "old", "target_os": "debian", "release": "bookworm"})
+    config = InstallConfig.from_dict({"name": "old", "target_os": "redos", "release": "8.0"})
 
     assert config.profile == "console"
     assert config.kiosk.enabled is False
@@ -219,7 +219,7 @@ def test_shutdown_permission_follows_the_configuration():
 def test_everything_writable_is_mounted_noexec(layout):
     """The layer that holds even if every desktop setting is ignored."""
     config = make_kiosk_config()
-    fstab = get_backend("debian").config_files(config, layout)["etc/fstab"]
+    fstab = get_backend("redos").config_files(config, layout)["etc/fstab"]
 
     rows = {
         line.split("\t")[1]: line.split("\t")[3]
@@ -239,8 +239,8 @@ def test_every_fstab_row_has_all_six_columns(layout):
     medium boots without the exchange volume mounted -- or, without `nofail`,
     not at all.
     """
-    for config in (make_kiosk_config(), InstallConfig.create_default("s", "debian")):
-        fstab = get_backend("debian").config_files(config, layout)["etc/fstab"]
+    for config in (make_kiosk_config(), InstallConfig.create_default("s", "redos")):
+        fstab = get_backend("redos").config_files(config, layout)["etc/fstab"]
         for line in fstab.splitlines():
             if not line or line.startswith("#"):
                 continue
@@ -248,8 +248,8 @@ def test_every_fstab_row_has_all_six_columns(layout):
 
 
 def test_console_profile_keeps_the_exchange_volume_executable(layout):
-    config = InstallConfig.create_default("stick", "debian")
-    fstab = get_backend("debian").config_files(config, layout)["etc/fstab"]
+    config = InstallConfig.create_default("stick", "redos")
+    fstab = get_backend("redos").config_files(config, layout)["etc/fstab"]
 
     assert "/home" not in fstab
     assert "defaults,nofail" in fstab
@@ -260,29 +260,29 @@ def test_console_profile_keeps_the_exchange_volume_executable(layout):
 # ----------------------------------------------------------------------
 def test_kiosk_replaces_the_console_autologin_with_the_display_manager(layout):
     config = make_kiosk_config()
-    files = get_backend("debian").config_files(config, layout)
+    files = get_backend("redos").config_files(config, layout)
 
-    assert "etc/lightdm/lightdm.conf.d/50-poa-kiosk.conf" in files
+    assert "etc/sddm.conf.d/50-poa-kiosk.conf" in files
     # A getty autologin as well would leave a text console -- reachable, and
     # exactly what the mode removes.
     assert not any("getty@tty1" in path for path in files)
 
 
 def test_console_profile_still_gets_its_getty_autologin(layout):
-    config = InstallConfig.create_default("stick", "debian")
-    files = get_backend("debian").config_files(config, layout)
+    config = InstallConfig.create_default("stick", "redos")
+    files = get_backend("redos").config_files(config, layout)
 
     assert any("getty@tty1" in path for path in files)
-    assert not any("lightdm" in path for path in files)
+    assert not any("sddm" in path for path in files)
 
 
 def test_text_consoles_are_masked_and_the_session_is_graphical():
     config = make_kiosk_config()
-    commands = get_backend("debian").chroot_setup_commands("/mnt/t", config)
+    commands = get_backend("redos").chroot_setup_commands("/mnt/t", config)
     flat = [" ".join(argv) for argv in commands]
 
     assert any("set-default graphical.target" in c for c in flat)
-    assert any("enable lightdm" in c for c in flat)
+    assert any("enable sddm" in c for c in flat)
     assert any("mask getty@.service" in c for c in flat)
 
 
@@ -298,7 +298,7 @@ def test_the_getty_alias_is_masked_under_its_own_name():
     """
     flat = [
         " ".join(argv)
-        for argv in get_backend("debian").chroot_setup_commands("/mnt/t", make_kiosk_config())
+        for argv in get_backend("redos").chroot_setup_commands("/mnt/t", make_kiosk_config())
     ]
 
     assert any("mask autovt@.service" in c for c in flat)
@@ -325,10 +325,10 @@ def test_whitelist_is_applied_after_the_packages_are_installed():
     """A launcher installed after the whitelist ran would stay visible."""
     config = make_kiosk_config()
     config.packages = ["mate-calc"]
-    flat = [" ".join(a) for a in get_backend("debian").chroot_setup_commands("/mnt/t", config)]
+    flat = [" ".join(a) for a in get_backend("redos").chroot_setup_commands("/mnt/t", config)]
 
     apply_at = next(i for i, c in enumerate(flat) if "poa-kiosk-apply" in c)
-    install_at = next(i for i, c in enumerate(flat) if "apt-get install" in c)
+    install_at = next(i for i, c in enumerate(flat) if "dnf" in c and "install" in c and "mate-calc" in c)
     assert install_at < apply_at
 
 
@@ -337,7 +337,7 @@ def test_whitelist_is_applied_after_the_packages_are_installed():
 # ----------------------------------------------------------------------
 def test_scripts_are_written_executable(layout):
     """A script written 0644 is present, correct and never runs."""
-    files = get_backend("debian").scripted_files(make_kiosk_config(), layout)
+    files = get_backend("redos").scripted_files(make_kiosk_config(), layout)
 
     for path in (kiosk.APPLY_SCRIPT_PATH, kiosk.LAUNCHER_PATH):
         assert path in files, f"{path} не записан"
@@ -357,11 +357,8 @@ def test_the_script_asks_the_package_manager_instead_of_being_told():
     script = kiosk.apply_script(config)
 
     assert 'POA_PACKAGES="atril mate-calc"' in script
-    assert 'PKG_FILES="dpkg -L"' in script, "Debian спрашивает dpkg"
+    assert 'PKG_FILES="rpm -ql"' in script, "РЕД ОС спрашивает rpm"
     assert "/usr/share/applications/" in script, "ищутся именно запускатели"
-
-    redos_script = kiosk.apply_script(make_kiosk_config("redos", allowed_apps=["mate-calc"]))
-    assert 'PKG_FILES="rpm -ql"' in redos_script, "РЕД ОС спрашивает rpm"
 
 
 def test_launchers_the_administrator_unchecked_are_subtracted():
@@ -467,10 +464,10 @@ def test_the_mate_window_list_is_pinned_to_the_start_edge_and_locked():
 
 
 def test_autostart_entry_only_exists_when_an_application_is_named(layout):
-    without = get_backend("debian").scripted_files(make_kiosk_config(), layout)
+    without = get_backend("redos").scripted_files(make_kiosk_config(), layout)
     assert kiosk.AUTOSTART_PATH not in without
 
-    with_app = get_backend("debian").scripted_files(
+    with_app = get_backend("redos").scripted_files(
         make_kiosk_config(autostart_app="mate-calc"), layout
     )
     assert kiosk.AUTOSTART_PATH in with_app
@@ -480,10 +477,9 @@ def test_autostart_entry_only_exists_when_an_application_is_named(layout):
 # ----------------------------------------------------------------------
 # Packages
 # ----------------------------------------------------------------------
-@pytest.mark.parametrize("target_os", ["debian", "redos"])
-def test_no_terminal_or_control_centre_is_installed(target_os):
+def test_no_terminal_or_control_centre_is_installed():
     """The strongest restriction of the mode: the tools are simply absent."""
-    packages = get_backend(target_os).desktop_packages(make_kiosk_config(target_os))
+    packages = get_backend("redos").desktop_packages(make_kiosk_config())
 
     forbidden = (
         "mate-terminal",
@@ -502,11 +498,10 @@ def test_no_terminal_or_control_centre_is_installed(target_os):
         assert name not in packages, f"{name} не должен ставиться в режиме киоска"
 
 
-@pytest.mark.parametrize("target_os", ["debian", "redos"])
-def test_the_desktop_can_actually_start(target_os):
+def test_the_desktop_can_actually_start():
     """A session needs a server, a session manager, a window manager and a DM."""
-    backend = get_backend(target_os)
-    packages = backend.desktop_packages(make_kiosk_config(target_os))
+    backend = get_backend("redos")
+    packages = backend.desktop_packages(make_kiosk_config())
 
     assert any("Xorg" in p or p == "xserver-xorg" for p in packages)
     assert "mate-session-manager" in packages
@@ -516,61 +511,28 @@ def test_the_desktop_can_actually_start(target_os):
     assert any(p.startswith("dconf") for p in packages)
 
 
-def test_the_two_families_describe_the_desktop_by_the_same_roles():
-    """Найденное на одной системе обязано попадать в обе.
-
-    До 02.09.2026 наборы лежали в бэкендах целиком и совпадали на десять
-    пакетов из двенадцати у MATE, а объяснения были
-    скопированы слово в слово. Именно в такой форме и потерялся пакет схем
-    GSettings: правку внесли бы в один файл и не заметили второй, а обошлось
-    бы это в сборку, запись и семь минут ожидания загрузки.
-
-    Тест держит форму описания: роли общие, бэкенд называет только исключения.
-    """
+def test_the_desktop_roles_are_distinct_and_documented():
     from portable_os_admin.install import desktop_roles
 
-    for desktop in ("mate",):
-        roles = desktop_roles.ROLES[desktop]
-        assert roles, f"{desktop}: роли не описаны"
-        # Каждая роль объясняет, зачем она в наборе: набор собран вручную
-        # именно затем, чтобы лишнего не было.
-        for role in roles:
-            assert role.why.strip(), f"{desktop}/{role.key}: роль без объяснения"
-        keys = [role.key for role in roles]
-        assert len(keys) == len(set(keys)), f"{desktop}: роль названа дважды"
-
-    # Исключений должно быть мало -- иначе общего описания нет, есть два
-    # списка, записанных другим способом.
-    for target_os in ("debian", "redos"):
-        overrides = get_backend(target_os).DESKTOP_PACKAGE_OVERRIDES
-        named = sum(len(v) for v in overrides.values())
-        assert named <= 2, f"{target_os}: исключений {named} -- описание разошлось"
+    roles = desktop_roles.MATE_ROLES
+    assert roles
+    assert all(role.why.strip() for role in roles)
+    keys = [role.key for role in roles]
+    assert len(keys) == len(set(keys))
 
 
 def test_every_role_of_the_session_is_actually_installed():
-    """Роль без пакета -- это компонент, которого в системе не окажется.
-
-    Проверяется на обоих семействах разом: смысл выноса ролей в том, что
-    ответ «чем исполняется эта роль» есть у каждой системы.
-    """
+    """Роль без пакета не будет доступна в сеансе."""
     from portable_os_admin.install import desktop_roles
 
-    for target_os in ("debian", "redos"):
-        backend = get_backend(target_os)
-        for desktop in ("mate",):
-            config = make_kiosk_config(target_os, allowed_apps=["mate-calc"])
-            config.kiosk.desktop_environment = desktop
-            config.kiosk.screen_blank_minutes = 15
-            packages = backend.desktop_packages(config)
-            for role in desktop_roles.ROLES[desktop]:
-                name = backend.DESKTOP_PACKAGE_OVERRIDES.get(desktop, {}).get(
-                    role.key, role.package
-                )
-                if not name:
-                    continue  # роли у этого семейства нет, и это сказано явно
-                assert name in packages, (
-                    f"{target_os}/{desktop}: роль {role.key} не исполняет никто"
-                )
+    backend = get_backend("redos")
+    config = make_kiosk_config(screen_blank_minutes=15)
+    packages = backend.desktop_packages(config)
+    overrides = backend.DESKTOP_PACKAGE_OVERRIDES.get("mate", {})
+    for role in desktop_roles.MATE_ROLES:
+        name = overrides.get(role.key, role.package)
+        if name:
+            assert name in packages, f"роль {role.key} не исполняет никто"
 
 
 def test_the_schemas_package_is_named_as_a_role_not_as_a_habit():
@@ -587,10 +549,9 @@ def test_the_schemas_package_is_named_as_a_role_not_as_a_habit():
     assert len(schemas) == 1
     assert "org.mate.interface" in schemas[0].why
 
-    for target_os in ("debian", "redos"):
-        config = make_kiosk_config(target_os, allowed_apps=["mate-calc"])
-        config.kiosk.desktop_environment = "mate"
-        assert "mate-desktop" in get_backend(target_os).desktop_packages(config)
+    config = make_kiosk_config(allowed_apps=["mate-calc"])
+    config.kiosk.desktop_environment = "mate"
+    assert "mate-desktop" in get_backend("redos").desktop_packages(config)
 
 
 def test_a_package_can_be_traced_back_to_its_role():
@@ -601,15 +562,15 @@ def test_a_package_can_be_traced_back_to_its_role():
     """
     from portable_os_admin.install import desktop_roles
 
-    overrides = get_backend("debian").DESKTOP_PACKAGE_OVERRIDES
+    overrides = get_backend("redos").DESKTOP_PACKAGE_OVERRIDES
     assert desktop_roles.role_of("mate", "mate-desktop") == "settings-schemas"
-    assert desktop_roles.role_of("mate", "lightdm", overrides) == "display-manager"
+    assert desktop_roles.role_of("mate", "network-manager-applet", overrides) == "network-applet"
     assert desktop_roles.role_of("mate", "чего-нет") == ""
 
 
 def test_screensaver_is_only_installed_when_the_screen_should_blank():
-    assert "mate-screensaver" not in get_backend("debian").desktop_packages(make_kiosk_config())
-    assert "mate-screensaver" in get_backend("debian").desktop_packages(
+    assert "mate-screensaver" not in get_backend("redos").desktop_packages(make_kiosk_config())
+    assert "mate-screensaver" in get_backend("redos").desktop_packages(
         make_kiosk_config(screen_blank_minutes=10)
     )
 
@@ -691,67 +652,29 @@ def test_mate_stays_the_default():
     assert kiosk.desktop_of(make_kiosk_config()) == "mate"
 
 
-@pytest.mark.parametrize("target_os", ["debian", "redos"])
-def test_mate_writes_dconf_and_no_kde_files(target_os, layout):
-    backend = get_backend(target_os)
-    config = make_kiosk_config(target_os)
+def test_mate_writes_dconf_and_no_kde_files(layout):
+    backend = get_backend("redos")
+    config = make_kiosk_config()
     files = dict(backend.config_files(config, layout))
     files.update(backend.scripted_files(config, layout))
 
     assert kiosk.DCONF_KEYFILE_PATH in files
     # Файлов упразднённой среды KDE на носителе нет.
     assert "etc/xdg/kdeglobals" not in files
-    if target_os == "debian":
-        assert not any("sddm" in path for path in files), "на Debian вход -- lightdm"
 
 
-@pytest.mark.parametrize("target_os", ["debian", "redos"])
-def test_the_desktop_gets_the_full_driver_set(target_os):
-    """A medium is carried to hardware nobody has seen yet.
-
-    Shipping only the driver for the administrator's own card gives a stick
-    that shows a black screen on the next machine, which is the one failure a
-    portable system may not have.
-    """
-    backend = get_backend(target_os)
-    for desktop in ("mate",):
-        config = make_kiosk_config(target_os, desktop_environment=desktop)
-        packages = backend.desktop_packages(config)
-        if target_os == "debian":
-            assert "xserver-xorg-video-all" in packages
-            assert "xserver-xorg-input-all" in packages
-        else:
-            drivers = [p for p in packages if p.startswith("xorg-x11-drv-")]
-            assert len(drivers) >= 12, f"драйверов слишком мало: {drivers}"
-            assert "linux-firmware" in packages
-
-
-def test_debian_installs_the_firmware_the_image_hides_from_its_index():
-    """The Debian image publishes only main and contrib.
-
-    So firmware-iwlwifi and the rest cannot be installed by name, and a medium
-    built from it reaches unfamiliar hardware with no wireless. They are on the
-    image as loose .deb files, and this is what picks them up.
-    """
-    backend = get_backend("debian")
-    argv = backend.firmware_install_command("/mnt/t", "/mnt/poa-image-x")
-
-    assert argv is not None
-    script = argv[-1]
-    assert "/mnt/poa-image-x/firmware" in script
-    # A missing firmware package must not end an hour-long install.
-    assert "exit 0" in script
-    # *-installer packages download during configuration, which cannot work on
-    # the isolated network this project is built for.
-    assert "-installer_" in script
-
-    assert backend.firmware_install_command("/mnt/t", "") is None
+def test_the_desktop_gets_the_full_driver_set():
+    """Носитель должен загружаться на разных машинах."""
+    packages = get_backend("redos").desktop_packages(make_kiosk_config())
+    drivers = [package for package in packages if package.startswith("xorg-x11-drv-")]
+    assert len(drivers) >= 12, f"драйверов слишком мало: {drivers}"
+    assert "linux-firmware" in packages
 
 
 def test_redos_needs_no_firmware_step():
     """It packages the firmware in its own repository, so it installs by name."""
     assert get_backend("redos").firmware_install_command("/mnt/t", "/mnt/img") is None
-    assert "linux-firmware" in get_backend("redos").desktop_packages(make_kiosk_config("redos"))
+    assert "linux-firmware" in get_backend("redos").desktop_packages(make_kiosk_config())
 
 
 def test_unknown_desktop_is_refused():
@@ -790,114 +713,37 @@ def test_the_xorg_lockdown_is_written():
 
 
 def test_display_manager_asks_for_our_session_by_name(layout):
-    for target_os in ("debian", "redos"):
-        backend = get_backend(target_os)
-        config = make_kiosk_config(target_os)
-        files = backend.config_files(config, layout)
-        dm_file = next(path for path in files if "sddm" in path or "lightdm" in path)
-        assert kiosk.SESSION_NAME in files[dm_file]
-
-
-# ----------------------------------------------------------------------
-# Install speed
-# ----------------------------------------------------------------------
-def test_packages_are_installed_through_eatmydata_inside_the_target():
-    """Regression: the accelerator silently did nothing on cross-arch builds.
-
-    `maybe_eatmydata` prefixes the *host's* copy, which cannot be preloaded
-    into a process of another architecture -- measured on this project's own
-    arm64→amd64 run, where every package logged "libeatmydata.so ... cannot be
-    preloaded ... ignored". The install then sat waiting on fsync with the CPU
-    idle: load average 5, everything in D-state behind a USB stick and dm-crypt.
-
-    Resolved inside the target instead, at run time, because the package is not
-    there yet the first time this runs.
-    """
-    backend = get_backend("debian")
-    argv = backend.package_install_command("/mnt/t", ["mate-panel"])
-
-    script = argv[-1]
-    assert "/usr/bin/eatmydata" in script
-    # Falls back rather than failing where it is absent.
-    assert "else run=" in script
-    assert "apt-get install -y --no-install-recommends" in script
-
-
-def test_eatmydata_is_installed_early_enough_to_help():
-    """It has to be in before the hundreds of desktop packages, not after."""
+    backend = get_backend("redos")
     config = make_kiosk_config()
-    boot = get_backend("debian").boot_packages(config)
-
-    assert "eatmydata" in boot
-    assert boot.index("eatmydata") == 0
-
-
-def test_package_names_cannot_break_out_of_the_shell():
-    """The command now goes through `sh -c`, so quoting has to hold."""
-    argv = get_backend("debian").package_install_command("/mnt/t", ["ok", "a b; rm -rf /"])
-
-    assert "'a b; rm -rf /'" in argv[-1]
+    files = backend.config_files(config, layout)
+    dm_file = next(path for path in files if "sddm" in path)
+    assert kiosk.SESSION_NAME in files[dm_file]
 
 
-def test_firmware_does_not_rebuild_the_initramfs_once_per_package():
-    """Regression: thirty initramfs rebuilds in a row.
+# ----------------------------------------------------------------------
+# Package installation
+# ----------------------------------------------------------------------
+def test_package_names_stay_separate_arguments():
+    """Имена передаются непосредственно DNF."""
+    name = "package with spaces"
+    argv = get_backend("redos").package_install_command("/mnt/t", ["ok", name])
 
-    Every firmware package fires initramfs-tools' trigger, so installing them
-    one by one rebuilt the initramfs after each -- observed on a real run as
-    `initramfs-tools.postinst triggered update-initramfs` between packages,
-    minutes apiece under emulation. The initramfs this program ships is built
-    later anyway, once crypttab and the recovery hooks are in place.
-    """
-    argv = get_backend("debian").firmware_install_command("/mnt/t", "/mnt/img")
-    script = argv[-1]
-
-    assert "--no-triggers" in script
-    # ...and the deferred triggers are run once, at the end.
-    assert "--triggers-only --pending" in script
-    assert script.index("--no-triggers") < script.index("--triggers-only")
-
-
-def test_firmware_step_repairs_what_dpkg_could_not_resolve():
-    """Regression: one half-installed package blocked every later apt command.
-
-    `dpkg -i` installs without satisfying dependencies. `intel-microcode` ships
-    in the image's /firmware directory and depends on `iucode-tool`, which does
-    not -- so it stayed half-installed and the install died two steps later,
-    105 minutes in, with "Unmet dependencies" while installing the kiosk's own
-    applications. The dependency is in the image's index, so apt can fetch it.
-    """
-    script = get_backend("debian").firmware_install_command("/mnt/t", "/mnt/img")[-1]
-
-    assert "--fix-broken install" in script
-    # After the packages, not before them.
-    assert script.index("--no-triggers") < script.index("--fix-broken")
-    # And it reports what is still broken rather than leaving it to be found
-    # two steps later.
-    assert "осталось ненастроенных" in script
+    assert argv[0] == "dnf"
+    assert argv[-2:] == ["ok", name]
 
 
 # ----------------------------------------------------------------------
 # Cleanup
 # ----------------------------------------------------------------------
 def test_the_package_cache_is_not_carried_on_the_medium():
-    """It is dead weight: those .deb files will never be read again.
-
-    Measured mid-install on a real run: 144 files and 48 MB before the desktop
-    was even installed. The apt lists go too -- they index the installation
-    image, which does not exist once the stick is unplugged.
-    """
-    script = get_backend("debian").package_cleanup_command("/mnt/t")[-1]
-
-    assert "apt-get clean" in script
-    assert "/var/lib/apt/lists" in script
-
-    redos = get_backend("redos").package_cleanup_command("/mnt/t")
-    assert "clean" in redos and "all" in redos
+    assert get_backend("redos").package_cleanup_command("/mnt/t") == [
+        "dnf", "--installroot", "/mnt/t", "-y", "clean", "all",
+    ]
 
 
 def test_a_console_system_is_cleaned_up_too():
     """Nothing about this depends on the kiosk profile."""
-    assert get_backend("debian").package_cleanup_command("/mnt/t") is not None
+    assert get_backend("redos").package_cleanup_command("/mnt/t") is not None
 
 
 def test_the_image_mount_point_is_removed_after_unmounting(tmp_path):
@@ -963,39 +809,33 @@ def test_allowed_applications_get_desktop_icons():
     assert "chown" in script, "ярлыки останутся принадлежать root"
 
 
-def test_the_generated_script_is_valid_shell_in_every_combination():
+def test_the_generated_script_is_valid_shell():
     """`sh -n` по всему скрипту, а не по глазам.
 
     Скрипт исполняется в chroot на носителе, и синтаксическая ошибка в нём
     всплывает только на живой установке -- через час работы, когда носитель уже
-    стёрт. Раньше синтаксис проверяли руками; с 12.09.2026 проверки «на месте»
-    делают два общих помощника, и сломать их можно сразу для всех четырёх
-    комбинаций одной правкой.
+    стёрт.
     """
     import subprocess
 
-    for target in ("redos", "debian"):
-        for desktop in ("mate",):
-            script = kiosk.apply_script(
-                make_kiosk_config(
-                    target,
-                    desktop_environment=desktop,
-                    allowed_apps=["mate-calc"],
-                    allowed_settings=["network"],
-                )
-            )
-            checked = subprocess.run(
-                ["sh", "-n"], input=script, text=True, capture_output=True
-            )
-            assert checked.returncode == 0, f"{target} + {desktop}: {checked.stderr}"
+    script = kiosk.apply_script(
+        make_kiosk_config(
+            allowed_apps=["mate-calc"],
+            allowed_settings=["network"],
+        )
+    )
+    checked = subprocess.run(
+        ["sh", "-n"], input=script, text=True, capture_output=True
+    )
+    assert checked.returncode == 0, checked.stderr
 
-            # Помощник объявлен ровно один раз и до первого обращения: иначе
-            # `set -eu` уронит скрипт на первой же проверке.
-            for helper in ("poa_probe_file", "poa_probe_cmd"):
-                assert script.count(f"{helper}() {{") == 1, f"{helper}: не одно объявление"
-                call = f"$({helper} "
-                if call in script:
-                    assert script.index(f"{helper}() {{") < script.index(call)
+    # Помощник объявлен ровно один раз и до первого обращения: иначе
+    # `set -eu` уронит скрипт на первой же проверке.
+    for helper in ("poa_probe_file", "poa_probe_cmd"):
+        assert script.count(f"{helper}() {{") == 1, f"{helper}: не одно объявление"
+        call = f"$({helper} "
+        if call in script:
+            assert script.index(f"{helper}() {{") < script.index(call)
 
 
 def test_the_program_list_is_not_switched_off_wholesale():
@@ -1075,13 +915,13 @@ def test_the_host_swap_is_never_taken_and_hibernation_is_off():
     текстом на чужой диск; noresume — что systemd не поднимет чужую систему из
     найденного на диске образа гибернации.
     """
-    cmdline = get_backend("debian").kernel_cmdline(InstallConfig.create_default("s", "debian"))
+    cmdline = get_backend("redos").kernel_cmdline(InstallConfig.create_default("s", "redos"))
 
     assert "noresume" in cmdline
     assert "nohibernate" in cmdline
     flat = [
         " ".join(argv)
-        for argv in get_backend("debian").chroot_setup_commands("/mnt/t", make_kiosk_config())
+        for argv in get_backend("redos").chroot_setup_commands("/mnt/t", make_kiosk_config())
     ]
     assert any("mask swap.target" in c for c in flat)
 
@@ -1121,7 +961,7 @@ def test_a_carried_in_drive_is_refused_at_the_device_level(layout):
         USB_LOCKDOWN_UNIT_PATH,
     )
 
-    refused = get_backend("debian").scripted_files(make_kiosk_config(), layout)
+    refused = get_backend("redos").scripted_files(make_kiosk_config(), layout)
     # В /etc правила быть не должно -- именно оно отключало носитель.
     assert UDEV_RULES_PATH not in refused
     assert USB_LOCKDOWN_UNIT_PATH in refused
@@ -1139,7 +979,7 @@ def test_a_carried_in_drive_is_refused_at_the_device_level(layout):
 
     # Разрешив носители, администратор получает обычное поведение — и ни
     # правила, ни службы, которые ничего не делают, на носителе не остаётся.
-    allowed = get_backend("debian").scripted_files(
+    allowed = get_backend("redos").scripted_files(
         make_kiosk_config(allow_removable_media=True), layout
     )
     assert UDEV_RULES_PATH not in allowed
@@ -1161,11 +1001,10 @@ def test_mate_keeps_caja_because_the_session_needs_it():
     Вывод записан здесь, чтобы никто не повторил: Caja возвращён, а обзор
     файлов закрывается тремя мерами, каждую из которых проверяют тесты ниже.
     """
-    for target_os in ("debian", "redos"):
-        config = make_kiosk_config(target_os, allowed_apps=["mate-calc"])
-        config.kiosk.desktop_environment = "mate"
-        packages = get_backend(target_os).desktop_packages(config)
-        assert "caja" in packages, f"{target_os}: без caja сеанс MATE не поднимется"
+    config = make_kiosk_config(allowed_apps=["mate-calc"])
+    config.kiosk.desktop_environment = "mate"
+    packages = get_backend("redos").desktop_packages(config)
+    assert "caja" in packages, "без caja сеанс MATE не поднимется"
 
 
 def test_caja_draws_the_desktop_and_opens_no_windows():
@@ -1371,30 +1210,28 @@ def test_the_dconf_database_actually_compiles():
     сравнивает текст, а вызывает `dconf compile` -- ту же программу, которая
     выполняется на целевой системе.
     """
-    for desktop, target_os in (("mate", "redos"), ("mate", "debian")):
-        config = make_kiosk_config(target_os, allowed_apps=["mate-calc"])
-        config.kiosk.desktop_environment = desktop
+    config = make_kiosk_config(allowed_apps=["mate-calc"])
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            for path, (content, _mode) in kiosk.config_files(config).items():
-                if "/dconf/db/" not in path:
-                    continue
-                target = root / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        for path, (content, _mode) in kiosk.config_files(config).items():
+            if "/dconf/db/" not in path:
+                continue
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
 
-            keydir = root / "etc/dconf/db/local.d"
-            assert keydir.is_dir(), "файлы dconf не записаны -- проверять нечего"
-            result = subprocess.run(
-                ["dconf", "compile", str(root / "local"), str(keydir)],
-                capture_output=True,
-                text=True,
-            )
-            assert result.returncode == 0, (
-                f"{target_os}/{desktop}: dconf не собрал базу: "
-                f"{result.stderr.strip() or result.stdout.strip()}"
-            )
+        keydir = root / "etc/dconf/db/local.d"
+        assert keydir.is_dir(), "файлы dconf не записаны -- проверять нечего"
+        result = subprocess.run(
+            ["dconf", "compile", str(root / "local"), str(keydir)],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, (
+            "dconf не собрал базу: "
+            f"{result.stderr.strip() or result.stdout.strip()}"
+        )
 
 
 # ----------------------------------------------------------------------
@@ -1418,13 +1255,12 @@ def test_mate_gets_its_gsettings_schemas():
     зависимостью mate-panel. Библиотека приходила, схемы нет, и разницу было
     видно только на живой загрузке.
     """
-    for target_os in ("debian", "redos"):
-        config = make_kiosk_config(target_os, allowed_apps=["mate-calc"])
-        config.kiosk.desktop_environment = "mate"
-        packages = get_backend(target_os).desktop_packages(config)
-        assert "mate-desktop" in packages, (
-            f"{target_os}: нет пакета со схемами GSettings -- сеанс не запустится"
-        )
+    config = make_kiosk_config(allowed_apps=["mate-calc"])
+    config.kiosk.desktop_environment = "mate"
+    packages = get_backend("redos").desktop_packages(config)
+    assert "mate-desktop" in packages, (
+        "нет пакета со схемами GSettings -- сеанс не запустится"
+    )
 
 
 # ----------------------------------------------------------------------
@@ -1468,8 +1304,6 @@ def test_service_volumes_are_hidden_from_the_desktop():
 
 def test_a_failed_boot_reboots_instead_of_opening_a_shell():
     """Аварийная оболочка initramfs -- root после открытия LUKS: испорченный
-    своими руками образ давал бы пользователю ключ носителя. Обе семьи -- без
-    оболочки и с перезагрузкой (а с ней -- откат GRUB на прежний слот)."""
-    for family in ("debian", "redos"):
-        words = get_backend(family).kernel_cmdline(InstallConfig.create_default("s", family)).split()
-        assert {"rd.shell=0", "rd.emergency=reboot", "panic=10"} <= set(words)
+    своими руками образ давал бы пользователю ключ носителя. При ошибке нужна перезагрузка (а с ней -- откат GRUB на прежний слот)."""
+    words = get_backend("redos").kernel_cmdline(InstallConfig.create_default("s", "redos")).split()
+    assert {"rd.shell=0", "rd.emergency=reboot", "panic=10"} <= set(words)

@@ -139,6 +139,9 @@ class MediaActions:
         должен стоить монтирования. Разделы монтируются на запись только на
         время копирования.
         """
+        if record.target_os != "redos":
+            raise PortableOSAdminError("Обновление доступно только для переносных систем на базе РЕД ОС.")
+
         from . import org_root
         from .media_update import load_release, write_slot
 

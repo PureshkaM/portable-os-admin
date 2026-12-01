@@ -243,7 +243,7 @@ class BuiltinConfigValidator:
         if not supported:
             errors.append(
                 f"режим киоска не поддерживается для {config.target_os!r}: "
-                "реализован и проверен только для debian и redos"
+                "доступен для РЕД ОС"
             )
 
         desktop = getattr(kiosk, "desktop_environment", "") or ""
@@ -297,24 +297,6 @@ class BuiltinConfigValidator:
 
 
 #: The official validator each family ships for its own automated-install file.
-#: Both are the distribution's own tool, not something written here.
-NATIVE_VALIDATORS = {
-    # pykickstart. Parses the whole file: removed and deprecated commands,
-    # missing required options, mutually exclusive options, some partitioning
-    # errors. Ships with the RHEL family; absent from Debian's archive.
-    # Verdict is the exit status: ksvalidator exits non-zero on a bad file.
-    "kickstart": ("ksvalidator", ["ksvalidator"], "status"),
-    # debconf. Checks that every line names an owner, a question, a type and a
-    # value -- the file's format, not the sense of its values.
-    # Verdict is the *output*, not the exit status. Checked rather than
-    # assumed: given a malformed line, debconf-set-selections prints
-    # "warning: Unknown type ..., skipping line 2" and still exits 0, so a
-    # validator that trusted the return code would silently pass everything.
-    # Its documentation agrees -- no output means the file was accepted.
-    "preseed": ("debconf-set-selections", ["debconf-set-selections", "--checkonly"], "output"),
-}
-
-
 class NativeToolValidator:
     """Validates by rendering the configuration into the distribution's own
     automated-install format and running the distribution's own validator.
@@ -348,38 +330,30 @@ class NativeToolValidator:
         from . import native
 
         fmt, text = native.render(config)
-        if fmt == "kickstart" and self.image_mountpoint:
+        if self.image_mountpoint:
             return self._validate_from_image(text)
-        tool, argv, verdict_from = NATIVE_VALIDATORS[fmt]
+        tool = "ksvalidator"
         if shutil.which(tool) is None:
             raise ConfigValidationUnavailableError(
-                f"средство проверки {tool} не установлено, поэтому конфигурация проверена "
-                "только внутренними правилами. "
-                + (
-                    "pykickstart нет в репозиториях Debian. Проверка станет возможной, "
-                    "когда будет выбран установочный образ: разбор берётся с него самого."
-                    if fmt == "kickstart"
-                    else "Установите пакет, который его предоставляет."
-                )
+                "ksvalidator не установлен. Проверьте конфигурацию с установочным образом РЕД ОС."
             )
 
         import tempfile
         from pathlib import Path
 
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / ("config.ks" if fmt == "kickstart" else "config.preseed")
+            path = Path(tmp) / "config.ks"
             path.write_text(text, encoding="utf-8")
             try:
                 proc = subprocess.run(
-                    [*argv, str(path)], capture_output=True, text=True, timeout=60, check=False
+                    [tool, str(path)], capture_output=True, text=True, timeout=60, check=False
                 )
             except (OSError, subprocess.SubprocessError) as exc:
                 raise ConfigValidationUnavailableError(f"не удалось запустить {tool}: {exc}") from exc
             details = "\n".join(part for part in (proc.stderr, proc.stdout) if part).strip()
             details = details.replace(str(path), f"<{fmt}>")
 
-        rejected = bool(details) if verdict_from == "output" else proc.returncode != 0
-        if not rejected:
+        if proc.returncode == 0:
             return ValidationResult(ok=True, errors=[])
         return ValidationResult(
             ok=False,

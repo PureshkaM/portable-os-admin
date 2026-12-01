@@ -36,11 +36,12 @@ def _layout(config):
 def test_the_configured_attempt_limit_reaches_the_medium():
     """failed_attempts_limit was edited in the interface and validated, and
     then went nowhere -- the same way the kdf field once did. It is what makes
-    recovery reachable at all: cryptroot asks this many times and then gives
-    up, which is when the recovery hook takes over."""
-    config = InstallConfig.create_default("stick1", "debian")
+    recovery reachable at all when systemd-cryptsetup opens a medium without
+    machine binding."""
+    config = InstallConfig.create_default("stick1")
+    config.machine_binding.slots = 0
     config.luks.failed_attempts_limit = 4
-    crypttab = get_backend("debian").config_files(config, _layout(config))["etc/crypttab"]
+    crypttab = get_backend("redos").config_files(config, _layout(config))["etc/crypttab"]
 
     root_line = next(line for line in crypttab.splitlines() if line.startswith("poa-abc\t"))
     assert "tries=4" in root_line
@@ -50,28 +51,12 @@ def test_a_nonsense_attempt_limit_does_not_produce_an_unbootable_medium():
     """tries=0 means "ask forever" to cryptsetup, which would lock the user out
     of recovery permanently. The interface validates the range, but the medium
     must not depend on the interface having done so."""
-    config = InstallConfig.create_default("stick1", "debian")
+    config = InstallConfig.create_default("stick1")
+    config.machine_binding.slots = 0
     config.luks.failed_attempts_limit = 0
-    crypttab = get_backend("debian").config_files(config, _layout(config))["etc/crypttab"]
-    assert "tries=0" not in crypttab
-
-
-def test_debian_hook_copies_the_flow_into_the_initramfs():
-    config = InstallConfig.create_default("stick1", "debian")
-    files = get_backend("debian").recovery_boot_files(_layout(config), config)
-
-    hook, mode = files["etc/initramfs-tools/hooks/poa-recovery"]
-    assert mode == 0o755
-    # openssl is the only thing a boot environment lacks for scrypt
-    assert "openssl" in hook
-    assert RECOVERY_DIR in hook
-
-    script, mode = files["etc/initramfs-tools/scripts/local-top/poa-recovery"]
-    assert mode == 0o755
-    # ordered after cryptroot, or it would run before the passphrase was asked
-    assert 'PREREQ="cryptroot"' in script
-    # and it must stand aside when unlocking worked
-    assert "/dev/mapper/poa-abc" in script
+    crypttab = get_backend("redos").config_files(config, _layout(config))["etc/crypttab"]
+    root_line = next(line for line in crypttab.splitlines() if line.startswith("poa-abc\t"))
+    assert "tries=3" in root_line
 
 
 def test_redos_module_is_actually_enabled_not_merely_present():
@@ -84,9 +69,15 @@ def test_redos_module_is_actually_enabled_not_merely_present():
     conf, _ = files["etc/dracut.conf.d/91-poa-recovery.conf"]
     assert "add_dracutmodules" in conf and "poa-recovery" in conf
 
-    setup, _ = files["usr/lib/dracut/modules.d/91poa-recovery/module-setup.sh"]
-    assert "inst_hook pre-mount" in setup
-    assert "openssl" in setup
+    setup, mode = files["usr/lib/dracut/modules.d/91poa-recovery/module-setup.sh"]
+    assert mode == 0o755
+    assert 'inst_hook pre-mount 99 "$moddir/poa-recovery-hook.sh"' in setup
+    assert "inst_multiple cryptsetup openssl" in setup
+    assert f"cp -a /{RECOVERY_DIR}/." in setup
+    hook, mode = files["usr/lib/dracut/modules.d/91poa-recovery/poa-recovery-hook.sh"]
+    assert mode == 0o755
+    assert "[ -b /dev/mapper/poa-abc ] && exit 0" in hook
+    assert "/poa/recovery_module.sh </dev/console" in hook
 
 
 def test_recovery_files_are_written_before_the_initramfs_is_built(session, make_employee_config):
@@ -99,7 +90,7 @@ def test_recovery_files_are_written_before_the_initramfs_is_built(session, make_
     from portable_os_admin.config import ConfigManager
     from portable_os_admin.install import BlockDevice, OSInstaller
 
-    config = make_employee_config("stick1", "debian")
+    config = make_employee_config("stick1", "redos")
     ConfigManager().validate(config)
     device = BlockDevice(
         name="sdb", path="/dev/sdb", size_bytes=32_000_000_000, model="Cruzer", removable=True,
@@ -108,11 +99,11 @@ def test_recovery_files_are_written_before_the_initramfs_is_built(session, make_
     result = OSInstaller(session).run(device, config, b"user-passphrase-123", dry_run=True)
     flat = [" ".join(entry.argv) for entry in result.plan.results]
 
-    hook_idx = next(i for i, line in enumerate(flat) if "hooks/poa-recovery" in line)
+    hook_idx = next(i for i, line in enumerate(flat) if line.endswith("91poa-recovery/module-setup.sh"))
     module_idx = next(i for i, line in enumerate(flat) if line.endswith(f"{RECOVERY_DIR}/recovery_module.sh"))
-    initramfs_idx = next(i for i, line in enumerate(flat) if "update-initramfs" in line)
+    initramfs_idx = next(i for i, line in enumerate(flat) if "dracut --force --no-hostonly" in line)
     medium_idx = next(i for i, line in enumerate(flat) if line.endswith("/boot/poa-medium.img"))
-    grub_idx = next(i for i, line in enumerate(flat) if "grub-install" in line)
+    grub_idx = next(i for i, line in enumerate(flat) if "initrd /slot-$poa_slot/initrd.img /poa-medium.img" in line)
 
     assert hook_idx < initramfs_idx, "hook written after the initramfs was built"
     assert module_idx < initramfs_idx, "recovery module written after the initramfs was built"
@@ -368,7 +359,7 @@ def test_the_theme_gets_the_images_the_password_field_is_drawn_from(session, mak
     from portable_os_admin.config import ConfigManager
     from portable_os_admin.install import BlockDevice, OSInstaller
 
-    config = make_employee_config("stick1", "debian")
+    config = make_employee_config("stick1", "redos")
     ConfigManager().validate(config)
     device = BlockDevice(
         name="sdb", path="/dev/sdb", size_bytes=32_000_000_000, model="Cruzer",
@@ -399,17 +390,3 @@ def test_the_env_carries_the_slot_ranges_the_reset_needs():
     assert f"POA_MACHINE_LAST={machines[-1]}" in env
     assert f"POA_RECOVERY_FIRST={recovery[0]}" in env
     assert f"POA_RECOVERY_LAST={recovery[-1]}" in env
-
-
-def test_the_hook_still_copies_the_flow_if_openssl_is_missing():
-    """The copies are what put recovery into the image at all. An early exit
-    when openssl cannot be copied would produce a medium with no recovery and
-    no complaint -- the worst of both."""
-    config = InstallConfig.create_default("stick1", "debian")
-    hook, _ = get_backend("debian").recovery_boot_files(_layout(config), config)[
-        "etc/initramfs-tools/hooks/poa-recovery"
-    ]
-    assert "|| exit 0" not in hook
-    copy_line = next(i for i, line in enumerate(hook.splitlines()) if "copy_exec" in line)
-    cp_line = next(i for i, line in enumerate(hook.splitlines()) if line.startswith("cp -a"))
-    assert copy_line < cp_line

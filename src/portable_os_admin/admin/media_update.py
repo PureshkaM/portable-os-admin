@@ -44,6 +44,11 @@ class MediaUpdateError(PortableOSAdminError):
     pass
 
 
+def _require_redos(family: str | None) -> None:
+    if family != "redos":
+        raise MediaUpdateError("Обновление доступно только для переносных систем на базе РЕД ОС.")
+
+
 def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> dict:
     """Выпуск дистрибутива после проверки -- payload `release.json`.
 
@@ -61,18 +66,21 @@ def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> di
         ) from exc
     if anchors:
         try:
-            return poa_trust.verify_document(anchors, document, "release")
+            payload = poa_trust.verify_document(anchors, document, "release")
         except poa_trust.TrustError as exc:
             raise MediaUpdateError(f"выпуск не прошёл проверку подписи: {exc}") from exc
-    metadata = distribution.read_metadata(directory)
-    verdict = distribution.verify_distribution(directory, admin_secret, expected=metadata)
-    if verdict.status != distribution.SIGNED_BY_THIS_CONTAINER:
-        raise MediaUpdateError("дистрибутив не подписан этим контейнером, а корня организации нет")
-    payload = document.get("release") or {}
-    if (payload.get("employee_profile") != metadata.employee_profile
-            or payload.get("verity_root_hash") != metadata.verity_root_hash
-            or (payload.get("image") or {}).get("sha256") != metadata.sha256):
-        raise MediaUpdateError("выпуск не совпадает с подписанным описанием дистрибутива")
+    else:
+        metadata = distribution.read_metadata(directory)
+        verdict = distribution.verify_distribution(directory, admin_secret, expected=metadata)
+        if verdict.status != distribution.SIGNED_BY_THIS_CONTAINER:
+            raise MediaUpdateError("дистрибутив не подписан этим контейнером, а корня организации нет")
+        payload = document.get("release") or {}
+        if (payload.get("employee_profile") != metadata.employee_profile
+                or payload.get("family") != metadata.target_os
+                or payload.get("verity_root_hash") != metadata.verity_root_hash
+                or (payload.get("image") or {}).get("sha256") != metadata.sha256):
+            raise MediaUpdateError("выпуск не совпадает с подписанным описанием дистрибутива")
+    _require_redos(payload.get("family"))
     return payload
 
 
@@ -83,6 +91,7 @@ def _read_release(path: str) -> dict:
 
 def plan(esp: str, boot: str, payload: dict) -> dict:
     """Куда писать и почему можно: слот, текущий выпуск, переменные GRUB."""
+    _require_redos(payload.get("family"))
     env_path = os.path.join(esp, GRUB_ENV_DIR, "grubenv")
     try:
         env = grubenv.read(env_path)
@@ -101,7 +110,8 @@ def plan(esp: str, boot: str, payload: dict) -> dict:
         current = _read_release(os.path.join(boot, f"slot-{good}", "release.json"))
     except (OSError, ValueError, KeyError) as exc:
         raise MediaUpdateError(f"у рабочего слота {good} нет выпуска: {exc}") from exc
-    for field in ("family", "arch", "layout"):
+    _require_redos(current.get("family"))
+    for field in ("arch", "layout"):
         if payload.get(field) != current.get(field):
             raise MediaUpdateError(
                 f"выпуск несовместим с носителем: {field} {payload.get(field)!r}, "
