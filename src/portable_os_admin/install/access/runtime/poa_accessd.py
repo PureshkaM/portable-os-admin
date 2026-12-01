@@ -95,6 +95,7 @@ class Service:
         self.grant: dict | None = None
         self.generation = 0
         self.next_renew = 0.0
+        self._renewal: threading.Thread | None = None
         self.tunnel_ready = False
         self.work_process = None
         self.work_result = ""
@@ -340,24 +341,48 @@ class Service:
 
     def maintain(self) -> None:
         self.enforce()
-        if not self.grant or not self.work_process or poa_client.boottime() < self.next_renew:
+        if (not self.grant or not self.work_process or poa_client.boottime() < self.next_renew
+                or (self._renewal is not None and self._renewal.is_alive())):
             return
         try:
+            client = self.client()
             token = self.firewall.begin_request() if self.firewall else None
-            answer = self.client().renew(self.catalog["session"], self.entry, self.generation)
-            if poa_client.boottime() >= self.grant["_deadline"]:
-                raise poa_client.AccessError(401, "session_expired")
-            self._apply_grant(answer, token)
-            self.catalog["targets"] = answer["targets"]
-        except poa_client.AccessError as exc:
-            if exc.code >= 500 or exc.reason.startswith("network"):
-                self.next_renew = poa_client.boottime() + 5
-            else:
-                self._invalidate(exc.reason)
-        except (OSError, http.client.HTTPException):
-            self.next_renew = poa_client.boottime() + 5
-        except Exception:
+            self._renewal = threading.Thread(target=self._renew,
+                                             args=(client, self.catalog, self.entry, self.grant,
+                                                   self.generation, token), daemon=True)
+            self._renewal.start()
+        except Exception as exc:
+            self._renewal_failed(exc)
+
+    def _renew(self, client, catalog, entry, grant, generation, token) -> None:
+        # Ожидание сети не удерживает блокировку. Контроль срока и отзыв
+        # продолжаются, пока запрос в полёте.
+        try:
+            answer = client.renew(catalog["session"], entry, generation)
+        except Exception as exc:
+            answer = exc
+        with self.lock:
+            self.enforce()
+            # Ответ прежнего сеанса не меняет ни допуск, ни список мест.
+            if self.grant is not grant or self.catalog is not catalog or self.generation != generation:
+                return
+            try:
+                if isinstance(answer, Exception):
+                    raise answer
+                self._apply_grant(answer, token)
+                catalog["targets"] = answer["targets"]
+            except Exception as exc:
+                self._renewal_failed(exc)
+
+    def _renewal_failed(self, error: Exception) -> None:
+        if isinstance(error, poa_client.AccessError):
+            if error.code < 500 and not error.reason.startswith("network"):
+                self._invalidate(error.reason)
+                return
+        elif not isinstance(error, (OSError, http.client.HTTPException)):
             self._invalidate("selection_failed")
+            return
+        self.next_renew = poa_client.boottime() + 5
 
     def watch_session(self) -> None:
         while True:

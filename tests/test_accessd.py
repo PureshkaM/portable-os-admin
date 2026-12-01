@@ -448,6 +448,65 @@ def test_active_connection_is_closed_and_mfa_forgotten(world, monkeypatch, reaso
     assert any(c[:2] == ["systemctl", "stop"] for c in runner.calls)
 
 
+def test_slow_renewal_does_not_delay_expiration_or_reopen_the_session(tmp_path, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: now)
+    monkeypatch.setattr(accessd, "VPN_RUN", str(tmp_path / "vpn"))
+    runner, firewall = FakeRun(), FirewallLog()
+    service = accessd.Service({"state": str(tmp_path / "access.json")}, runner=runner, firewall=firewall)
+    target = {"id": "ws1", "host": "127.0.0.1", "port": 3389}
+    remotes = [{"host": "gw.test", "port": 1194, "proto": "udp"}]
+    service.session_id = "123456789abc"
+    service.catalog = {"session": "session", "targets": [target]}
+    service.entry = target
+    service.grant = {"_deadline": 200.0, "target": target, "vpn": {"remotes": remotes}}
+    service.work_process = object()
+    runner.interface = service.interface
+    firewall.open_session(remotes, target, service.interface, 200.0, 123)
+    monkeypatch.setattr(service, "_revoked", lambda: False)
+
+    started, respond = threading.Event(), threading.Event()
+    renewal_threads = []
+
+    def renew(*_args):
+        renewal_threads.append(threading.current_thread())
+        started.set()
+        assert respond.wait(10)
+        return {"_deadline": 400.0, "not_after": 400, "targets": [target]}
+
+    monkeypatch.setattr(service, "client", lambda: SimpleNamespace(renew=renew))
+
+    def maintain_once():
+        with service.lock:
+            service.maintain()
+
+    watcher = threading.Thread(target=maintain_once, daemon=True)
+    watcher.start()
+    try:
+        assert started.wait(2), "служба не начала продление допуска"
+        watcher.join(2)
+        assert not watcher.is_alive(), "запрос продления заблокировал контроль срока допуска"
+        assert service.lock.acquire(timeout=2), "запрос продления удерживает блокировку состояния"
+        try:
+            service.maintain()  # Пока старый запрос в полёте, второй отправлять нельзя.
+            now = 200.0
+            service.enforce()
+            assert service.last_error == "session_expired"
+            assert ["systemctl", "stop", "poa-work-123456789abc.service"] in runner.calls
+            assert ["systemctl", "stop", "poa-vpn@123456789abc.service"] in runner.calls
+        finally:
+            service.lock.release()
+    finally:
+        respond.set()
+        watcher.join(2)
+        for worker in renewal_threads:
+            worker.join(2)
+    assert len(renewal_threads) == 1 and not renewal_threads[0].is_alive()
+    assert service.catalog is service.grant is service.work_process is None
+    assert service.last_error == "session_expired"
+    assert firewall.targets == firewall.gateways == []
+
+
 def test_a_revocation_list_is_remembered_even_if_the_next_descriptor_omits_it(world):
     from cryptography.hazmat.primitives.asymmetric import ed25519
 
