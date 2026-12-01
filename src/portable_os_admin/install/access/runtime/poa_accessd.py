@@ -357,6 +357,7 @@ class Service:
     def _renew(self, client, catalog, entry, grant, generation, token) -> None:
         # Ожидание сети не удерживает блокировку. Контроль срока и отзыв
         # продолжаются, пока запрос в полёте.
+        targets = catalog["targets"]
         try:
             answer = client.renew(catalog["session"], entry, generation)
         except Exception as exc:
@@ -370,7 +371,8 @@ class Service:
                 if isinstance(answer, Exception):
                     raise answer
                 self._apply_grant(answer, token)
-                catalog["targets"] = answer["targets"]
+                if catalog["targets"] is targets:
+                    catalog["targets"] = answer["targets"]
             except Exception as exc:
                 self._renewal_failed(exc)
 

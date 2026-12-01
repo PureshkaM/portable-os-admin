@@ -448,7 +448,8 @@ def test_active_connection_is_closed_and_mfa_forgotten(world, monkeypatch, reaso
     assert any(c[:2] == ["systemctl", "stop"] for c in runner.calls)
 
 
-def test_slow_renewal_does_not_delay_expiration_or_reopen_the_session(tmp_path, monkeypatch):
+@pytest.mark.parametrize("expire", [True, False], ids=["expired-session", "updated-catalog"])
+def test_slow_renewal_preserves_newer_local_state(tmp_path, monkeypatch, expire):
     now = 100.0
     monkeypatch.setattr(accessd.poa_client, "boottime", lambda: now)
     monkeypatch.setattr(accessd, "VPN_RUN", str(tmp_path / "vpn"))
@@ -481,6 +482,7 @@ def test_slow_renewal_does_not_delay_expiration_or_reopen_the_session(tmp_path, 
             service.maintain()
 
     watcher = threading.Thread(target=maintain_once, daemon=True)
+    refreshed_targets = [{**target, "name": "Новое имя"}]
     watcher.start()
     try:
         assert started.wait(2), "служба не начала продление допуска"
@@ -489,11 +491,14 @@ def test_slow_renewal_does_not_delay_expiration_or_reopen_the_session(tmp_path, 
         assert service.lock.acquire(timeout=2), "запрос продления удерживает блокировку состояния"
         try:
             service.maintain()  # Пока старый запрос в полёте, второй отправлять нельзя.
-            now = 200.0
-            service.enforce()
-            assert service.last_error == "session_expired"
-            assert ["systemctl", "stop", "poa-work-123456789abc.service"] in runner.calls
-            assert ["systemctl", "stop", "poa-vpn@123456789abc.service"] in runner.calls
+            if expire:
+                now = 200.0
+                service.enforce()
+                assert service.last_error == "session_expired"
+                assert ["systemctl", "stop", "poa-work-123456789abc.service"] in runner.calls
+                assert ["systemctl", "stop", "poa-vpn@123456789abc.service"] in runner.calls
+            else:
+                service.catalog["targets"] = refreshed_targets
         finally:
             service.lock.release()
     finally:
@@ -502,9 +507,13 @@ def test_slow_renewal_does_not_delay_expiration_or_reopen_the_session(tmp_path, 
         for worker in renewal_threads:
             worker.join(2)
     assert len(renewal_threads) == 1 and not renewal_threads[0].is_alive()
-    assert service.catalog is service.grant is service.work_process is None
-    assert service.last_error == "session_expired"
-    assert firewall.targets == firewall.gateways == []
+    if expire:
+        assert service.catalog is service.grant is service.work_process is None
+        assert service.last_error == "session_expired"
+        assert firewall.targets == firewall.gateways == []
+    else:
+        assert service.catalog["targets"] is refreshed_targets
+        assert service.grant["_deadline"] == 400.0
 
 
 def test_a_revocation_list_is_remembered_even_if_the_next_descriptor_omits_it(world):
