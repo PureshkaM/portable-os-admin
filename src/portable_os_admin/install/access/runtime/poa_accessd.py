@@ -38,7 +38,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poa_client  # noqa: E402
 import poa_firewall  # noqa: E402
 import poa_launch  # noqa: E402
+import poa_openvpn  # noqa: E402
 import poa_trust  # noqa: E402
+from poa_assignment import EXTERNAL_OPENVPN  # noqa: E402
 
 CONFIG = os.environ.get("POA_ACCESS_CONFIG", "/etc/poa/access.json")
 SOCKET = os.environ.get("POA_ACCESS_SOCKET", "/run/poa/access.sock")
@@ -288,17 +290,32 @@ class Service:
         if entry is None:
             raise poa_client.AccessError(403, "unknown_target")
         self.generation += 1
-        key_pem, request = self._vpn_key()
+        external = entry.get("transport") == EXTERNAL_OPENVPN
         try:
+            key_pem, request = (None, None) if external else self._vpn_key()
             token = self.firewall.begin_request() if self.firewall else None
             grant = self.client().select(self.catalog["session"], entry, self.generation, request)
             self._may_work()
             # Параметры из подписанного ответа проверяются до открытия сети.
             poa_launch.client_command(grant["target"])
             self.session_id = os.urandom(6).hex()
-            config = openvpn_config(grant["vpn"], key_pem.decode("ascii"),
-                                    grant["vpn"].get("gateway_name") or self.config.get("gateway_name", ""),
-                                    self.interface)
+            if external:
+                # Для правил сети и маршрутов используются одни и те же
+                # адреса на протяжении всего допуска.
+                profile = grant["vpn"]
+                remotes = [dict(remote, host=address) for remote in profile["remotes"]
+                           for address in poa_firewall.resolve4(remote["host"])]
+                addresses = poa_firewall.resolve4(grant["target"]["host"])
+                try:
+                    config = poa_openvpn.client_config({**profile, "remotes": remotes}, self.interface, addresses)
+                except ValueError as exc:
+                    raise poa_client.AccessError(409, "vpn_profile") from exc
+                grant["vpn"] = {"remotes": remotes}
+                grant["work_addresses"] = addresses
+            else:
+                config = openvpn_config(grant["vpn"], key_pem.decode("ascii"),
+                                        grant["vpn"].get("gateway_name") or self.config.get("gateway_name", ""),
+                                        self.interface)
             self.entry, self.grant = entry, grant
             self.catalog["targets"] = grant["targets"]
             self._apply_grant(grant, token)
@@ -326,7 +343,10 @@ class Service:
     def _apply_grant(self, answer: dict, token: int | None) -> None:
         self._may_work()
         if self.firewall:
-            self.firewall.open_session(self.grant["vpn"]["remotes"], self.grant["target"],
+            target = self.grant["target"]
+            if "work_addresses" in self.grant:
+                target = {**target, "_addresses": self.grant["work_addresses"]}
+            self.firewall.open_session(self.grant["vpn"]["remotes"], target,
                                        self.interface, answer["_deadline"], token)
         self.grant.update(_deadline=answer["_deadline"], not_after=answer["not_after"])
         self.next_renew = poa_client.boottime() + 60
@@ -627,9 +647,7 @@ class Service:
         directory = os.path.join(VPN_RUN, self.session_id)
         os.makedirs(directory, mode=0o700)
         os.chmod(VPN_RUN, 0o700)
-        with open(os.path.join(directory, "client.conf"), "w", encoding="ascii") as handle:
-            handle.write(config)
-        os.chmod(os.path.join(directory, "client.conf"), 0o600)
+        poa_client.atomic_write(os.path.join(directory, "client.conf"), config.encode("ascii"))
         if shutil.which("restorecon"):
             self.run(["restorecon", os.path.dirname(VPN_RUN)], check=False)
             self.run(["restorecon", "-R", VPN_RUN], check=False)
@@ -645,7 +663,9 @@ class Service:
         # Юнит активен сразу после запуска openvpn, задолго до туннеля; окно,
         # поверив этому, проверяло цели в пустоту («не отвечает», живая
         # загрузка 02.10.2026). Поднят -- когда путь к цели лежит через tun.
-        addresses = poa_firewall.resolve4(self.grant["target"]["host"])
+        addresses = self.grant.get("work_addresses")
+        if addresses is None:
+            addresses = poa_firewall.resolve4(self.grant["target"]["host"])
         if not addresses:
             return "connecting"
         route = self.run(["ip", "-o", "route", "get", addresses[0]],

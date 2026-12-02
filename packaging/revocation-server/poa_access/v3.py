@@ -195,6 +195,9 @@ def activation_hash(code: str) -> str:
 
 
 def activate(h) -> None:
+    if not h.secrets.v3_ready:
+        send_json(h, 503, {"error": "not_configured"})
+        return
     try:
         media, nonce_value, obj = authenticate(h, "/v3/activate")
     except Refused as refusal:
@@ -258,6 +261,9 @@ def _release_info(db, record) -> tuple[dict | None, int]:
 
 
 def session(h) -> None:
+    if not h.secrets.v3_ready:
+        send_json(h, 503, {"error": "not_configured"})
+        return
     try:
         media, nonce_value, obj = authenticate(h, "/v3/session")
     except Refused as refusal:
@@ -358,8 +364,15 @@ def _work_catalog(h, db, media, settings):
                                                   media, record["assignment_key"])
         except (assignment.AssignmentError, KeyError) as exc:
             raise Refused(409, {"error": "assignment_changed"}) from exc
-        entries = [{"id": item["id"], "name": item["name"], "version": item["version"],
-                    "revision": assignment.revision(item, transport)} for item in manifest["entries"]]
+        entries = []
+        for item in manifest["entries"]:
+            entry = {key: item[key] for key in ("id", "name", "version")}
+            if item.get("transport") == assignment.EXTERNAL_OPENVPN:
+                entry["transport"] = assignment.EXTERNAL_OPENVPN
+                entry["revision"] = assignment.revision(item, {"provider": assignment.EXTERNAL_OPENVPN})
+            else:
+                entry["revision"] = assignment.revision(item, transport)
+            entries.append(entry)
         return entries, {}, bundle
     rows = db.execute("SELECT t.spec, COALESCE(v.version, 1) AS version FROM targets t"
                       " LEFT JOIN target_versions v ON v.media_id = t.media_id"
@@ -427,7 +440,7 @@ def confirm(h) -> None:
 
 def _openvpn_for_stand(h, db, media, request, settings):
     """Переходный адаптер прежнего стенда. Выпуск реквизитов вызывается только при выборе."""
-    if not h.secrets.v3_ready or not settings.get("remotes"):
+    if not h.secrets.lab_vpn_ready or not settings.get("remotes"):
         raise Refused(503, {"error": "not_configured"})
     if not isinstance(request, dict) or request.get("provider") != "openvpn":
         raise Refused(400, {"error": "bad_provider"})
@@ -505,7 +518,8 @@ def _selection(h, action):
         if action == "select":
             if generation <= state["generation"]:
                 raise Refused(409, {"error": "selection_changed"})
-            common["vpn"] = _openvpn_for_stand(h, db, media, obj.get("vpn"), settings)
+            if entry.get("transport") != assignment.EXTERNAL_OPENVPN:
+                common["vpn"] = _openvpn_for_stand(h, db, media, obj.get("vpn"), settings)
             if bundle is None:
                 common["target"] = profiles[chosen_id]
             else:
@@ -594,7 +608,7 @@ def invalidate_crl(store) -> None:
 
 
 def crl(h) -> None:
-    if not h.secrets.v3_ready:
+    if not h.secrets.lab_vpn_ready:
         h._send(503, b"not configured\n")
         return
     key = str(h.store.path)
@@ -920,6 +934,8 @@ def _cmd_vpn(h, db, obj):
 
 def _cmd_dst(h, db, obj):
     _require_media(db, obj.get("media"))
+    if not h.secrets.v3_ready:
+        raise Refused(503, {"error": "not_configured"})
     password = obj.get("password")
     if not isinstance(password, str) or not password or len(password) > 256:
         raise Refused(400, {"error": "bad_password"})

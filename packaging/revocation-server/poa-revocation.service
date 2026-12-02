@@ -36,18 +36,13 @@ StateDirectory=poa-revocation
 # попадёт на машину. Здесь файл читает systemd от root при старте и кладёт
 # копию в каталог, видимый только этой службе; на диске он остаётся 600.
 LoadCredential=revocation-key:/etc/poa-revocation/revocation-key.pem
-# Ключи v3. Пока здесь, до запечатанной связки (этап Э21).
-LoadCredential=ca-key:/etc/poa-revocation/ca-key
-LoadCredential=ca-cert:/etc/poa-revocation/ca-cert
+# Ключ данных MFA. Ключи стенда OpenVPN передаются отдельным дополнением юнита.
 LoadCredential=data-key:/etc/poa-revocation/data-key
-LoadCredential=tls-crypt-v2:/etc/poa-revocation/tls-crypt-v2
 Restart=on-failure
 RestartSec=5
 
-# Служба держит закрытый ключ, которым подписываются ответы носителям, и
-# больше ничего. Поэтому у неё нет своего пользователя в системе, нет доступа
-# на запись никуда и нет ничего, что можно было бы использовать дальше, если
-# сервер всё-таки взломают.
+# Служба получает ключ подписи и ключ данных через отдельный каталог systemd.
+# Временный пользователь может писать только в выделенный каталог состояния.
 DynamicUser=yes
 ProtectSystem=strict
 ProtectHome=yes

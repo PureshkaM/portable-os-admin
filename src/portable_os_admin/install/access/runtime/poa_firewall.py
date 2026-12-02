@@ -154,7 +154,8 @@ class Firewall:
                 raise ValueError("Неизвестный транспорт VPN")
             for address in resolve4(remote["host"]):
                 gateways.add(f"{address} . {proto} . {int(remote['port'])}")
-        targets = [f'"{interface}" . {a} . {int(target["port"])}' for a in resolve4(target["host"])]
+        addresses = target["_addresses"] if "_addresses" in target else resolve4(target["host"])
+        targets = [f'"{interface}" . {ipaddress.IPv4Address(a)} . {int(target["port"])}' for a in addresses]
         # DNS может занять время. Рассчитываем оставшийся срок после разрешения имён.
         # Секундный запас покрывает округление таймеров ядра.
         ttl = min(MAX_LEASE, int(deadline - boottime())) - 1

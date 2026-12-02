@@ -14,7 +14,13 @@ from cryptography.hazmat.primitives.asymmetric import x25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+if __package__:
+    from . import poa_openvpn
+else:
+    import poa_openvpn
+
 FORMAT = "poa-assignments-1"
+EXTERNAL_OPENVPN = "external-openvpn"
 MAX_VERSION = 2**31 - 1
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -79,6 +85,11 @@ def checked_target(target):
                 spec["type"] == "rdp" and not re.fullmatch(r"sha256:[a-f0-9]{64}", spec["pin"])):
         raise AssignmentError("bad_target")
     spec.update(port=port, smartcard=smartcard, security=security)
+    if "openvpn" in target:
+        try:
+            spec["openvpn"] = poa_openvpn.checked_profile(target["openvpn"])
+        except poa_openvpn.ProfileError as exc:
+            raise AssignmentError("bad_openvpn_profile") from exc
     return spec
 
 
@@ -97,7 +108,9 @@ def verify_manifest(document, owner_public, media, recipient_b64):
         raise AssignmentError("bad_manifest")
     seen = set()
     for entry in entries:
-        if not isinstance(entry, dict) or set(entry) != {"id", "name", "version", "packet_hash"} \
+        fields = {"id", "name", "version", "packet_hash"}
+        if not isinstance(entry, dict) or (set(entry) not in (fields, fields | {"transport"})) \
+                or ("transport" in entry and entry["transport"] != EXTERNAL_OPENVPN) \
                 or not isinstance(entry["id"], str) or not ID.fullmatch(entry["id"]) or entry["id"] in seen \
                 or not isinstance(entry["name"], str) or not 1 <= len(entry["name"]) <= 4096 \
                 or type(entry["version"]) is not int or not 1 <= entry["version"] <= version \
@@ -158,6 +171,8 @@ def _open(secret, packet, manifest, entry, recipient):
         raise AssignmentError("assignment_decryption") from exc
     if target["id"] != entry["id"] or (target["name"] or target["id"]) != entry["name"]:
         raise AssignmentError("assignment_changed")
+    if ("openvpn" in target) != (entry.get("transport") == EXTERNAL_OPENVPN):
+        raise AssignmentError("assignment_changed")
     return target
 
 
@@ -197,6 +212,8 @@ def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=
             manifest["entries"].append(previous[target_id].copy())
             continue
         entry = {"id": target_id, "name": target["name"] or target_id, "version": version}
+        if "openvpn" in target:
+            entry["transport"] = EXTERNAL_OPENVPN
         ephemeral = x25519.X25519PrivateKey.generate()
         try:
             shared = ephemeral.exchange(recipient)

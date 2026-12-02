@@ -45,8 +45,13 @@ class ServerSecrets:
 
     @property
     def v3_ready(self) -> bool:
-        """Всё ли есть для выдачи доступа. Без этого v3 отвечает 503, v2 работает."""
-        return bool(self.ca_key and self.ca_cert_pem and len(self.data_key) == 32)
+        """Есть ключ данных для MFA. Ключ подписи загружен при запуске."""
+        return len(self.data_key) == 32
+
+    @property
+    def lab_vpn_ready(self) -> bool:
+        """Есть ключи и сертификат УЦ стендового шлюза."""
+        return bool(self.ca_key and self.ca_cert_pem)
 
 
 def load(directory: pathlib.Path, sign_key_path: pathlib.Path | None = None) -> ServerSecrets:

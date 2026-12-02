@@ -5,7 +5,7 @@
 * выдаёт код активации -- он показывается один раз и передаётся пользователю
   другим каналом, не вместе с носителем;
 * задаёт рабочие места: тип (RDP, VNC), адрес, порт, пользователь, домен,
-  отпечаток (сертификат RDP, CA VNC), нужна ли смарт-карта;
+  отпечаток (сертификат RDP, CA VNC), нужна ли смарт-карта, профиль OpenVPN;
 * снимает блокировку (после клона или исчерпанных попыток TOTP);
 * видит события носителя с сервера, уже расшифрованные.
 
@@ -120,13 +120,15 @@ class AccessTab:
         self.placeholder.update(not self.targets)
 
     def _add(self) -> None:
-        TargetDialog(self.window, None, self._accept)
+        TargetDialog(self.window, None, self._accept,
+                     allow_openvpn=bool(self.window.record.assignment_public_key_b64))
 
     def _edit(self) -> None:
         selected = self.tree.selection()
         if selected:
             index = self.tree.index(selected[0])
-            TargetDialog(self.window, self.targets[index], lambda t: self._accept(t, index))
+            TargetDialog(self.window, self.targets[index], lambda t: self._accept(t, index),
+                         allow_openvpn=bool(self.window.record.assignment_public_key_b64))
 
     def _accept(self, target: dict, index: int | None = None) -> None:
         if index is None:
@@ -173,7 +175,7 @@ class AccessTab:
 class TargetDialog(tk.Toplevel):
     """Одно рабочее место."""
 
-    def __init__(self, parent, target: dict | None, on_accept) -> None:
+    def __init__(self, parent, target: dict | None, on_accept, *, allow_openvpn: bool = False) -> None:
         super().__init__(parent)
         self.title("Рабочее место")
         self.transient(parent)
@@ -183,6 +185,7 @@ class TargetDialog(tk.Toplevel):
                      ("id", "name", "type", "host", "port", "user", "domain", "pin")}
         self.smartcard = tk.BooleanVar(value=bool(target.get("smartcard")))
         self.tls_only = tk.BooleanVar(value=target.get("security") == "tls")
+        self.openvpn = target.get("openvpn")
         form = ttk.Frame(self, padding=theme.SPACE_SM)
         form.pack(fill="both", expand=True)
         labels = (("name", "Имя"), ("type", "Тип"), ("host", "Адрес"), ("port", "Порт"),
@@ -204,9 +207,21 @@ class TargetDialog(tk.Toplevel):
                         variable=self.smartcard).grid(row=len(labels), column=1, sticky="w")
         ttk.Checkbutton(form, text="RDP без NLA (сервер xrdp)",
                         variable=self.tls_only).grid(row=len(labels) + 1, column=1, sticky="w")
+        vpn_row = len(labels) + 2
+        if allow_openvpn:
+            ttk.Label(form, text="OpenVPN организации").grid(row=vpn_row, column=0, sticky="w")
+            controls = ttk.Frame(form)
+            controls.grid(row=vpn_row, column=1, columnspan=2, sticky="w")
+            self.openvpn_status = ttk.Label(controls)
+            self.openvpn_status.pack(side="left", padx=(0, theme.SPACE_XS))
+            ttk.Button(controls, text="Из файла…", command=self._openvpn_from_file).pack(side="left")
+            self.openvpn_remove = ttk.Button(controls, text="Удалить профиль", command=self._remove_openvpn)
+            self.openvpn_remove.pack(side="left", padx=(theme.SPACE_XS, 0))
+            self._show_openvpn_status()
+            vpn_row += 1
         self.error = ttk.Label(form, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP)
-        self.error.grid(row=len(labels) + 2, column=0, columnspan=3, sticky="w")
-        ttk.Button(form, text="Готово", command=self._ok).grid(row=len(labels) + 3, column=1, sticky="e")
+        self.error.grid(row=vpn_row, column=0, columnspan=3, sticky="w")
+        ttk.Button(form, text="Готово", command=self._ok).grid(row=vpn_row + 1, column=1, sticky="e")
 
     def _default_port(self, _event=None) -> None:
         self.vars["port"].set(str(DEFAULT_PORTS[self.vars["type"].get()]))
@@ -222,6 +237,39 @@ class TargetDialog(tk.Toplevel):
                 self.vars["pin"].set(handle.read(65536).strip())
         except (OSError, UnicodeDecodeError) as exc:
             self.error.configure(text=f"Файл не прочитан: {exc}")
+
+    def _show_openvpn_status(self) -> None:
+        self.openvpn_status.configure(text="Профиль загружен" if self.openvpn else "Профиль не задан")
+        self.openvpn_remove.configure(state="normal" if self.openvpn else "disabled")
+
+    def _openvpn_from_file(self) -> None:
+        from ...install.access.runtime import poa_openvpn
+
+        path = filedialog.askopenfilename(parent=self, title="Профиль OpenVPN организации",
+                                          filetypes=(("Профиль OpenVPN", "*.ovpn"),))
+        if not path:
+            return
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(poa_openvpn.MAX_PROFILE_BYTES + 1)
+            if len(data) > poa_openvpn.MAX_PROFILE_BYTES:
+                self.error.configure(text="Профиль OpenVPN слишком большой.")
+                return
+            self.openvpn = poa_openvpn.import_profile(data.decode("utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            self.error.configure(text="Не удалось прочитать файл OpenVPN.")
+            return
+        except poa_openvpn.ProfileError:
+            self.error.configure(text="Нужен профиль .ovpn со встроенными сертификатами, ключом "
+                                      "и проверкой имени шлюза. Проверьте профиль у администратора VPN.")
+            return
+        self.error.configure(text="")
+        self._show_openvpn_status()
+
+    def _remove_openvpn(self) -> None:
+        self.openvpn = None
+        self.error.configure(text="")
+        self._show_openvpn_status()
 
     def _ok(self) -> None:
         values = {k: v.get().strip() for k, v in self.vars.items()}
@@ -239,6 +287,8 @@ class TargetDialog(tk.Toplevel):
         values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
         values["smartcard"] = self.smartcard.get()
         values["security"] = "tls" if self.tls_only.get() and values["type"] == "rdp" else "nla"
+        if self.openvpn is not None:
+            values["openvpn"] = self.openvpn
         self.on_accept(values)
         self.destroy()
 

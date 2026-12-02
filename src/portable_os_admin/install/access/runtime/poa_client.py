@@ -272,13 +272,23 @@ class AssignmentTrust:
                 ]:
                     raise self.format.AssignmentError("bad_catalog")
                 for entry, verified in zip(entries, signed):
+                    if entry.get("transport") != verified.get("transport"):
+                        raise self.format.AssignmentError("bad_catalog")
                     entry["packet_hash"] = verified["packet_hash"]
                 if action == "select":
                     chosen = next((entry for entry in signed if entry["id"] == grant["target_id"]), None)
                     if chosen is None:
                         raise self.format.AssignmentError("assignment_changed")
-                    grant["target"] = self.format.device_target(grant.get("packet"), manifest, chosen, self.key)
-                    _checked_profile(grant, {"id": chosen["id"], "revision": grant["revision"]}, chosen)
+                    target = self.format.device_target(grant.get("packet"), manifest, chosen, self.key)
+                    profile = target.pop("openvpn", None)
+                    grant["target"] = target
+                    if profile is not None:
+                        expected = self.format.revision(chosen, {"provider": self.format.EXTERNAL_OPENVPN})
+                        if "vpn" in grant or grant["revision"] != expected:
+                            raise self.format.AssignmentError("assignment_changed")
+                        grant["vpn"] = profile
+                    else:
+                        _checked_profile(grant, {"id": chosen["id"], "revision": grant["revision"]}, chosen)
                 if manifest != previous:
                     atomic_write(self.history_path, canonical(document))
         except (OSError, ValueError) as exc:
@@ -399,10 +409,12 @@ class Client:
         if chosen is None or any(chosen[key] != entry[key] for key in ("version", "revision", "packet_hash")):
             raise AccessError(409, "assignment_invalid")
 
-    def select(self, session: str, entry: dict, generation: int, vpn_request: dict) -> dict:
-        grant = self._work_request("select", {"session": session, "generation": generation,
-                                               "target_id": entry["id"], "revision": entry["revision"],
-                                               "vpn": vpn_request})
+    def select(self, session: str, entry: dict, generation: int, vpn_request: dict | None) -> dict:
+        request = {"session": session, "generation": generation, "target_id": entry["id"],
+                   "revision": entry["revision"]}
+        if vpn_request is not None:
+            request["vpn"] = vpn_request
+        grant = self._work_request("select", request)
         if self.assignment is None:
             _checked_profile(grant, entry)
         else:

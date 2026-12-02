@@ -16,7 +16,7 @@ from cryptography.x509.oid import NameOID
 
 from portable_os_admin.admin.access_client import AccessClient, AccessServerError
 from portable_os_admin.admin.revocation_client import signing_key
-from portable_os_admin.install.access.runtime import poa_assignment
+from portable_os_admin.install.access.runtime import poa_assignment, poa_openvpn
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -69,6 +69,20 @@ def _vpn():
     key = ec.generate_private_key(ec.SECP256R1())
     return {"provider": "openvpn", "public_key": key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()}
+
+
+@pytest.fixture
+def organization_ovpn():
+    ca_key, ca_pem = harness.ca.new_ca("Organization VPN test")
+    key = ec.generate_private_key(ec.SECP256R1())
+    cert, _, _ = harness.ca.issue_client(serialization.load_pem_private_key(ca_key, None), ca_pem,
+                                        "profile-test", key.public_key())
+    private = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption())
+    return ("client\ndev tun\nproto udp\nremote 198.18.47.1 1194\n"
+            "verify-x509-name org-vpn.example.org name\n"
+            f"<ca>\n{ca_pem.decode()}</ca>\n<cert>\n{cert.decode()}</cert>\n"
+            f"<key>\n{private.decode()}</key>\n")
 
 
 def _activate(server, client, state):
@@ -163,6 +177,73 @@ def test_protected_assignments_through_admin_server_and_medium(world, monkeypatc
     assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
     with pytest.raises(rt.AccessError, match="assignment_changed"):
         client.renew(catalog["session"], alpha, 1)
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_external_openvpn_selection_with_no_ca_on_access_server(world, organization_ovpn, monkeypatch):
+    server, client, state = world
+    server.handler.secrets.ca_key = None
+    server.handler.secrets.ca_cert_pem = b""
+    server.handler.secrets.tls_crypt_v2_server = b""
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    profile = poa_openvpn.import_profile(organization_ovpn)
+    target = {"id": "alpha", "name": "alpha", "type": "rdp", "host": "10.0.0.5",
+              "port": 3389, "pin": "sha256:" + "a" * 64, "openvpn": profile}
+    assert admin.set_targets(client.media, [target], recipient_b64=client.assignment.recipient) == 1
+    assert admin.get_targets(client.media, recipient_b64=client.assignment.recipient)[0]["openvpn"] == profile
+    activated = client.activate(admin.issue_activation(client.media), {"virt": "none"})
+    secret = activated["totp"]["secret"]
+    state.save({"link": activated["link"]})
+    server.clock.now += 30
+    catalog = client.login(state, harness.totp.code_at(secret, int(server.clock.now // 30)), {})
+
+    original = client._signed_post
+
+    def capture(path, obj):
+        response = original(path, obj)
+        if path.endswith("/select"):
+            assert "vpn" not in obj and "vpn" not in response["grant"]
+            assert "packet" in response["grant"]
+            assert "BEGIN" not in json.dumps(response)
+        return response
+
+    monkeypatch.setattr(client, "_signed_post", capture)
+    entry = catalog["targets"][0]
+    assert entry["transport"] == poa_assignment.EXTERNAL_OPENVPN
+    grant = client.select(catalog["session"], entry, 1, None)
+    assert grant["vpn"] == profile
+    assert "openvpn" not in grant["target"]
+    assert client.renew(catalog["session"], entry, 1)["revision"] == entry["revision"]
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT serial FROM certs").fetchone() is None
+
+
+def test_external_profile_only_generates_one_target_route(organization_ovpn):
+    profile = poa_openvpn.import_profile(organization_ovpn)
+    config = poa_openvpn.client_config(profile, "tun" + "1" * 12, ["10.0.0.5"])
+    assert "verify-x509-name org-vpn.example.org name" in config
+    assert "route-nopull" in config.splitlines()
+    assert [line for line in config.splitlines() if line.startswith("route ")] == [
+        "route 10.0.0.5 255.255.255.255 vpn_gateway"]
+
+
+@pytest.mark.parametrize("directive", [
+    "config other.ovpn", "up /tmp/script", "plugin /tmp/plugin", "ca /tmp/ca",
+    "redirect-gateway", "remote-cert-tls client", "dev tap",
+])
+def test_external_profile_rejects_options_outside_managed_subset(organization_ovpn, directive):
+    with pytest.raises(poa_openvpn.ProfileError, match="Недопустимый параметр"):
+        poa_openvpn.import_profile(organization_ovpn + directive)
+
+
+def test_external_profile_requires_exact_gateway_name_and_matching_key(organization_ovpn):
+    with pytest.raises(poa_openvpn.ProfileError):
+        poa_openvpn.import_profile(organization_ovpn.replace("example.org name", "example.org name-prefix"))
+    key = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    substituted = organization_ovpn.split("<key>")[0] + f"<key>\n{key}</key>\n"
+    with pytest.raises(poa_openvpn.ProfileError, match="не совпадает"):
+        poa_openvpn.import_profile(substituted)
 
 
 def test_a_grant_signed_by_another_key_is_rejected(world):

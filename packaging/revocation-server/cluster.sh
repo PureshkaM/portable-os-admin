@@ -74,8 +74,12 @@ make_kit() {
         openssl rand -hex 24 > "$KIT/$who.password"
     done
     mkdir -p "$KIT/keys"
-    cp -p "$KEYS"/*.pem "$KEYS"/ca-key "$KEYS"/ca-cert "$KEYS"/data-key "$KEYS"/tls-crypt-v2 \
-        "$KIT/keys/" 2>/dev/null || true
+    cp -p "$KEYS"/revocation-key.pem "$KEYS"/data-key "$KIT/keys/"
+    for key in ca-key ca-cert tls-crypt-v2; do
+        if [ -f "$KEYS/$key" ]; then
+            cp -p "$KEYS/$key" "$KIT/keys/"
+        fi
+    done
     echo "комплект кластера: $KIT -- перенесите на остальные узлы и удалите после установки"
 }
 

@@ -35,7 +35,7 @@ def _load_server():
 
 
 srv = _load_server()
-from poa_access import assignment, ca, canon, secrets_store, totp, v3  # noqa: E402  (путь добавил сервер)
+from poa_access import assignment, ca, canon, secrets_store, tool, totp, v3  # noqa: E402  (путь добавил сервер)
 from poa_access.store import Store  # noqa: E402
 
 MEDIA = "0a1b2c3d-11223344"
@@ -267,6 +267,24 @@ def device(server):
 
 
 # -- обычный путь ---------------------------------------------------------------
+def test_server_keys_created_without_vpn_unless_lab_is_requested(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool.tlscrypt, "available", lambda: True)
+    monkeypatch.setattr(tool.tlscrypt, "new_server_key", lambda: b"test tls-crypt-v2 key")
+    tool.init_keys(tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    assert set(before) == {secrets_store.DATA_KEY}
+    assert len(before[secrets_store.DATA_KEY]) == 32
+
+    tool.init_keys(tmp_path, "test")
+    lab = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    assert set(lab) == {secrets_store.DATA_KEY, secrets_store.CA_KEY, secrets_store.CA_CERT,
+                        secrets_store.TLS_CRYPT_V2}
+    assert lab[secrets_store.DATA_KEY] == before[secrets_store.DATA_KEY]
+    tool.init_keys(tmp_path)
+    tool.init_keys(tmp_path, "test")
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == lab
+
+
 def test_a_registered_assignment_key_cannot_be_substituted(server):
     device = Device(server)
     recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))

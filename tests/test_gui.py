@@ -2787,7 +2787,7 @@ def test_target_dialog_keeps_address_out_of_default_public_metadata(monkeypatch)
     dialog = SimpleNamespace(
         vars={key: SimpleNamespace(get=lambda key=key: fields[key]) for key in fields},
         smartcard=SimpleNamespace(get=lambda: False), tls_only=SimpleNamespace(get=lambda: False),
-        on_accept=targets.append, destroy=lambda: None)
+        openvpn=None, on_accept=targets.append, destroy=lambda: None)
 
     media_access.TargetDialog._ok(dialog)
     target, = targets
@@ -2797,6 +2797,53 @@ def test_target_dialog_keeps_address_out_of_default_public_metadata(monkeypatch)
     fields.update(id=target["id"], name="Цех", host="10.20.30.41")
     media_access.TargetDialog._ok(dialog)
     assert (targets[-1]["id"], targets[-1]["name"]) == (target["id"], "Цех")
+
+
+def test_target_dialog_imports_and_removes_openvpn_without_showing_credentials(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens import media_access
+    from portable_os_admin.install.access.runtime import poa_openvpn
+
+    profile = tmp_path / "organization.ovpn"
+    text = "defensive-test-marker"
+    profile.write_text(text, encoding="utf-8")
+    parsed = {"key": text}
+    selections = []
+    saved = []
+
+    def parse(content):
+        selections.append(content)
+        if content != text:
+            raise poa_openvpn.ProfileError(content)
+        return parsed
+
+    monkeypatch.setattr(media_access.filedialog, "askopenfilename", lambda **_: str(profile))
+    monkeypatch.setattr(poa_openvpn, "import_profile", parse)
+    target = {"id": "rdp-1", "name": "Цех", "type": "rdp", "host": "10.0.0.5",
+              "port": 3389, "pin": "sha256:" + "a" * 64}
+
+    legacy = media_access.TargetDialog(gui_app, target, saved.append)
+    assert not hasattr(legacy, "openvpn_status")
+    legacy.destroy()
+
+    window = media_access.TargetDialog(gui_app, target, saved.append, allow_openvpn=True)
+    assert str(window.openvpn_remove.cget("state")) == "disabled"
+    window._openvpn_from_file()
+    assert selections == [text]
+    assert window.openvpn_status.cget("text") == "Профиль загружен"
+    assert str(window.openvpn_remove.cget("state")) == "normal"
+    profile.write_text("invalid-secret-marker", encoding="utf-8")
+    window._openvpn_from_file()
+    assert "invalid-secret-marker" not in window.error.cget("text")
+    assert ".ovpn" in window.error.cget("text")
+    window._ok()
+    assert saved[-1]["openvpn"] == parsed
+
+    window = media_access.TargetDialog(gui_app, saved[-1], saved.append, allow_openvpn=True)
+    assert window.openvpn_status.cget("text") == "Профиль загружен"
+    window._remove_openvpn()
+    assert window.openvpn_status.cget("text") == "Профиль не задан"
+    window._ok()
+    assert "openvpn" not in saved[-1]
 
 
 def test_access_tab_issues_a_code_and_saves_workplaces(gui_app, tmp_path, monkeypatch):

@@ -156,6 +156,9 @@ class AccessClient:
 
     def set_targets(self, media: str, targets: list[dict], *, recipient_b64: str = "") -> int:
         if not recipient_b64:
+            if any("openvpn" in target for target in targets):
+                raise AccessServerError("Для профиля OpenVPN нужны зашифрованные назначения. "
+                                        "Перевыпустите носитель.")
             return self.command("targets", media=media, targets=targets).get("count", 0)
         owner_key = signing_key(self.seed)
         old_bundle = self._get_assignment(media)

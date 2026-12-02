@@ -91,6 +91,16 @@ def test_protected_media_refuses_legacy_targets_without_sending_plaintext(monkey
     assert client.get_targets(media) == targets
 
 
+def test_legacy_media_cannot_send_openvpn_credentials_in_plaintext():
+    def unexpected_request(*args, **kwargs):
+        pytest.fail("an OpenVPN assignment must never use the plaintext API")
+
+    client = access_client.AccessClient("https://access.example", secrets.token_bytes(32),
+                                        opener=unexpected_request)
+    with pytest.raises(access_client.AccessServerError, match="зашифрованные назначения"):
+        client.set_targets(harness.MEDIA, [{"type": "rdp", "openvpn": {"key": "test-key"}}])
+
+
 def test_protected_media_refuses_assignment_signed_by_wrong_owner(monkeypatch):
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 

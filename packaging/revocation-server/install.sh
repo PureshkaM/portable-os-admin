@@ -28,6 +28,7 @@ KEY=""
 REPO_ROOT=""
 EMAIL=""
 ORG=""
+LAB_VPN=""
 KIT_NAME=""
 KIT_DIR=""
 DB=postgresql
@@ -56,6 +57,11 @@ usage() {
                             Encrypt -- для закрытых сетей и своего УЦ
   --db postgresql|sqlite    база (по умолчанию postgresql на этой же машине;
                             sqlite -- только стенд и переход)
+  --lab-vpn                 создать ключи OpenVPN для отдельного тестового шлюза
+  --org <название>          название организации в УЦ стенда (по умолчанию домен)
+  --gateway-kit <имя> <каталог>
+                            выпустить комплект для тестового шлюза и выйти.
+                            Сначала установите сервер с --lab-vpn
 
 Кластер (не меньше трёх узлов; на каждом -- приложение, PostgreSQL под
 Patroni и etcd; у каждого узла свой --domain, все они -- в описателе):
@@ -63,12 +69,6 @@ Patroni и etcd; у каждого узла свой --domain, все они -- 
                             первый узел: создать комплект кластера и встать
   --cluster-kit <каталог> --node <имя>
                             остальные узлы: встать по перенесённому комплекту
-  --org <название>          название организации в сертификате CA для VPN
-                            (по умолчанию -- имя домена)
-  --gateway-kit <имя> <каталог>
-                            только выпустить комплект для OpenVPN-шлюза с этим
-                            именем (сертификат шлюза, CA, ключ tls-crypt-v2) и
-                            выйти; сервер должен быть уже установлен
 USAGE
     exit 2
 }
@@ -78,6 +78,7 @@ while [ $# -gt 0 ]; do
         --domain) DOMAIN=$2; shift 2 ;;
         --revocation-key) KEY=$2; shift 2 ;;
         --repo-root) REPO_ROOT=$2; shift 2 ;;
+        --lab-vpn) LAB_VPN=1; shift ;;
         --email) EMAIL=$2; shift 2 ;;
         --tls-cert) TLS_CERT=$2; shift 2 ;;
         --tls-key) TLS_KEY=$2; shift 2 ;;
@@ -98,6 +99,10 @@ KEYS=/etc/poa-revocation
 if [ -n "$KIT_NAME" ]; then
     [ "$(id -u)" = "0" ] || { echo "нужны права root" >&2; exit 1; }
     [ -d "$LIB/poa_access" ] || { echo "сервер не установлен" >&2; exit 1; }
+    if [ ! -f "$KEYS/ca-key" ] || [ ! -f "$KEYS/ca-cert" ]; then
+        echo "Для комплекта шлюза установите сервер с --lab-vpn" >&2
+        exit 1
+    fi
     [ ! -e "$KIT_DIR" ] || { echo "каталог $KIT_DIR уже существует" >&2; exit 1; }
     cd "$LIB" && python3 -m poa_access.tool gateway-kit "$KEYS" "$KIT_NAME" "$KIT_DIR"
     echo "Перенесите каталог на шлюз, запустите там gateway-install.sh и удалите его."
@@ -126,6 +131,12 @@ CERTBOT_PACKAGE=
 if [ -z "$TLS_CERT" ] && [ ! -f "$ACME_CERT" ]; then
     CERTBOT_PACKAGE=certbot
 fi
+LAB_VPN_PACKAGE=
+if [ -n "$LAB_VPN" ] || [ -f "$KEYS/tls-crypt-v2" ] || \
+    { [ -n "$CLUSTER_KIT" ] && [ -f "$CLUSTER_KIT/keys/tls-crypt-v2" ]; }; then
+    # Утилита создаёт ключи tls-crypt-v2 для стенда.
+    LAB_VPN_PACKAGE=openvpn
+fi
 
 REDOS_CERTIFIED=
 if [ -r /etc/os-release ] && (
@@ -151,7 +162,7 @@ echo "== зависимости"
 if [ -z "$REDOS_CERTIFIED" ] && command -v apt-get >/dev/null 2>&1; then
     apt-get update -qq
     apt-get install -y -q --no-install-recommends \
-        python3 python3-cryptography openssl openvpn nginx ${CERTBOT_PACKAGE:+certbot} >/dev/null
+        python3 python3-cryptography openssl nginx ${LAB_VPN_PACKAGE:+openvpn} ${CERTBOT_PACKAGE:+certbot} >/dev/null
     # libnss-systemd: имя временного пользователя службы (DynamicUser) должно
     # разрешаться -- по нему PostgreSQL пускает её без пароля (peer). Без него
     # «local user with ID … does not exist» (проверено на чистом Debian 13).
@@ -159,10 +170,8 @@ if [ -z "$REDOS_CERTIFIED" ] && command -v apt-get >/dev/null 2>&1; then
         postgresql python3-psycopg2 libnss-systemd >/dev/null
     [ "$DB" != cluster ] || apt-get install -y -q --no-install-recommends \
         patroni python3-etcd etcd-server etcd-client >/dev/null   # DCS etcd3 Patroni -- на python3-etcd
-    # openvpn нужен только как генератор ключей tls-crypt-v2, сама служба не включается.
-    systemctl disable --now openvpn.service >/dev/null 2>&1 || true
 elif command -v dnf >/dev/null 2>&1; then
-    dnf_install python3 python3-cryptography openssl openvpn nginx ${CERTBOT_PACKAGE:+certbot} || {
+    dnf_install python3 python3-cryptography openssl nginx ${LAB_VPN_PACKAGE:+openvpn} ${CERTBOT_PACKAGE:+certbot} || {
         status=$?
         if [ -n "$REDOS_CERTIFIED" ] && [ -n "$CERTBOT_PACKAGE" ]; then
             echo "Проверьте репозитории base и updates. Если certbot в них недоступен, передайте готовые TLS-файлы через --tls-cert и --tls-key." >&2
@@ -208,9 +217,26 @@ else
 fi
 
 echo "== ключи сервера доступа v3"
-# Только недостающие: новый CA лишил бы шлюз доверия, новый ключ данных сделал
-# бы нечитаемыми семена TOTP в базе.
-(cd "$LIB" && umask 077 && python3 -m poa_access.tool init-keys "$KEYS" "$ORG")
+if [ -n "$LAB_VPN" ]; then
+    (cd "$LIB" && umask 077 && python3 -m poa_access.tool init-keys "$KEYS" "$ORG")
+else
+    (cd "$LIB" && umask 077 && python3 -m poa_access.tool init-keys "$KEYS")
+fi
+SERVICE_DROPINS=/etc/systemd/system/poa-revocation.service.d
+mkdir -p "$SERVICE_DROPINS"
+if [ -f "$KEYS/ca-key" ] && [ -f "$KEYS/ca-cert" ]; then
+    # Сохраняем доступ с ранее установленными ключами стенда.
+    {
+        printf '[Service]\n'
+        for credential in ca-key ca-cert tls-crypt-v2; do
+            if [ -f "$KEYS/$credential" ]; then
+                printf 'LoadCredential=%s:%s/%s\n' "$credential" "$KEYS" "$credential"
+            fi
+        done
+    } > "$SERVICE_DROPINS/lab-vpn.conf"
+else
+    rm -f "$SERVICE_DROPINS/lab-vpn.conf"
+fi
 if [ -n "$CLUSTER_NEW" ] && [ ! -d "$CLUSTER_KIT" ]; then
     sh "$LIB/cluster.sh" kit "$CLUSTER_KIT" "$ORG" "$CLUSTER_NEW"
 fi
@@ -219,7 +245,6 @@ echo "== база"
 # PostgreSQL на этой же машине, вход службы -- по unix-сокету без пароля
 # (peer): у службы DynamicUser с именем юнита, ему и принадлежит роль. Пароля
 # нет ни в юните, ни на диске. Старая база sqlite переносится один раз.
-mkdir -p /etc/systemd/system/poa-revocation.service.d
 if [ "$DB" = cluster ]; then
     sh "$LIB/cluster.sh" node "$CLUSTER_KIT" "$NODE"
 elif [ "$DB" = postgresql ]; then
@@ -245,9 +270,9 @@ elif [ "$DB" = postgresql ]; then
         break
     done
     printf '[Service]\nEnvironment="POA_DB=%s"\n' "$PGURL" \
-        > /etc/systemd/system/poa-revocation.service.d/db.conf
+        > "$SERVICE_DROPINS/db.conf"
 else
-    rm -f /etc/systemd/system/poa-revocation.service.d/db.conf
+    rm -f "$SERVICE_DROPINS/db.conf"
 fi
 
 echo "== приём и TLS"
