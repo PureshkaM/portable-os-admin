@@ -358,6 +358,7 @@ class OSInstaller:
             # Открытая часть ключа носителя: её получает сервер отзыва при
             # публикации записи и по ней проверяет запросы носителя.
             device_public_key_b64=identity.device_public_key_b64,
+            assignment_public_key_b64=identity.assignment_public_key_b64,
             # Опись незашифрованной части и подпись к ней. Эталон живёт в
             # контейнере: тот, кто подменит загрузчик, до него не дотянется.
             boot_manifest=dict(identity.boot_manifest),
@@ -694,6 +695,7 @@ class OSInstaller:
             "kind": "poa-release", "format": 1, "serial": metadata.release_serial,
             "name": metadata.name, "family": metadata.target_os, "arch": metadata.arch,
             "layout": 3, "kernel_version": version, "employee_profile": metadata.employee_profile,
+            "assignment_protocol": metadata.assignment_protocol,
             "image": entry(metadata.archive), "verity": entry(metadata.verity),
             "kernel": entry("vmlinuz"), "initrd": entry("initrd.img"),
             "verity_root_hash": metadata.verity_root_hash,
@@ -780,6 +782,7 @@ class OSInstaller:
                 "подтверждена.\nНоситель не изменён."
             )
         config = InstallConfig.from_dict(metadata.config)
+        from .access.files import is_enabled as access_enabled
         from .access.runtime.poa_trust import EMPLOYEE_PROFILE
 
         if metadata.target_os != "redos" or config.target_os != "redos":
@@ -787,6 +790,10 @@ class OSInstaller:
         if (metadata.employee_profile != EMPLOYEE_PROFILE or metadata.profile != "kiosk"
                 or config.profile != "kiosk" or not config.kiosk.enabled or config.remote_access.enabled):
             raise InstallError("Для выдачи нужен заново собранный графический выпуск без SSH и текстового входа.")
+        if access_enabled(config) and (type(metadata.assignment_protocol) is not int
+                                       or metadata.assignment_protocol != distribution.ASSIGNMENT_PROTOCOL):
+            raise InstallError("Образ не поддерживает защищённые назначения. Пересоберите выпуск.\n"
+                               "Носитель не изменён.")
         backend = get_backend(config.target_os)
         # Версии оболочек приехали вместе с дистрибутивом: образа здесь уже нет.
         self._image = _DeployedImage(metadata.desktop_versions or {})
@@ -1078,7 +1085,7 @@ class OSInstaller:
         администратора, по обычной проверке УЦ; http-адрес (стенд) остаётся
         без отпечатка -- клиент носителя такой адрес не примет, кроме петли.
         """
-        from ..admin import org_root
+        from ..admin import org_root, revocation_client
         from .access import files as access_files
 
         if not access_files.is_enabled(config):
@@ -1088,10 +1095,17 @@ class OSInstaller:
         if config.revocation.url.startswith("https://") and not dry_run:
             from ..admin.access_client import fetch_tls_spki
             pins = (fetch_tls_spki(config.revocation.url),)
+        private_key, identity.assignment_public_key_b64 = access_files.new_assignment_key()
+        owner_key = revocation_client.public_key_b64(self.session.container.admin_authority_secret)
+        self._write_file(
+            f"{layout.mount_root}/{access_files.ASSIGNMENT_KEY_PATH}",
+            private_key, plan, dry_run, confirm_device, mode=0o400,
+        )
         self._write_file(
             f"{layout.mount_root}/{access_files.CONFIG_PATH}",
             access_files.medium_config(config, identity.media_id, key_pem, pins,
-                                       org_root.anchors(self.session.container)),
+                                       org_root.anchors(self.session.container),
+                                       assignment_owner=owner_key),
             plan, dry_run, confirm_device, mode=0o600,
         )
         if pins:
@@ -2304,7 +2318,12 @@ class OSInstaller:
         if confirm_device != plan.device:
             raise InstallError("подтверждение целевого устройства не совпадает — операция отменена")
         open_mode = "wb" if binary else "w"
-        with open(path, open_mode) as handle:
+        # У файлов с заданными правами содержимое должно быть закрыто
+        # с момента создания, в том числе у ключей на носителе.
+        def private_opener(filename, flags):
+            return os.open(filename, flags, 0o600)
+
+        with open(path, open_mode, opener=private_opener if mode is not None else None) as handle:
             handle.write(content)
         if mode is not None:
             os.chmod(path, mode)

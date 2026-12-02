@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from ..container.models import MediaRecord
 from . import access_client
 
 
@@ -18,10 +19,11 @@ def client(container) -> access_client.AccessClient:
                                       container.admin_authority_secret)
 
 
-def _require_media_service(container, media_id: str) -> None:
+def _require_media_service(container, media_id: str) -> MediaRecord | None:
     record = container.find_media(media_id)
     if record is not None and record.target_os != "redos":
         raise AccessActionError("Настройка доступа доступна только для переносных систем на базе РЕД ОС.")
+    return record
 
 
 def issue_activation(container, media_id: str) -> str:
@@ -33,10 +35,11 @@ def issue_activation(container, media_id: str) -> str:
 
 
 def set_targets(container, media_id: str, targets: list[dict]) -> int:
-    _require_media_service(container, media_id)
+    record = _require_media_service(container, media_id)
     if any(target.get("type") not in ("rdp", "vnc") for target in targets):
         raise AccessActionError("Носителю можно назначить только графическое рабочее место.")
-    count = client(container).set_targets(media_id, targets)
+    recipient_b64 = record.assignment_public_key_b64 if record is not None else ""
+    count = client(container).set_targets(media_id, targets, recipient_b64=recipient_b64)
     container.record_event("access_targets", media_id, f"рабочих мест: {count}")
     return count
 
@@ -78,7 +81,10 @@ def normalize_pin(kind: str, text: str) -> str:
 
 
 def get_targets(container, media_id: str) -> list[dict]:
-    return [target for target in client(container).get_targets(media_id) if target.get("type") in ("rdp", "vnc")]
+    record = _require_media_service(container, media_id)
+    recipient_b64 = record.assignment_public_key_b64 if record is not None else ""
+    targets = client(container).get_targets(media_id, recipient_b64=recipient_b64)
+    return [target for target in targets if target.get("type") in ("rdp", "vnc")]
 
 
 def unblock(container, media_id: str) -> None:

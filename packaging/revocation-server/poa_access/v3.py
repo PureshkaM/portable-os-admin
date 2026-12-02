@@ -25,7 +25,7 @@ import time
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from . import ca, canon, catalog, tlscrypt, totp
+from . import assignment, ca, canon, catalog, tlscrypt, totp
 from .store import ROOT_GROUP, Store
 
 MEDIA_RE = re.compile(r"\A[0-9a-f]{8}(?:-[0-9a-f]{8})?\Z")
@@ -42,6 +42,7 @@ PROBE_BODY = b"poa-probe 1\n"
 #: ошибившийся десять раз подряд, всё равно звонит администратору.
 TOTP_FAIL_LIMIT = 10
 BODY_LIMIT = 64 * 1024
+ASSIGNMENT_LIMIT = 2 * 1024 * 1024
 EVENTS_LIMIT = 256 * 1024
 TARGET_TYPES = ("rdp", "vnc")
 PORTABLE_FAMILY = "redos"
@@ -344,13 +345,26 @@ def _vpn_settings(h) -> dict:
 
 def _work_catalog(h, db, media, settings):
     """Версия различает и возврат к прежнему содержимому назначения."""
+    transport = {"remotes": settings.get("remotes", []), "gateway_name": settings.get("gateway_name", ""),
+                 "version": settings.get("version", ""), "ca": hashlib.sha256(h.secrets.ca_cert_pem).hexdigest(),
+                 "tls_crypt": hashlib.sha256(h.secrets.tls_crypt_v2_server).hexdigest()}
+    record = Store.media(db, media)
+    if record["assignment_key"]:
+        bundle = _assignment_bundle(db, media)
+        if bundle is None:
+            return [], {}, None
+        try:
+            manifest = assignment.verify_manifest(bundle["document"], h.admins[record["owner"]],
+                                                  media, record["assignment_key"])
+        except (assignment.AssignmentError, KeyError) as exc:
+            raise Refused(409, {"error": "assignment_changed"}) from exc
+        entries = [{"id": item["id"], "name": item["name"], "version": item["version"],
+                    "revision": assignment.revision(item, transport)} for item in manifest["entries"]]
+        return entries, {}, bundle
     rows = db.execute("SELECT t.spec, COALESCE(v.version, 1) AS version FROM targets t"
                       " LEFT JOIN target_versions v ON v.media_id = t.media_id"
                       " AND v.target_id = t.target_id WHERE t.media_id = ? ORDER BY t.target_id",
                       (media,)).fetchall()
-    transport = {"remotes": settings.get("remotes", []), "gateway_name": settings.get("gateway_name", ""),
-                 "version": settings.get("version", ""), "ca": hashlib.sha256(h.secrets.ca_cert_pem).hexdigest(),
-                 "tls_crypt": hashlib.sha256(h.secrets.tls_crypt_v2_server).hexdigest()}
     entries = []
     profiles = {}
     for row in rows:
@@ -364,7 +378,14 @@ def _work_catalog(h, db, media, settings):
         entries.append({"id": spec["id"], "name": spec["name"] or spec["host"],
                         "version": row["version"], "revision": revision})
         profiles[spec["id"]] = spec
-    return entries, profiles
+    return entries, profiles, None
+
+
+def _catalog_grant(entries, bundle):
+    payload = {"targets": entries}
+    if bundle is not None:
+        payload["assignment"] = bundle["document"]
+    return payload
 
 
 def _challenge(obj):
@@ -390,7 +411,7 @@ def confirm(h) -> None:
                 or pending["session_id"] or pending["media_counter"] != record["counter"] \
                 or pending["mfa_until"] <= time.time():
             raise Refused(403, FORBIDDEN)
-        targets, _ = _work_catalog(h, db, media, _vpn_settings(h))
+        targets, _, bundle = _work_catalog(h, db, media, _vpn_settings(h))
         session_id = secrets.token_hex(16)
         db.execute("INSERT INTO link_history (media_id, h) VALUES (?, ?) ON CONFLICT DO NOTHING",
                    (media, access["link_c"]))
@@ -399,7 +420,7 @@ def confirm(h) -> None:
         db.execute("UPDATE employee_sessions SET session_id = ? WHERE media_id = ?", (session_id, media))
         return 200, signed_grant(h, {"purpose": "catalog", "nonce": challenge, "media": media,
                                      "session": session_id, "not_after": pending["mfa_until"],
-                                     "targets": targets})
+                                     **_catalog_grant(targets, bundle)})
 
     run_step(h, step)
 
@@ -458,14 +479,15 @@ def _selection(h, action):
             _end_mfa(db, media, 426, "update_required")
 
         settings = _vpn_settings(h)
-        entries, profiles = _work_catalog(h, db, media, settings)
+        entries, profiles, bundle = _work_catalog(h, db, media, settings)
         by_id = {entry["id"]: entry for entry in entries}
         active = by_id.get(state["target_id"])
         if state["target_id"] and (not active or active["revision"] != state["revision"]):
             _end_mfa(db, media, 409, "assignment_changed")
-        common = {"purpose": action, "media": media, "session": state["session_id"], "nonce": challenge}
+        common = {"purpose": action, "media": media, "session": state["session_id"], "nonce": challenge,
+                  **_catalog_grant(entries, bundle)}
         if action == "catalog":
-            return 200, signed_grant(h, {**common, "not_after": state["mfa_until"], "targets": entries})
+            return 200, signed_grant(h, {**common, "not_after": state["mfa_until"]})
         generation = obj.get("generation")
         if type(generation) is not int or not 1 <= generation <= 2**31 - 1:
             raise Refused(400, {"error": "bad_generation"})
@@ -475,7 +497,7 @@ def _selection(h, action):
         if action == "release":
             db.execute("UPDATE employee_sessions SET target_id = NULL, revision = NULL, lease_until = NULL"
                        " WHERE media_id = ?", (media,))
-            return 200, signed_grant(h, {**common, "targets": entries})
+            return 200, signed_grant(h, common)
         chosen_id = obj.get("target_id")
         entry = by_id.get(chosen_id) if isinstance(chosen_id, str) else None
         if entry is None or obj.get("revision") != entry["revision"]:
@@ -484,13 +506,16 @@ def _selection(h, action):
             if generation <= state["generation"]:
                 raise Refused(409, {"error": "selection_changed"})
             common["vpn"] = _openvpn_for_stand(h, db, media, obj.get("vpn"), settings)
-            common["target"] = profiles[chosen_id]
+            if bundle is None:
+                common["target"] = profiles[chosen_id]
+            else:
+                common["packet"] = bundle["packets"][chosen_id]
         elif state["target_id"] != chosen_id:
             raise Refused(409, {"error": "selection_changed"})
         expires = min(now + LEASE_SECONDS, state["mfa_until"])
         db.execute("UPDATE employee_sessions SET target_id = ?, revision = ?, lease_until = ?, generation = ?"
                    " WHERE media_id = ?", (chosen_id, entry["revision"], expires, generation, media))
-        common.update(target_id=chosen_id, revision=entry["revision"], not_after=expires, targets=entries)
+        common.update(target_id=chosen_id, revision=entry["revision"], not_after=expires)
         return 200, signed_grant(h, common)
 
     run_step(h, step)
@@ -708,8 +733,41 @@ def _cmd_activation(h, db, obj):
     return {}
 
 
+def _assignment_bundle(db, media):
+    row = db.execute("SELECT bundle FROM work_assignments WHERE media_id = ?", (media,)).fetchone()
+    return json.loads(row["bundle"]) if row else None
+
+
+def _set_assignment(h, db, obj, record):
+    media = obj["media"]
+    previous, bundle = obj.get("previous"), obj.get("assignment")
+    if "targets" in obj or type(previous) is not int:
+        raise Refused(400, {"error": "bad_assignment"})
+    try:
+        manifest = assignment.verify_bundle(bundle, h.admins[record["owner"]], media, record["assignment_key"])
+    except assignment.AssignmentError as exc:
+        raise Refused(400, {"error": "bad_assignment"}) from exc
+    stored = _assignment_bundle(db, media)
+    old_manifest = stored["document"]["manifest"] if stored else {"version": 0, "entries": []}
+    if previous != old_manifest["version"] or manifest["version"] != previous + 1:
+        raise Refused(409, {"error": "assignment_changed"})
+    old_entries = {entry["id"]: entry for entry in old_manifest["entries"]}
+    if any(entry["version"] != manifest["version"] and entry != old_entries.get(entry["id"])
+           for entry in manifest["entries"]):
+        raise Refused(409, {"error": "assignment_changed"})
+    db.execute("INSERT INTO work_assignments (media_id, version, bundle) VALUES (?, ?, ?)"
+               " ON CONFLICT(media_id) DO UPDATE SET version = excluded.version, bundle = excluded.bundle",
+               (media, manifest["version"], canon.canonical(bundle).decode("utf-8")))
+    db.execute("DELETE FROM targets WHERE media_id = ?", (media,))
+    return {"count": len(manifest["entries"])}
+
+
 def _cmd_targets(h, db, obj):
-    _require_media(db, obj.get("media"))
+    record = Store.media(db, obj["media"])
+    if record["assignment_key"]:
+        return _set_assignment(h, db, obj, record)
+    if "assignment" in obj:
+        raise Refused(400, {"error": "bad_assignment"})
     targets = obj.get("targets")
     if not isinstance(targets, list) or len(targets) > 64:
         raise Refused(400, {"error": "bad_targets"})
@@ -732,7 +790,8 @@ def _cmd_targets(h, db, obj):
 
 
 def _cmd_get_targets(h, db, obj):
-    _require_media(db, obj.get("media"))
+    if Store.media(db, obj["media"])["assignment_key"]:
+        return {"assignment": _assignment_bundle(db, obj["media"])}
     return {"targets": [target for target in _targets(db, obj["media"]) if target.get("type") in TARGET_TYPES]}
 
 
@@ -941,7 +1000,7 @@ def admin_command(h, name: str) -> None:
         h.send_error(404, "unknown command")
         return
     try:
-        body = read_body(h)
+        body = read_body(h, ASSIGNMENT_LIMIT if name == "targets" else BODY_LIMIT)
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
         return

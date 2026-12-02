@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, x25519
 
 SERVER_DIR = pathlib.Path(__file__).resolve().parents[1] / "packaging" / "revocation-server"
 
@@ -35,7 +35,7 @@ def _load_server():
 
 
 srv = _load_server()
-from poa_access import ca, canon, secrets_store, totp, v3  # noqa: E402  (путь добавил сервер)
+from poa_access import assignment, ca, canon, secrets_store, totp, v3  # noqa: E402  (путь добавил сервер)
 from poa_access.store import Store  # noqa: E402
 
 MEDIA = "0a1b2c3d-11223344"
@@ -78,10 +78,10 @@ def _database(root: pathlib.Path):
 
 
 class _Server:
-    def __init__(self, root: pathlib.Path, clock: Clock) -> None:
+    def __init__(self, root: pathlib.Path, clock: Clock, admin=None) -> None:
         self.root = root
         self.sign_key = ed25519.Ed25519PrivateKey.generate()
-        self.admin = ed25519.Ed25519PrivateKey.generate()
+        self.admin = admin if admin is not None else ed25519.Ed25519PrivateKey.generate()
         self.admin_id = srv.fingerprint(self.admin.public_key())
         ca_key_pem, ca_cert_pem = ca.new_ca("test")
         self.ca_cert_pem = ca_cert_pem
@@ -145,10 +145,13 @@ class _Server:
             "Content-Length": str(len(data)),
         }, data)
 
-    def register(self, media: str, device) -> None:
+    def register(self, media: str, device, assignment_recipient: str = "") -> None:
         raw = device.public_key().public_bytes(serialization.Encoding.Raw,
                                                serialization.PublicFormat.Raw)
-        body = f"poa-media {media} 1 ok {canon.b64(raw)}".encode("ascii")
+        command = f"poa-media {media} 1 ok {canon.b64(raw)}"
+        if assignment_recipient:
+            command += f" {assignment_recipient}"
+        body = command.encode("ascii")
         status, _, _ = self.request("POST", f"/admin/media/{media}", {
             "X-POA-Key-Id": self.admin_id,
             "X-POA-Signature": canon.b64(self.admin.sign(body)),
@@ -264,6 +267,31 @@ def device(server):
 
 
 # -- обычный путь ---------------------------------------------------------------
+def test_a_registered_assignment_key_cannot_be_substituted(server):
+    device = Device(server)
+    recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+    replacement = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+    server.register(device.media, device.key, recipient)
+
+    def publish(fields):
+        body = f"poa-media {device.media} 2 {fields}".encode("ascii")
+        status, _, _ = server.request("POST", f"/admin/media/{device.media}", {
+            "X-POA-Key-Id": server.admin_id,
+            "X-POA-Signature": canon.b64(server.admin.sign(body)),
+        }, body)
+        return status
+
+    device_key = assignment.encode(assignment.raw_public(device.key.public_key()))
+    assert publish(f"ok {device_key} {replacement}") == 422
+    assert publish(f"ok {replacement} {recipient}") == 422
+    assert publish("revoked") == 204
+    with server.handler.store.tx() as db:
+        record = Store.media(db, device.media)
+        assert record["state"] == "revoked"
+        assert record["device_key"] == device_key
+        assert record["assignment_key"] == recipient
+
+
 def configure_workplaces(server):
     targets = [{"id": name, "name": name, "type": "rdp", "host": host, "port": 3389,
                 "pin": "sha256:" + "a" * 64} for name, host in [("alpha", "10.0.0.5"), ("beta", "10.0.0.6")]]

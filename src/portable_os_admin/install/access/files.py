@@ -6,7 +6,8 @@
 образом и перекрывал бы его, и обновление образа (Э9) не обновило бы клиента.
 
 **На носитель** (при записи): `/etc/poa/access.json` -- идентификатор, адрес
-сервера, ключ подписи сервера, отпечаток TLS -- и ссылка автозапуска службы.
+сервера, ключи подписи сервера и владельца, отпечаток TLS. Здесь же закрытый
+ключ носителя для расшифровки назначений и ссылка автозапуска службы.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from ...config.schema import InstallConfig
 RUNTIME_SOURCE = Path(__file__).with_name("runtime")
 RUNTIME_DIR = "usr/lib/poa-access"
 CONFIG_PATH = "etc/poa/access.json"
+ASSIGNMENT_KEY_PATH = "etc/poa/assignment.key"
 STATE_PATH = "/var/lib/poa/access.json"
 #: Отпечатки TLS сервера в формате curl -- для проверки отзыва (v2).
 TLS_PIN_PATH = "etc/poa/tls-pin"
@@ -29,7 +31,8 @@ UPDATE_UNIT_PATH = "etc/systemd/system/poa-image-update.service"
 AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
 RUNTIME_FILES = ("poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
-                 "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py")
+                 "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
+                 "poa_assignment.py")
 FIREWALL_SERVICE_NAME = "poa-firewall.service"
 FIREWALL_SERVICE_PATH = f"etc/systemd/system/{FIREWALL_SERVICE_NAME}"
 SYSUSERS_PATH = "usr/lib/sysusers.d/poa-access.conf"
@@ -189,14 +192,31 @@ def curl_pins(spki_hex) -> str:
                     for h in spki_hex)
 
 
+def new_assignment_key() -> tuple[str, str]:
+    """Закрытый ключ X25519 в PEM и открытый в base64 сырых 32 байт."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import x25519
+
+    key = x25519.X25519PrivateKey.generate()
+    private_key = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("ascii")
+    public_key = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw,
+    )
+    return private_key, base64.b64encode(public_key).decode("ascii")
+
+
 def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
-                  tls_spki: tuple[str, ...] = (), roots: list | None = None) -> str:
+                  tls_spki: tuple[str, ...] = (), roots: list | None = None,
+                  *, assignment_owner: str = "") -> str:
     """`/etc/poa/access.json` этого носителя."""
     from cryptography.hazmat.primitives import serialization
 
     key = serialization.load_pem_public_key(server_key_pem.encode("ascii"))
     raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return json.dumps({
+    settings = {
         "endpoint": config.revocation.url.rstrip("/"),
         "tls_spki": list(tls_spki),
         "server_sign_keys": [base64.b64encode(raw).decode("ascii")],
@@ -211,4 +231,8 @@ def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
         # Утилита переменных GRUB у семейства -- ею обновление (Э9) просит
         # загрузчик попробовать новый слот.
         "grub_editenv": "grub2-editenv" if config.target_os == "redos" else "grub-editenv",
-    }, ensure_ascii=False, indent=2) + "\n"
+    }
+    if assignment_owner:
+        settings["assignment_owner"] = assignment_owner
+        settings["assignment_key"] = f"/{ASSIGNMENT_KEY_PATH}"
+    return json.dumps(settings, ensure_ascii=False, indent=2) + "\n"

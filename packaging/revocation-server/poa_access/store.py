@@ -20,6 +20,7 @@ SCHEMA = (
     "ALTER TABLE media ADD COLUMN alg TEXT",
     "ALTER TABLE media ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE media ADD COLUMN group_id TEXT",
+    "ALTER TABLE media ADD COLUMN assignment_key TEXT",
 )
 TABLES = (
     "CREATE TABLE IF NOT EXISTS access ("
@@ -42,6 +43,8 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS target_versions ("
     " media_id TEXT NOT NULL, target_id TEXT NOT NULL, version INTEGER NOT NULL,"
     " PRIMARY KEY (media_id, target_id))",
+    "CREATE TABLE IF NOT EXISTS work_assignments ("
+    " media_id TEXT PRIMARY KEY, version INTEGER NOT NULL, bundle TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS employee_sessions ("
     " media_id TEXT PRIMARY KEY, session_id TEXT, mfa_until INTEGER NOT NULL,"
     " media_counter INTEGER NOT NULL, status TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 0,"

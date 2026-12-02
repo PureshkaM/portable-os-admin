@@ -11,8 +11,12 @@ import sys
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, x25519
 from cryptography.x509.oid import NameOID
+
+from portable_os_admin.admin.access_client import AccessClient, AccessServerError
+from portable_os_admin.admin.revocation_client import signing_key
+from portable_os_admin.install.access.runtime import poa_assignment
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -30,12 +34,24 @@ rt = _load("poa_client", ROOT / "src/portable_os_admin/install/access/runtime/po
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def world(tmp_path, monkeypatch, request):
     clock = harness.Clock()
     monkeypatch.setattr(harness.totp, "time", clock)
-    server = harness._Server(tmp_path, clock)
+    seed = b"\x31" * 32 if getattr(request, "param", False) else None
+    server = harness._Server(tmp_path, clock, admin=signing_key(seed) if seed else None)
     device = harness.Device(server)
-    server.register(device.media, device.key)
+    if seed:
+        private = x25519.X25519PrivateKey.generate()
+        assignment_path = tmp_path / "assignment.key"
+        assignment_path.write_bytes(private.private_bytes(serialization.Encoding.PEM,
+                                                           serialization.PrivateFormat.PKCS8,
+                                                           serialization.NoEncryption()))
+        monkeypatch.setitem(sys.modules, "poa_assignment", poa_assignment)
+        assignment = rt.AssignmentTrust(poa_assignment.encode(poa_assignment.raw_public(server.admin.public_key())),
+                                        str(assignment_path), str(tmp_path / "accepted-assignment"))
+    else:
+        assignment = None
+    server.register(device.media, device.key, assignment.recipient if assignment else "")
     key_path = tmp_path / "device.key"
     key_path.write_bytes(device.key.private_bytes(serialization.Encoding.PEM,
                                                   serialization.PrivateFormat.PKCS8,
@@ -43,7 +59,7 @@ def world(tmp_path, monkeypatch):
     server_key = server.sign_key.public_key().public_bytes(serialization.Encoding.Raw,
                                                            serialization.PublicFormat.Raw)
     client = rt.Client(rt.Endpoint(f"http://127.0.0.1:{server.port}"), device.media,
-                       rt.FileSigner(str(key_path)), (server_key,))
+                       rt.FileSigner(str(key_path)), (server_key,), assignment)
     state = rt.State(str(tmp_path / "access.json"))
     yield server, client, state
     server.close()
@@ -74,6 +90,79 @@ def test_activation_and_two_logins_keep_the_chain(world):
         assert rt.boottime() < renewed["_deadline"] <= rt.boottime() + 300
         assert "BEGIN CERTIFICATE" in grant["vpn"]["cert"]
     assert json.loads(pathlib.Path(state.path).read_text())["link"]
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_protected_assignments_through_admin_server_and_medium(world, monkeypatch):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    recipient = client.assignment.recipient
+    targets = [{"id": name, "name": name, "type": "rdp", "host": host, "port": 3389,
+                "pin": "sha256:" + "a" * 64} for name, host in [("alpha", "10.0.0.5"), ("beta", "10.0.0.6")]]
+    assert server.admin_cmd("vpn", remotes=[{"host": "gw.test", "port": 1194, "proto": "udp"}])[0] == 200
+    with pytest.raises(AccessServerError, match="bad_assignment"):
+        admin.command("targets", media=client.media, targets=targets)
+    assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    assert [t["host"] for t in admin.get_targets(client.media, recipient_b64=recipient)] == ["10.0.0.5", "10.0.0.6"]
+    first = admin.command("get_targets", media=client.media)["assignment"]
+    with server.handler.store.tx() as db:
+        stored = db.execute("SELECT bundle FROM work_assignments WHERE media_id = ?", (client.media,)).fetchone()
+        assert all(t["host"] not in stored["bundle"] for t in targets)
+        assert db.execute("SELECT 1 FROM targets WHERE media_id = ?", (client.media,)).fetchone() is None
+
+    code = admin.issue_activation(client.media)
+    activated = client.activate(code, {"virt": "none"})
+    secret = activated["totp"]["secret"]
+    state.save({"link": activated["link"]})
+    server.clock.now += 30
+    catalog = client.login(state, harness.totp.code_at(secret, int(server.clock.now // 30)), {})
+    alpha = catalog["targets"][0]
+    sent = []
+    post = client._signed_post
+
+    def capture(path, obj):
+        result = post(path, obj)
+        sent.append(json.dumps(result))
+        return result
+
+    monkeypatch.setattr(client, "_signed_post", capture)
+    grant = client.select(catalog["session"], alpha, 1, _vpn())
+    assert grant["target"]["host"] == "10.0.0.5"
+    assert "BEGIN CERTIFICATE" in grant["vpn"]["cert"]
+    assert all(t["host"] not in sent[-1] for t in targets)
+
+    packet = first["packets"]["alpha"]
+    manifest = first["document"]["manifest"]
+    with pytest.raises(poa_assignment.AssignmentError, match="assignment_decryption"):
+        poa_assignment.device_target(packet, manifest, manifest["entries"][0], x25519.X25519PrivateKey.generate())
+    wrong = poa_assignment.create_bundle(server.admin, client.media, recipient, 2, targets, first)
+    wrong["packets"]["alpha"]["device"] = wrong["packets"]["beta"]["device"]
+    with pytest.raises(AccessServerError, match="bad_assignment"):
+        admin.command("targets", media=client.media, previous=1, assignment=wrong)
+    with pytest.raises(AccessServerError, match="assignment_changed"):
+        admin.command("targets", media=client.media, previous=0, assignment=first)
+
+    targets[1]["host"] = "10.0.0.8"
+    assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    renewed = client.renew(catalog["session"], alpha, 1)
+    assert renewed["targets"][0] == alpha
+    assert renewed["targets"][1]["version"] == 2
+
+    # Даже узел со своим ключом допуска не может подсунуть прежнюю опись.
+    def stale_catalog(_path, body):
+        reply = {**body, "purpose": "catalog", "media": client.media,
+                 "targets": catalog["targets"], "assignment": first["document"]}
+        return harness.canon.signed("grant", reply, server.sign_key)
+
+    monkeypatch.setattr(client, "_signed_post", stale_catalog)
+    with pytest.raises(rt.AccessError, match="assignment_invalid"):
+        client.catalog(catalog["session"])
+
+    monkeypatch.setattr(client, "_signed_post", post)
+    targets[0]["host"] = "10.0.0.9"
+    assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    with pytest.raises(rt.AccessError, match="assignment_changed"):
+        client.renew(catalog["session"], alpha, 1)
 
 
 def test_a_grant_signed_by_another_key_is_rejected(world):

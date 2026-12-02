@@ -27,12 +27,13 @@ import re
 import secrets
 import socket
 import ssl
+import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives.asymmetric import ed25519, x25519
 
 TIMEOUT = 30
 
@@ -71,7 +72,7 @@ def _host(value) -> bool:
         return all(re.fullmatch(label, part) for part in value.removesuffix(".").split("."))
 
 
-def _checked_profile(grant: dict, entry: dict) -> None:
+def _checked_profile(grant: dict, entry: dict, signed_entry: dict | None = None) -> None:
     """Сверяет фактически полученные цель и транспорт с версией из каталога."""
     target, vpn = grant.get("target"), grant.get("vpn")
     if not isinstance(target, dict) or target.get("id") != entry["id"] or not _host(target.get("host")) \
@@ -91,7 +92,8 @@ def _checked_profile(grant: dict, entry: dict) -> None:
     transport = {"remotes": remotes, "gateway_name": vpn.get("gateway_name", ""),
                  "version": vpn.get("version", ""), "ca": hashlib.sha256(vpn["ca"].encode()).hexdigest(),
                  "tls_crypt": vpn.get("tls_crypt_revision")}
-    snapshot = {"version": entry["version"], "target": target, "transport": transport}
+    snapshot = ({"entry": signed_entry, "transport": transport} if signed_entry
+                else {"version": entry["version"], "target": target, "transport": transport})
     if hashlib.sha256(canonical(snapshot)).hexdigest() != entry["revision"]:
         raise AccessError(0, "assignment_changed")
 
@@ -232,6 +234,57 @@ class State:
         atomic_write(self.path, canonical(data))
 
 
+class AssignmentTrust:
+    """Ключ владельца закрепляется при выпуске, принятая опись переживает перезагрузку."""
+
+    def __init__(self, owner: str, key_path: str, history_path: str) -> None:
+        import poa_assignment
+
+        self.format = poa_assignment
+        self.owner = ed25519.Ed25519PublicKey.from_public_bytes(self.format.decode(owner, 32))
+        with open(key_path, "rb") as handle:
+            self.key = serialization.load_pem_private_key(handle.read(), password=None)
+        if not isinstance(self.key, x25519.X25519PrivateKey):
+            raise ValueError("ключ назначения должен быть X25519")
+        self.recipient = self.format.encode(self.format.raw_public(self.key.public_key()))
+        # Продление и ручные действия с каталогом могут идти параллельно.
+        self.history_path = history_path
+        self.lock = threading.Lock()
+
+    def check(self, media: str, grant: dict, entries: list[dict], action: str) -> None:
+        try:
+            with self.lock:
+                try:
+                    with open(self.history_path, encoding="utf-8") as handle:
+                        previous = self.format.verify_manifest(json.load(handle), self.owner, media, self.recipient)
+                except FileNotFoundError:
+                    previous = None
+                document = grant.get("assignment")
+                if document is None and not entries and previous is None and action in ("confirm", "catalog"):
+                    return
+                manifest = self.format.verify_manifest(document, self.owner, media, self.recipient)
+                if previous is not None and (manifest["version"] < previous["version"] or
+                                             (manifest["version"] == previous["version"] and manifest != previous)):
+                    raise self.format.AssignmentError("assignment_rollback")
+                signed = manifest["entries"]
+                if [{k: entry[k] for k in ("id", "name", "version")} for entry in signed] != [
+                    {k: entry[k] for k in ("id", "name", "version")} for entry in entries
+                ]:
+                    raise self.format.AssignmentError("bad_catalog")
+                for entry, verified in zip(entries, signed):
+                    entry["packet_hash"] = verified["packet_hash"]
+                if action == "select":
+                    chosen = next((entry for entry in signed if entry["id"] == grant["target_id"]), None)
+                    if chosen is None:
+                        raise self.format.AssignmentError("assignment_changed")
+                    grant["target"] = self.format.device_target(grant.get("packet"), manifest, chosen, self.key)
+                    _checked_profile(grant, {"id": chosen["id"], "revision": grant["revision"]}, chosen)
+                if manifest != previous:
+                    atomic_write(self.history_path, canonical(document))
+        except (OSError, ValueError) as exc:
+            raise AccessError(409, "assignment_invalid") from exc
+
+
 # ---------------------------------------------------------------------------
 # протокол
 # ---------------------------------------------------------------------------
@@ -241,6 +294,7 @@ class Client:
     media: str
     signer: FileSigner
     server_keys: tuple[bytes, ...]     # открытые ключи подписи сервера (сырые 32 байта)
+    assignment: AssignmentTrust | None = None
 
     def _json(self, method: str, path: str, obj: dict | None = None, headers=None):
         body = canonical(obj) if obj is not None else b""
@@ -332,18 +386,34 @@ class Client:
             if boottime() >= deadline:
                 raise AccessError(401, "session_expired")
             grant["_deadline"] = deadline
+        if self.assignment is not None:
+            self.assignment.check(self.media, grant, entries, action)
+        elif "assignment" in grant:
+            raise AccessError(409, "assignment_invalid")
         return grant
+
+    def _checked_selection(self, grant: dict, entry: dict) -> None:
+        if self.assignment is None:
+            return
+        chosen = next((item for item in grant["targets"] if item["id"] == entry["id"]), None)
+        if chosen is None or any(chosen[key] != entry[key] for key in ("version", "revision", "packet_hash")):
+            raise AccessError(409, "assignment_invalid")
 
     def select(self, session: str, entry: dict, generation: int, vpn_request: dict) -> dict:
         grant = self._work_request("select", {"session": session, "generation": generation,
                                                "target_id": entry["id"], "revision": entry["revision"],
                                                "vpn": vpn_request})
-        _checked_profile(grant, entry)
+        if self.assignment is None:
+            _checked_profile(grant, entry)
+        else:
+            self._checked_selection(grant, entry)
         return grant
 
     def renew(self, session: str, entry: dict, generation: int) -> dict:
-        return self._work_request("renew", {"session": session, "generation": generation,
+        grant = self._work_request("renew", {"session": session, "generation": generation,
                                             "target_id": entry["id"], "revision": entry["revision"]})
+        self._checked_selection(grant, entry)
+        return grant
 
     def release(self, session: str, generation: int) -> dict:
         return self._work_request("release", {"session": session, "generation": generation})

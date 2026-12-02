@@ -74,6 +74,46 @@ def test_refusal_is_explained(setup):
         stranger.group("x")
 
 
+def test_protected_media_refuses_legacy_targets_without_sending_plaintext(monkeypatch):
+    client = access_client.AccessClient("https://access.example", secrets.token_bytes(32))
+    media = "0a1b2c3d-99999999"
+    targets = [{"type": "rdp", "host": "private.example"}]
+
+    def command(name, **params):
+        assert name == "get_targets" and params == {"media": media}
+        return {"targets": targets}
+
+    monkeypatch.setattr(client, "command", command)
+    with pytest.raises(access_client.AccessServerError, match="зашифрованные назначения"):
+        client.get_targets(media, recipient_b64="protected")
+    with pytest.raises(access_client.AccessServerError, match="зашифрованные назначения"):
+        client.set_targets(media, targets, recipient_b64="protected")
+    assert client.get_targets(media) == targets
+
+
+def test_protected_media_refuses_assignment_signed_by_wrong_owner(monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    from portable_os_admin.install.access.runtime import poa_assignment
+
+    client = access_client.AccessClient("https://access.example", secrets.token_bytes(32))
+    media = "0a1b2c3d-99999999"
+    recipient = X25519PrivateKey.generate().public_key()
+    recipient_b64 = poa_assignment.encode(poa_assignment.raw_public(recipient))
+    wrong_owner = revocation_client.signing_key(secrets.token_bytes(32))
+    forged = poa_assignment.create_bundle(wrong_owner, media, recipient_b64, version=1, targets=[])
+
+    def command(name, **params):
+        assert name == "get_targets" and params == {"media": media}
+        return {"assignment": forged}
+
+    monkeypatch.setattr(client, "command", command)
+    with pytest.raises(access_client.AccessServerError, match="assignment_signature"):
+        client.get_targets(media, recipient_b64=recipient_b64)
+    with pytest.raises(access_client.AccessServerError, match="assignment_signature"):
+        client.set_targets(media, [], recipient_b64=recipient_b64)
+
+
 # -- выпуски и группы через access_actions (Э7) -----------------------------------------
 def _container(client):
     from types import SimpleNamespace

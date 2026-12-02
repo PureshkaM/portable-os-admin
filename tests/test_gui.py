@@ -2775,6 +2775,30 @@ def test_a_table_inside_a_wizard_keeps_more_than_one_row_visible(gui_app):
     assert int(asked_table.cget("height")) == 5
 
 
+def test_target_dialog_keeps_address_out_of_default_public_metadata(monkeypatch):
+    from types import SimpleNamespace
+
+    from portable_os_admin.gui.screens import media_access
+
+    monkeypatch.setattr(media_access, "token_hex", lambda _length: "c5fa99ababababab")
+    fields = {"id": "", "name": "", "type": "rdp", "host": "10.20.30.40", "port": "3389",
+              "user": "worker", "domain": "", "pin": "sha256:" + "a" * 64}
+    targets = []
+    dialog = SimpleNamespace(
+        vars={key: SimpleNamespace(get=lambda key=key: fields[key]) for key in fields},
+        smartcard=SimpleNamespace(get=lambda: False), tls_only=SimpleNamespace(get=lambda: False),
+        on_accept=targets.append, destroy=lambda: None)
+
+    media_access.TargetDialog._ok(dialog)
+    target, = targets
+    assert target["host"] == fields["host"]
+    assert (target["id"], target["name"]) == ("c5fa99ababababab", "Рабочее место ababab")
+
+    fields.update(id=target["id"], name="Цех", host="10.20.30.41")
+    media_access.TargetDialog._ok(dialog)
+    assert (targets[-1]["id"], targets[-1]["name"]) == (target["id"], "Цех")
+
+
 def test_access_tab_issues_a_code_and_saves_workplaces(gui_app, tmp_path, monkeypatch):
     """Вкладка «Доступ» (Э7): код активации показывается, рабочие места уходят
     на сервер тем списком, что видит администратор."""

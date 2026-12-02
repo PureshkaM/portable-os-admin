@@ -27,6 +27,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from ..errors import PortableOSAdminError
+from ..install.access.runtime import poa_assignment
 from .revocation_client import key_id, signing_key
 
 TIMEOUT_SECONDS = 30
@@ -147,11 +148,39 @@ class AccessClient:
         self.command("activation", media=media, code_hash=digest, expires=int(time.time()) + ttl)
         return shown
 
-    def set_targets(self, media: str, targets: list[dict]) -> int:
-        return self.command("targets", media=media, targets=targets).get("count", 0)
+    def _get_assignment(self, media: str) -> dict | None:
+        response = self.command("get_targets", media=media)
+        if not isinstance(response, dict) or "assignment" not in response or "targets" in response:
+            raise AccessServerError("сервер доступа должен вернуть зашифрованные назначения носителя")
+        return response["assignment"]
 
-    def get_targets(self, media: str) -> list[dict]:
-        return self.command("get_targets", media=media).get("targets", [])
+    def set_targets(self, media: str, targets: list[dict], *, recipient_b64: str = "") -> int:
+        if not recipient_b64:
+            return self.command("targets", media=media, targets=targets).get("count", 0)
+        owner_key = signing_key(self.seed)
+        old_bundle = self._get_assignment(media)
+        previous = 0
+        if old_bundle is not None:
+            try:
+                previous = poa_assignment.verify_bundle(
+                    old_bundle, owner_key.public_key(), media, recipient_b64)["version"]
+            except poa_assignment.AssignmentError as exc:
+                raise AccessServerError(f"прежние назначения не прошли проверку ({exc})") from exc
+        try:
+            bundle = poa_assignment.create_bundle(
+                owner_key, media, recipient_b64, previous + 1, targets, old_bundle=old_bundle)
+        except poa_assignment.AssignmentError as exc:
+            raise AccessServerError(f"не удалось подготовить зашифрованные назначения ({exc})") from exc
+        return self.command("targets", media=media, assignment=bundle, previous=previous).get("count", 0)
+
+    def get_targets(self, media: str, *, recipient_b64: str = "") -> list[dict]:
+        if not recipient_b64:
+            return self.command("get_targets", media=media).get("targets", [])
+        bundle = self._get_assignment(media)
+        try:
+            return poa_assignment.admin_targets(bundle, signing_key(self.seed), media, recipient_b64)
+        except poa_assignment.AssignmentError as exc:
+            raise AccessServerError(f"не удалось открыть зашифрованные назначения ({exc})") from exc
 
     def unblock(self, media: str) -> None:
         self.command("unblock", media=media)

@@ -13,6 +13,8 @@
 """
 from __future__ import annotations
 
+from secrets import token_hex
+
 from ..ui import tk
 from ..ui import filedialog, ttk
 
@@ -232,8 +234,9 @@ class TargetDialog(tk.Toplevel):
             self.error.configure(text=str(exc))
             return
         values["port"] = int(values["port"])
-        values["id"] = values["id"] or f"{values['type']}-{values['host']}".replace(":", "-")[:60]
-        values["name"] = values["name"] or values["host"]
+        # Идентификатор и имя видны до расшифрования профиля рабочего места.
+        values["id"] = values["id"] or token_hex(8)
+        values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
         values["smartcard"] = self.smartcard.get()
         values["security"] = "tls" if self.tls_only.get() and values["type"] == "rdp" else "nla"
         self.on_accept(values)

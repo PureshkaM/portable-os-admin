@@ -67,6 +67,9 @@ from ..errors import InstallError
 #: 1 distributions (tar) are still read, see `unpack_command`.
 FORMAT_VERSION = 2
 
+#: Версия протокола зашифрованных назначений в загрузочной среде.
+ASSIGNMENT_PROTOCOL = 1
+
 #: Name of the metadata file inside the distribution directory.
 METADATA_NAME = "distribution.json"
 #: Name of the root filesystem image inside it.
@@ -213,6 +216,8 @@ class DistributionMetadata:
     #: Emulation note when the root was built for a foreign architecture, so
     #: it travels with the artefact instead of being forgotten.
     built_under_emulation: bool = False
+    #: Старые образы без этого поля не распознают зашифрованные назначения.
+    assignment_protocol: int = 0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -234,6 +239,7 @@ class DistributionMetadata:
         archive: str = ARCHIVE_NAME,
         desktop_versions: dict | None = None,
     ) -> "DistributionMetadata":
+        from .access.files import is_enabled as access_enabled
         from .access.runtime.poa_trust import EMPLOYEE_PROFILE
 
         return cls(
@@ -243,6 +249,7 @@ class DistributionMetadata:
             arch=arch,
             profile="kiosk" if config.kiosk.enabled else "console",
             employee_profile=EMPLOYEE_PROFILE if config.kiosk.enabled and not config.remote_access.enabled else "",
+            assignment_protocol=ASSIGNMENT_PROTOCOL if access_enabled(config) else 0,
             desktop_environment=config.kiosk.desktop_environment if config.kiosk.enabled else "",
             desktop_versions=dict(desktop_versions or {}),
             config=config.to_dict(),

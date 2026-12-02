@@ -76,6 +76,7 @@ def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> di
             raise MediaUpdateError("дистрибутив не подписан этим контейнером, а корня организации нет")
         payload = document.get("release") or {}
         if (payload.get("employee_profile") != metadata.employee_profile
+                or payload.get("assignment_protocol", 0) != metadata.assignment_protocol
                 or payload.get("family") != metadata.target_os
                 or payload.get("verity_root_hash") != metadata.verity_root_hash
                 or (payload.get("image") or {}).get("sha256") != metadata.sha256):
@@ -111,6 +112,11 @@ def plan(esp: str, boot: str, payload: dict) -> dict:
     except (OSError, ValueError, KeyError) as exc:
         raise MediaUpdateError(f"у рабочего слота {good} нет выпуска: {exc}") from exc
     _require_redos(current.get("family"))
+    protocol = payload.get("assignment_protocol")
+    if current.get("assignment_protocol") == distribution.ASSIGNMENT_PROTOCOL and (
+        type(protocol) is not int or protocol != distribution.ASSIGNMENT_PROTOCOL
+    ):
+        raise MediaUpdateError("Выпуск не поддерживает зашифрованные назначения.")
     for field in ("arch", "layout"):
         if payload.get(field) != current.get(field):
             raise MediaUpdateError(

@@ -53,6 +53,20 @@ def signing_key(seed: bytes):
     return ed25519.Ed25519PrivateKey.from_private_bytes(material)
 
 
+def _public_key_bytes(seed: bytes) -> bytes:
+    from cryptography.hazmat.primitives import serialization
+
+    return signing_key(seed).public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+
+
+def public_key_b64(seed: bytes) -> str:
+    """Открытый ключ владельца для проверки подписи назначений на носителе."""
+    return base64.b64encode(_public_key_bytes(seed)).decode("ascii")
+
+
 def key_id(seed: bytes) -> str:
     """Отпечаток ключа: по нему сервер узнаёт владельца записи.
 
@@ -60,13 +74,7 @@ def key_id(seed: bytes) -> str:
     -- иначе владелец записи и предъявитель команды не совпали бы, и
     администратор не смог бы распорядиться собственным носителем.
     """
-    from cryptography.hazmat.primitives import serialization
-
-    raw = signing_key(seed).public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    return hashlib.sha256(raw).hexdigest()[:16]
+    return hashlib.sha256(_public_key_bytes(seed)).hexdigest()[:16]
 
 
 def public_key_pem(seed: bytes) -> str:
@@ -174,6 +182,7 @@ def publish_state(
     counter: int,
     *,
     device_public_key_b64: str = "",
+    assignment_public_key_b64: str = "",
     timeout: int = TIMEOUT_SECONDS,
     opener=urllib.request.urlopen,
 ) -> str:
@@ -185,22 +194,29 @@ def publish_state(
     перевыпуск. Нет (носитель записан до 1.1.0) -- команда из четырёх полей,
     которую сервер примет только для уже заведённой записи.
 
+    `assignment_public_key_b64` -- открытый X25519, шестое поле при наличии.
+
     `opener` подменяется в тестах: сеть в них не нужна, а проверять надо то,
     что уходит на сервер, и то, как разбирается ответ.
     """
     if state not in ("ok", "revoked"):
         raise RevocationServerError(f"неизвестное состояние носителя: {state}")
     device_key = device_public_key_b64.strip()
-    if device_key and not _is_device_key(device_key):
+    if device_key and not _is_raw_public_key(device_key):
         # Испорченный ключ лучше поймать здесь, чем получить от сервера
         # безликое «не разобрал команду».
         raise RevocationServerError(
             f"ключ носителя {media_id} в контейнере повреждён: это не открытый ключ Ed25519"
         )
+    assignment_key = assignment_public_key_b64.strip()
+    if assignment_key and (not device_key or not _is_raw_public_key(assignment_key)):
+        raise RevocationServerError(f"неверная пара открытых ключей носителя {media_id}")
 
     fields = f"poa-media {media_id} {counter} {state}"
     if device_key:
         fields += f" {device_key}"
+    if assignment_key:
+        fields += f" {assignment_key}"
     body = fields.encode("ascii")
     signature = base64.b64encode(signing_key(seed).sign(body)).decode("ascii")
     request = urllib.request.Request(
@@ -312,7 +328,7 @@ def query_media(
     return MediaStatus(parts[2], last_seen, version, machine)
 
 
-def _is_device_key(text: str) -> bool:
+def _is_raw_public_key(text: str) -> bool:
     """Похоже ли на открытый ключ носителя: base64 ровно 32 байт."""
     try:
         return len(base64.b64decode(text, validate=True)) == 32
@@ -321,6 +337,8 @@ def _is_device_key(text: str) -> bool:
 
 
 def _explain(code: int, media_id: str) -> str:
+    if code == 422:
+        return f"зарегистрированные ключи носителя {media_id} нельзя заменить без перевыпуска"
     """Отказ сервера человеческими словами, а не кодом."""
     if code == 403:
         return (

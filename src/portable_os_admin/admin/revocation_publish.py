@@ -55,6 +55,7 @@ def publish_record(container, media_id: str) -> str:
             state,
             record.revocation_counter,
             device_public_key_b64=record.device_public_key_b64,
+            assignment_public_key_b64=record.assignment_public_key_b64,
         )
     except revocation_client.RevocationServerError as error:
         # Неудача записывается в журнал наравне с успехом: «отозван» и «ресурс

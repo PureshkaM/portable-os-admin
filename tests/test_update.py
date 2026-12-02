@@ -105,6 +105,17 @@ def test_a_newer_signed_release_lands_in_the_other_slot_and_is_offered_to_grub(w
     assert json.loads((pathlib.Path(updater.state)).read_text())["state"] == "ready"
 
 
+def test_a_medium_with_encrypted_assignments_rejects_an_older_update_protocol(world):
+    updater, publish, _boot, _images, _srv, calls, _keys = world
+    updater.require_assignments = True
+    publish(_payload(11))
+    with pytest.raises(update.UpdateError, match="зашифрованные назначения"):
+        updater.apply(INFO)
+    assert not any(command[0] == "grub-editenv" for command in calls)
+    publish({**_payload(11), "assignment_protocol": 1})
+    assert updater.apply(INFO) == "b"
+
+
 def test_a_corrupted_file_leaves_grub_untouched(world):
     updater, publish, boot, _images, srv, calls, _keys = world
     publish(_payload(11))

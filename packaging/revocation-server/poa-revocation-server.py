@@ -16,7 +16,7 @@
 получает 403 с одним и тем же телом.
 
 **Администратор распоряжается.** `POST /admin/media/<id>` -- тело
-`poa-media <id> <номер> <состояние> [<ключ носителя>]`, подпись ключом
+`poa-media <id> <номер> <состояние> [<Ed25519> [<X25519>]]`, подпись ключом
 полномочий, который не покидает контейнера администратора. Сервер знает только
 открытую часть: он может проверить команду, но не выдать себя за
 администратора.
@@ -59,7 +59,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 
 # Пакет сервера доступа v3 лежит рядом со скриптом (`poa_access/`).
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from poa_access import secrets_store, v3  # noqa: E402
+from poa_access import assignment, secrets_store, v3  # noqa: E402
 from poa_access.db import Database as SharedDatabase  # noqa: E402
 from poa_access.store import Store  # noqa: E402
 
@@ -150,15 +150,16 @@ def load_admins(directory: pathlib.Path) -> dict[str, object]:
 class Database:
     """Записи о носителях и память случайных чисел их запросов."""
 
-    #: Столбцы, появившиеся в протоколе v2. Живые серверы 1.0.0 уже держат
+    #: Дополнительные столбцы записи носителя. Живые серверы 1.0.0 уже держат
     #: базу без них, и терять их записи нельзя: в них владельцы и номера
     #: команд, восстановить которые нечем. Поэтому столбцы дописываются
     #: `ALTER TABLE`, а не пересозданием таблицы.
-    V2_COLUMNS = (
+    MEDIA_COLUMNS = (
         ("device_key", "TEXT"),   # открытый ключ носителя, base64 сырых байт
         ("last_seen", "TEXT"),    # последняя успешная связь, UTC ISO
         ("version", "TEXT"),      # версия носителя из последнего запроса
         ("machine", "TEXT"),      # отпечаток машины из последнего запроса
+        ("assignment_key", "TEXT"),  # открытый X25519 для шифрования назначений
     )
 
     def __init__(self, path) -> None:
@@ -175,7 +176,7 @@ class Database:
                 " updated_at TEXT NOT NULL)"
             )
             present = db.columns("media")
-            for name, kind in self.V2_COLUMNS:
+            for name, kind in self.MEDIA_COLUMNS:
                 if name not in present:
                     db.ddl(f"ALTER TABLE media ADD COLUMN {name} {kind}")
             db.ddl(
@@ -189,19 +190,21 @@ class Database:
     def record_of(self, media_id: str) -> dict | None:
         with self.database.tx() as db:
             row = db.execute(
-                "SELECT owner, state, counter, device_key, last_seen, version, machine"
+                "SELECT owner, state, counter, device_key, last_seen, version, machine, assignment_key"
                 " FROM media WHERE media_id = ?",
                 (media_id,),
             ).fetchone()
         return dict(row) if row else None
 
     def put(self, media_id: str, owner: str, state: str, counter: int,
-            device_key: str | None) -> int:
+            device_key: str | None, assignment_key: str | None = None) -> int:
         """Проверка владельца, номера и запись занимают одну транзакцию на всех узлах."""
         with self.database.tx() as db:
-            current = db.execute("SELECT owner, counter, state FROM media WHERE media_id = ?",
-                                 (media_id,)).fetchone()
-            if current is None and device_key is None:
+            current = db.execute(
+                "SELECT owner, counter, state, device_key, assignment_key FROM media WHERE media_id = ?",
+                (media_id,),
+            ).fetchone()
+            if device_key is None and (current is None or assignment_key is not None):
                 return 400
             if current is not None:
                 if current["owner"] != owner:
@@ -210,14 +213,20 @@ class Database:
                     return 409
                 if current["state"] == "revoked" and state == "ok":
                     return 410
+                registered_key = current["assignment_key"]
+                if assignment_key not in (None, registered_key):
+                    return 422
+                if registered_key and device_key not in (None, current["device_key"]):
+                    return 422
             db.execute(
-                "INSERT INTO media (media_id, owner, state, counter, updated_at, device_key)"
-                " VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO media (media_id, owner, state, counter, updated_at, device_key, assignment_key)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT(media_id) DO UPDATE SET"
                 " state = excluded.state, counter = excluded.counter,"
                 " updated_at = excluded.updated_at,"
-                " device_key = COALESCE(excluded.device_key, media.device_key)",
-                (media_id, owner, state, counter, utc_now_iso(), device_key),
+                " device_key = COALESCE(excluded.device_key, media.device_key),"
+                " assignment_key = COALESCE(excluded.assignment_key, media.assignment_key)",
+                (media_id, owner, state, counter, utc_now_iso(), device_key, assignment_key),
             )
             return 201 if current is None else 204
 
@@ -475,24 +484,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
 
         parts = body.decode("utf-8", "replace").strip().split()
-        if len(parts) not in (4, 5) or parts[0] != "poa-media" or parts[1] != media:
+        if len(parts) not in (4, 5, 6) or parts[0] != "poa-media" or parts[1] != media:
             self.send_error(400, "bad command")
             return
         if not COUNTER_RE.match(parts[2]) or parts[3] not in STATES:
             self.send_error(400, "bad counter or state")
             return
         counter, state = int(parts[2]), parts[3]
-        device_key = None
-        if len(parts) == 5:
+        device_key = assignment_key = None
+        if len(parts) >= 5:
             if device_key_from_b64(parts[4]) is None:
                 self.send_error(400, "bad device key")
                 return
             device_key = parts[4]
+        if len(parts) == 6:
+            try:
+                assignment.decode(parts[5], 32)
+            except assignment.AssignmentError:
+                self.send_error(400, "bad assignment key")
+                return
+            assignment_key = parts[5]
 
-        code = self.db.put(media, key_id, state, counter, device_key)
-        if code in (400, 403, 409, 410):
+        code = self.db.put(media, key_id, state, counter, device_key, assignment_key)
+        if code in (400, 403, 409, 410, 422):
             reasons = {400: "device key required", 403: "not the owner", 409: "stale counter",
-                       410: "revoked identity requires reissue"}
+                       410: "revoked identity requires reissue", 422: "registered keys require reissue"}
             self.send_error(code, reasons[code])
             return
         print(f"носитель {media}: владелец {key_id}, состояние {state}, номер {counter}", flush=True)

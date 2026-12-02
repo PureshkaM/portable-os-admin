@@ -1,0 +1,225 @@
+"""Подписанная опись назначений и зашифрованные профили рабочих мест."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import ipaddress
+import json
+import os
+import re
+
+from cryptography.exceptions import InvalidSignature, InvalidTag
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import x25519
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+FORMAT = "poa-assignments-1"
+MAX_VERSION = 2**31 - 1
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+DIGEST = re.compile(r"[a-f0-9]{64}")
+
+
+class AssignmentError(ValueError):
+    pass
+
+
+def canonical(obj):
+    try:
+        return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    except UnicodeError as exc:
+        raise AssignmentError("bad_encoding") from exc
+
+
+def sha256(obj):
+    return hashlib.sha256(canonical(obj)).hexdigest()
+
+
+def encode(raw):
+    return base64.b64encode(raw).decode("ascii")
+
+
+def decode(value, length=None):
+    if not isinstance(value, str):
+        raise AssignmentError("bad_encoding")
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except ValueError as exc:
+        raise AssignmentError("bad_encoding") from exc
+    if encode(raw) != value or (length is not None and len(raw) != length):
+        raise AssignmentError("bad_encoding")
+    return raw
+
+
+def raw_public(key):
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def valid_host(host):
+    if not isinstance(host, str) or not host or len(host) > 253 or "%" in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+        return all(re.fullmatch(label, part) for part in host.removesuffix(".").split("."))
+
+
+def checked_target(target):
+    if not isinstance(target, dict):
+        raise AssignmentError("bad_target")
+    spec = {name: target.get(name, "") for name in ("id", "name", "type", "host", "user", "domain", "pin")}
+    if any(not isinstance(value, str) or len(value) > 4096 for value in spec.values()):
+        raise AssignmentError("bad_target")
+    port, smartcard, security = target.get("port"), target.get("smartcard", False), target.get("security", "nla")
+    if not ID.fullmatch(spec["id"]) or not valid_host(spec["host"]) or spec["type"] not in ("rdp", "vnc") \
+            or type(port) is not int or not 1 <= port <= 65535 or type(smartcard) is not bool \
+            or security not in ("nla", "tls") or not spec["pin"] or (
+                spec["type"] == "rdp" and not re.fullmatch(r"sha256:[a-f0-9]{64}", spec["pin"])):
+        raise AssignmentError("bad_target")
+    spec.update(port=port, smartcard=smartcard, security=security)
+    return spec
+
+
+def verify_manifest(document, owner_public, media, recipient_b64):
+    if not isinstance(document, dict) or set(document) != {"manifest", "signature"}:
+        raise AssignmentError("bad_manifest")
+    manifest = document["manifest"]
+    if not isinstance(manifest, dict) or set(manifest) != {
+        "format", "media", "owner_generation", "recipient", "version", "entries",
+    } or manifest["format"] != FORMAT or manifest["media"] != media or manifest["recipient"] != recipient_b64 \
+            or type(manifest["owner_generation"]) is not int or manifest["owner_generation"] != 1:
+        raise AssignmentError("bad_manifest")
+    decode(recipient_b64, 32)
+    version, entries = manifest["version"], manifest["entries"]
+    if type(version) is not int or not 1 <= version <= MAX_VERSION or not isinstance(entries, list) or len(entries) > 64:
+        raise AssignmentError("bad_manifest")
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"id", "name", "version", "packet_hash"} \
+                or not isinstance(entry["id"], str) or not ID.fullmatch(entry["id"]) or entry["id"] in seen \
+                or not isinstance(entry["name"], str) or not 1 <= len(entry["name"]) <= 4096 \
+                or type(entry["version"]) is not int or not 1 <= entry["version"] <= version \
+                or not isinstance(entry["packet_hash"], str) or not DIGEST.fullmatch(entry["packet_hash"]):
+            raise AssignmentError("bad_manifest")
+        seen.add(entry["id"])
+    try:
+        owner_public.verify(decode(document["signature"], 64), canonical(manifest))
+    except InvalidSignature as exc:
+        raise AssignmentError("assignment_signature") from exc
+    return manifest
+
+
+def _check_packet(packet, entry):
+    if not isinstance(packet, dict) or set(packet) != {"ephemeral", "device", "admin"}:
+        raise AssignmentError("bad_packet")
+    decode(packet["ephemeral"], 32)
+    for name in ("device", "admin"):
+        if not 28 <= len(decode(packet[name])) <= 64 * 1024:
+            raise AssignmentError("bad_packet")
+    if sha256(packet) != entry["packet_hash"]:
+        raise AssignmentError("assignment_changed")
+
+
+def verify_bundle(bundle, owner_public, media, recipient_b64):
+    if not isinstance(bundle, dict) or set(bundle) != {"document", "packets"}:
+        raise AssignmentError("bad_bundle")
+    manifest = verify_manifest(bundle["document"], owner_public, media, recipient_b64)
+    packets = bundle["packets"]
+    if not isinstance(packets, dict) or set(packets) != {entry["id"] for entry in manifest["entries"]}:
+        raise AssignmentError("bad_bundle")
+    for entry in manifest["entries"]:
+        _check_packet(packets[entry["id"]], entry)
+    return manifest
+
+
+def _crypt(secret, manifest, entry, recipient):
+    aad = canonical({"format": FORMAT, "media": manifest["media"], "recipient": manifest["recipient"],
+                     "owner_generation": manifest["owner_generation"], "target": entry["id"],
+                     "version": entry["version"], "copy": recipient})
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+               info=b"poa-assignment-key:" + aad).derive(secret)
+    return AESGCM(key), aad
+
+
+def _seal(secret, target, manifest, entry, recipient):
+    cipher, aad = _crypt(secret, manifest, entry, recipient)
+    nonce = os.urandom(12)
+    return encode(nonce + cipher.encrypt(nonce, canonical(target), aad))
+
+
+def _open(secret, packet, manifest, entry, recipient):
+    cipher, aad = _crypt(secret, manifest, entry, recipient)
+    raw = decode(packet[recipient])
+    try:
+        target = checked_target(json.loads(cipher.decrypt(raw[:12], raw[12:], aad)))
+    except (InvalidTag, ValueError) as exc:
+        raise AssignmentError("assignment_decryption") from exc
+    if target["id"] != entry["id"] or (target["name"] or target["id"]) != entry["name"]:
+        raise AssignmentError("assignment_changed")
+    return target
+
+
+def _admin_secret(owner_key):
+    # Отдельный ключ шифрования для редактирования администратором.
+    raw = owner_key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                                  serialization.NoEncryption())
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                info=b"poa-assignment-admin-copy").derive(raw)
+
+
+def admin_targets(bundle, owner_key, media, recipient_b64):
+    if bundle is None:
+        return []
+    manifest = verify_bundle(bundle, owner_key.public_key(), media, recipient_b64)
+    secret = _admin_secret(owner_key)
+    return [_open(secret, bundle["packets"][entry["id"]], manifest, entry, "admin")
+            for entry in manifest["entries"]]
+
+
+def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=None):
+    if type(version) is not int or not 1 <= version <= MAX_VERSION or len(targets) > 64:
+        raise AssignmentError("bad_version")
+    recipient = x25519.X25519PublicKey.from_public_bytes(decode(recipient_b64, 32))
+    old_targets = {t["id"]: t for t in admin_targets(old_bundle, owner_key, media, recipient_b64)}
+    previous = {e["id"]: e for e in old_bundle["document"]["manifest"]["entries"]} if old_bundle else {}
+    manifest = {"format": FORMAT, "media": media, "recipient": recipient_b64,
+                "owner_generation": 1, "version": version, "entries": []}
+    packets = {}
+    secret = _admin_secret(owner_key)
+    for target in sorted(map(checked_target, targets), key=lambda t: t["id"]):
+        target_id = target["id"]
+        if target_id in packets:
+            raise AssignmentError("duplicate_target")
+        if old_targets.get(target_id) == target:
+            packets[target_id] = old_bundle["packets"][target_id].copy()
+            manifest["entries"].append(previous[target_id].copy())
+            continue
+        entry = {"id": target_id, "name": target["name"] or target_id, "version": version}
+        ephemeral = x25519.X25519PrivateKey.generate()
+        try:
+            shared = ephemeral.exchange(recipient)
+        except ValueError as exc:
+            raise AssignmentError("bad_recipient") from exc
+        packet = {"ephemeral": encode(raw_public(ephemeral.public_key())),
+                  "device": _seal(shared, target, manifest, entry, "device"),
+                  "admin": _seal(secret, target, manifest, entry, "admin")}
+        packets[target_id] = packet
+        manifest["entries"].append({**entry, "packet_hash": sha256(packet)})
+    return {"document": {"manifest": manifest, "signature": encode(owner_key.sign(canonical(manifest)))},
+            "packets": packets}
+
+
+def device_target(packet, manifest, entry, private_key):
+    _check_packet(packet, entry)
+    ephemeral = x25519.X25519PublicKey.from_public_bytes(decode(packet["ephemeral"], 32))
+    try:
+        shared = private_key.exchange(ephemeral)
+    except ValueError as exc:
+        raise AssignmentError("bad_packet") from exc
+    return _open(shared, packet, manifest, entry, "device")
+
+
+def revision(entry, transport):
+    return sha256({"entry": entry, "transport": transport})

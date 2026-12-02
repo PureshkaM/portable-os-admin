@@ -78,12 +78,13 @@ def sha256_file(path: str) -> str:
 class Updater:
     def __init__(self, endpoint: poa_client.Endpoint, anchors: list[dict], editenv: str,
                  run=subprocess.run, images: str = IMAGES, boot: str = BOOT,
-                 state: str = STATE, cmdline: str | None = None) -> None:
+                 state: str = STATE, cmdline: str | None = None, *, require_assignments: bool = False) -> None:
         self.endpoint = endpoint
         self.anchors = anchors
         self.editenv = editenv
         self.run = run
         self.images, self.boot, self.state = images, boot, state
+        self.require_assignments = require_assignments
         self.sleep = time.sleep
         self.slot = cmdline_value("poa.slot", cmdline)
         self.serial = int(cmdline_value("poa.serial", cmdline) or 0)
@@ -201,6 +202,9 @@ class Updater:
             raise UpdateError("номер выпуска не тот, что назначен, или не новее текущего")
         if payload.get("employee_profile") != poa_trust.EMPLOYEE_PROFILE:
             raise UpdateError("Нужен заново собранный графический выпуск без SSH.")
+        protocol = payload.get("assignment_protocol")
+        if self.require_assignments and (type(protocol) is not int or protocol != 1):
+            raise UpdateError("Выпуск не поддерживает зашифрованные назначения.")
         current = self.current_release()
         for field in ("family", "arch", "layout"):
             if payload.get(field) != current.get(field):
@@ -258,7 +262,8 @@ def main(argv: list[str]) -> int:
     service = poa_accessd.Service(config)
     server = service.server()
     endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
-    updater = Updater(endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"))
+    updater = Updater(endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"),
+                      require_assignments=service.assignment is not None)
     updater.apply(info)
     return 0
 

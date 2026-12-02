@@ -276,6 +276,29 @@ def test_previous_or_unverified_profile_stops_before_writing(session, kiosk_conf
     assert not installer.medium_modified
 
 
+@pytest.mark.parametrize("protocol", [None, True, 2])
+def test_release_without_supported_assignment_protocol_stops_before_device_checks(
+    session, kiosk_config, big_device, tmp_path, monkeypatch, protocol
+):
+    kiosk_config.revocation.enabled = True
+    kiosk_config.revocation.url = "https://access.example"
+    directory = _deployable(tmp_path / "dist", kiosk_config)
+    path = directory / distribution.METADATA_NAME
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    if protocol is None:
+        metadata.pop("assignment_protocol")
+    else:
+        metadata["assignment_protocol"] = protocol
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+    distribution.sign_distribution(str(directory), session.container.admin_secret)
+    installer = OSInstaller(session)
+    monkeypatch.setattr(installer, "check_possible", lambda *_args: pytest.fail("проверка устройства началась"))
+
+    with pytest.raises(InstallError, match="защищённые назначения"):
+        installer.deploy_distribution(big_device, str(directory), b"passphrase", dry_run=True)
+    assert not installer.medium_modified
+
+
 def test_a_distribution_signed_by_this_container_verifies(tmp_path):
     archive = _built_distribution(tmp_path)
     path = distribution.sign_distribution(str(tmp_path), SECRET)
@@ -479,6 +502,44 @@ def test_the_metadata_describes_what_was_built(session, kiosk_config, tmp_path):
     # The configuration travels whole, so deployment writes fstab and the
     # account exactly as the build intended.
     assert result.metadata.config["packages"] == ["mate-calc"]
+
+
+@pytest.mark.parametrize("access_enabled, protocol", [(False, 0), (True, 1)])
+def test_build_records_assignment_protocol(session, kiosk_config, tmp_path, access_enabled, protocol):
+    kiosk_config.revocation.enabled = access_enabled
+    kiosk_config.revocation.url = "https://access.example"
+    ConfigManager().validate(kiosk_config)
+
+    result = OSInstaller(session).build_distribution(kiosk_config, str(tmp_path / "dist"), dry_run=True)
+
+    assert result.metadata.assignment_protocol == protocol
+    assert result.metadata.to_dict()["assignment_protocol"] == protocol
+
+
+def test_assignment_protocol_is_covered_by_release_signature(session, kiosk_config, tmp_path):
+    from portable_os_admin.admin import org_root
+    from portable_os_admin.install.access.runtime import poa_gost, poa_trust
+
+    root = poa_trust.GostSigner(poa_gost.new_private_key(poa_gost.TC26_256_A))
+    org_root.set_anchors(session.container, [root.entry])
+    org_root.certify_container(root, session.container)
+    kiosk_config.revocation.enabled = True
+    kiosk_config.revocation.url = "https://access.example"
+    directory = _deployable(tmp_path / "dist", kiosk_config)
+    metadata = distribution.read_metadata(str(directory))
+    (directory / metadata.verity).write_bytes(b"verity tree")
+    boot = tmp_path / "root" / "boot"
+    boot.mkdir(parents=True)
+    (boot / "vmlinuz-6.12.0").write_bytes(b"kernel")
+    (boot / "initrd.img-6.12.0").write_bytes(b"initrd")
+
+    OSInstaller(session)._write_release(str(directory), str(boot.parent), metadata)
+
+    document = json.loads((directory / distribution.RELEASE_NAME).read_text(encoding="utf-8"))
+    assert poa_trust.verify_document([root.entry], document, "release")["assignment_protocol"] == 1
+    document["release"]["assignment_protocol"] = 0
+    with pytest.raises(poa_trust.TrustError):
+        poa_trust.verify_document([root.entry], document, "release")
 
 
 def test_the_image_keeps_ownership_and_extended_attributes():

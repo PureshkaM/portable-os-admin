@@ -283,7 +283,7 @@ port443() {
     echo "    location /admin/media/ { proxy_pass http://127.0.0.1:8081; }"
     echo "    # Протокол v3: носители, шлюз (CRL), выпуски образа, команды администратора."
     echo "    location /v3/ { proxy_pass http://127.0.0.1:8081; }"
-    echo "    location /admin/v3/ { proxy_pass http://127.0.0.1:8081; }"
+    echo "    location /admin/v3/ { proxy_pass http://127.0.0.1:8081; client_max_body_size 2m; }"
     echo "    location /admin/v3/upload/ {"
     echo "        client_max_body_size 8g;"
     echo "        proxy_request_buffering off;"

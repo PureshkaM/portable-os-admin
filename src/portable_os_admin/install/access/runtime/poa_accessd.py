@@ -89,6 +89,10 @@ class Service:
         self.firewall = firewall
         self.clock = clock
         self.state = poa_client.State(config["state"])
+        self.assignment = None
+        if "assignment_owner" in config or "assignment_key" in config:
+            self.assignment = poa_client.AssignmentTrust(config["assignment_owner"], config["assignment_key"],
+                                                         config["state"] + ".assignment")
         self.lock = threading.Lock()
         self.catalog: dict | None = None
         self.entry: dict | None = None
@@ -197,7 +201,7 @@ class Service:
         keys = tuple(base64.b64decode(k) for k in server["server_sign_keys"])
         endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
         return poa_client.Client(endpoint, self.config["media"],
-                                 poa_client.FileSigner(self.config["device_key"]), keys)
+                                 poa_client.FileSigner(self.config["device_key"]), keys, self.assignment)
 
     # -- команды ----------------------------------------------------------
     def _revoked(self) -> bool:
