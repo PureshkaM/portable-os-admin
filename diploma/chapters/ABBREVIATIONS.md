@@ -20,6 +20,8 @@
 
 BYOD — Bring Your Own Device, использование личного оборудования сотрудника для работы.
 
+IP — Internet Protocol, межсетевой протокол. IP-адрес обозначает адрес сетевого узла.
+
 NIST — National Institute of Standards and Technology, Национальный институт стандартов и технологий.
 
 SIEM — Security Information and Event Management, система сбора и анализа событий информационной безопасности.
