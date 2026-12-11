@@ -486,6 +486,14 @@ mount -o move "$container" "$__ROOTMNT__{CONTAINER_MOUNT}" 2>/dev/null || \\
             f'mount -o bind "$state/{name}" "$__ROOTMNT__/{path}" || '
             f'echo "poa-overlay: состояние {name} не подключено" >&2; }}'
         )
+    # Профиль диспетчера содержит ID, UUID и закрытый ключ регистрации.
+    # Первый старт получает пустой каталог конкретного носителя.
+    binds.append("""
+if [ -x "$__ROOTMNT__/usr/bin/rudesktop" ]; then
+    profile="$__ROOTMNT__/root/.config/rudesktop"
+    mkdir -p "$state/rudesktop" "$profile" && chmod 700 "$state/rudesktop" &&
+        mount -o bind "$state/rudesktop" "$profile" || fail "не подключено состояние RuDesktop"
+fi""")
     script = script.replace("__LABEL__", label).replace("__BINDS__", "\n".join(binds))
     return script.replace("__ROOTMNT__", rootmnt_var)
 

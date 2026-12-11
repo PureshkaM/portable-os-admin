@@ -238,7 +238,7 @@ class ConnectWindow(Gtk.Window):
         status = poa_launch.ask({"cmd": "status"}, timeout=5)
         if status.get("active") != target["id"] or status.get("generation") != self.generation:
             self._session_over(poa_launch.explain({"error": status.get("reason") or "selection_changed"}))
-        elif status["vpn"] == "up":
+        elif status.get("route_ready"):
             password = self._ask_password(target) if target["type"] == "rdp" else ""
             if password is None:
                 poa_launch.ask({"cmd": "disconnect"})

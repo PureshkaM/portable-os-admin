@@ -76,3 +76,11 @@ def test_runtime_is_a_package_so_setuptools_ships_it():
     # есть __init__.py (setuptools на стенде не установлен).
     assert (access_files.RUNTIME_SOURCE / "__init__.py").is_file()
     assert (access_files.RUNTIME_SOURCE.parent / "__init__.py").is_file()
+
+
+def test_bundled_rudesktop_cannot_register_at_vendor_autostart():
+    files = access_files.image_files(_config(True))
+    for scope, unit in (("system", "rudesktop"), ("user", "rudesktop-tray"), ("user", "rudesktop-user")):
+        dropin, _ = files[f"etc/systemd/{scope}/{unit}.service.d/poa.conf"]
+        assert f"ConditionPathExists=!/{access_files.RUNTIME_DIR}/poa_accessd.py" in dropin
+    assert "0700 root root" in files["usr/lib/tmpfiles.d/poa-rudesktop.conf"][0]

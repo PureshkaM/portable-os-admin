@@ -2787,7 +2787,7 @@ def test_target_dialog_keeps_address_out_of_default_public_metadata(monkeypatch)
     dialog = SimpleNamespace(
         vars={key: SimpleNamespace(get=lambda key=key: fields[key]) for key in fields},
         smartcard=SimpleNamespace(get=lambda: False), tls_only=SimpleNamespace(get=lambda: False),
-        openvpn=None, on_accept=targets.append, destroy=lambda: None)
+        openvpn=None, route=SimpleNamespace(get=lambda: media_access.LEGACY_LABEL), on_accept=targets.append, destroy=lambda: None)
 
     media_access.TargetDialog._ok(dialog)
     target, = targets
@@ -2842,6 +2842,9 @@ def test_target_dialog_imports_and_removes_openvpn_without_showing_credentials(g
     assert window.openvpn_status.cget("text") == "Профиль загружен"
     window._remove_openvpn()
     assert window.openvpn_status.cget("text") == "Профиль не задан"
+    window._ok()
+    assert len(saved) == 1 and "профиль" in window.error.cget("text")
+    window.route.set(media_access.LEGACY_LABEL)
     window._ok()
     assert "openvpn" not in saved[-1]
 
@@ -3018,3 +3021,23 @@ def test_the_descriptor_is_published_with_the_listed_nodes(gui_app, tmp_path, mo
         time.sleep(0.02)
     assert sent == [(["https://a.example:8443", "https://b.example:8443"],
                      ["https://mirror.example/poa"])]
+
+
+def test_target_dialog_assigns_only_the_rudesktop_peer(gui_app):
+    from portable_os_admin.gui.screens import media_access
+
+    saved = []
+    dialog = media_access.TargetDialog(gui_app, None, saved.append, allow_openvpn=True)
+    dialog.vars["id"].set("desk")
+    dialog.vars["name"].set("Проектирование")
+    dialog.vars["type"].set("rudesktop")
+    dialog._default_port()
+    assert dialog.route.get() == "Без VPN"
+    assert str(dialog.fields["host"].cget("state")) == "disabled"
+    dialog.peer_id.set("--connect 123")
+    dialog._ok()
+    assert not saved and "числовой ID" in dialog.error.cget("text")
+    dialog.peer_id.set("123456789")
+    dialog._ok()
+    assert saved == [{"id": "desk", "name": "Проектирование", "type": "rudesktop",
+                      "peer_id": "123456789", "transport": "direct"}]

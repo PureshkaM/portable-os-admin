@@ -1096,6 +1096,10 @@ class OSInstaller:
             from ..admin.access_client import fetch_tls_spki
             pins = (fetch_tls_spki(config.revocation.url),)
         private_key, identity.assignment_public_key_b64 = access_files.new_assignment_key()
+        # machine-id принадлежит выпуску конкретного носителя и переживает
+        # замену слота ОС. Общий squashfs по-прежнему содержит пустой файл.
+        self._write_file(f"{layout.mount_root}/etc/machine-id", uuid.uuid4().hex + "\n",
+                         plan, dry_run, confirm_device, mode=0o444)
         owner_key = revocation_client.public_key_b64(self.session.container.admin_authority_secret)
         self._write_file(
             f"{layout.mount_root}/{access_files.ASSIGNMENT_KEY_PATH}",

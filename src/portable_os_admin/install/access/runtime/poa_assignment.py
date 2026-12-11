@@ -21,6 +21,8 @@ else:
 
 FORMAT = "poa-assignments-1"
 EXTERNAL_OPENVPN = "external-openvpn"
+DIRECT = "direct"
+OWNER_ROUTES = (EXTERNAL_OPENVPN, DIRECT)
 MAX_VERSION = 2**31 - 1
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -75,6 +77,16 @@ def valid_host(host):
 def checked_target(target):
     if not isinstance(target, dict):
         raise AssignmentError("bad_target")
+    if target.get("type") == "rudesktop":
+        if (set(target) != {"id", "name", "type", "peer_id", "transport"}
+                or target["transport"] != DIRECT or not isinstance(target["id"], str)
+                or not ID.fullmatch(target["id"]) or not isinstance(target["name"], str)
+                or len(target["name"]) > 4096 or not isinstance(target["peer_id"], str)
+                or not re.fullmatch(r"[0-9]{1,20}", target["peer_id"])):
+            raise AssignmentError("bad_target")
+        return target.copy()
+    if "transport" in target and (target["transport"] != EXTERNAL_OPENVPN or "openvpn" not in target):
+        raise AssignmentError("bad_transport")
     spec = {name: target.get(name, "") for name in ("id", "name", "type", "host", "user", "domain", "pin")}
     if any(not isinstance(value, str) or len(value) > 4096 for value in spec.values()):
         raise AssignmentError("bad_target")
@@ -87,6 +99,7 @@ def checked_target(target):
     spec.update(port=port, smartcard=smartcard, security=security)
     if "openvpn" in target:
         try:
+            spec["transport"] = EXTERNAL_OPENVPN
             spec["openvpn"] = poa_openvpn.checked_profile(target["openvpn"])
         except poa_openvpn.ProfileError as exc:
             raise AssignmentError("bad_openvpn_profile") from exc
@@ -110,7 +123,7 @@ def verify_manifest(document, owner_public, media, recipient_b64):
     for entry in entries:
         fields = {"id", "name", "version", "packet_hash"}
         if not isinstance(entry, dict) or (set(entry) not in (fields, fields | {"transport"})) \
-                or ("transport" in entry and entry["transport"] != EXTERNAL_OPENVPN) \
+                or ("transport" in entry and entry["transport"] not in OWNER_ROUTES) \
                 or not isinstance(entry["id"], str) or not ID.fullmatch(entry["id"]) or entry["id"] in seen \
                 or not isinstance(entry["name"], str) or not 1 <= len(entry["name"]) <= 4096 \
                 or type(entry["version"]) is not int or not 1 <= entry["version"] <= version \
@@ -171,7 +184,7 @@ def _open(secret, packet, manifest, entry, recipient):
         raise AssignmentError("assignment_decryption") from exc
     if target["id"] != entry["id"] or (target["name"] or target["id"]) != entry["name"]:
         raise AssignmentError("assignment_changed")
-    if ("openvpn" in target) != (entry.get("transport") == EXTERNAL_OPENVPN):
+    if target.get("transport") != entry.get("transport"):
         raise AssignmentError("assignment_changed")
     return target
 
@@ -212,8 +225,8 @@ def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=
             manifest["entries"].append(previous[target_id].copy())
             continue
         entry = {"id": target_id, "name": target["name"] or target_id, "version": version}
-        if "openvpn" in target:
-            entry["transport"] = EXTERNAL_OPENVPN
+        if "transport" in target:
+            entry["transport"] = target["transport"]
         ephemeral = x25519.X25519PrivateKey.generate()
         try:
             shared = ephemeral.exchange(recipient)

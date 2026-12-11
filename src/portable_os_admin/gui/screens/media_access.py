@@ -22,12 +22,17 @@ from ...admin import access_actions
 from .. import theme
 from ..widgets import Column, data_table, run_in_background
 
-TYPES = ("rdp", "vnc")
+from ...install.access.runtime.poa_assignment import DIRECT, EXTERNAL_OPENVPN
+
+LEGACY_LABEL = "Ранее настроенный VPN"
+ROUTES = {None: LEGACY_LABEL, EXTERNAL_OPENVPN: "OpenVPN организации", DIRECT: "Без VPN"}
+TYPES = ("rdp", "vnc", "rudesktop")
 DEFAULT_PORTS = {"rdp": 3389, "vnc": 5900}
 COLUMNS = (
     Column("name", "Имя", 160, 100, stretch=True),
     Column("type", "Тип", 50, 45),
-    Column("host", "Адрес", 140, 100),
+    Column("route", "Маршрут", 145, 95),
+    Column("host", "Адрес / ID", 140, 100),
     Column("port", "Порт", 55, 50, numeric=True),
     Column("user", "Пользователь", 110, 90),
     Column("smartcard", "Карта", 55, 50),
@@ -114,6 +119,8 @@ class AccessTab:
     def _render(self) -> None:
         self.tree.delete(*self.tree.get_children())
         for target in self.targets:
+            target = {**target, "route": ROUTES[target.get("transport", EXTERNAL_OPENVPN if "openvpn" in target else None)],
+                      "host": target.get("peer_id", target.get("host", ""))}
             self.tree.insert("", "end", values=[
                 target.get(c.key, "") if c.key != "smartcard" else ("да" if target.get(c.key) else "")
                 for c in COLUMNS])
@@ -180,25 +187,31 @@ class TargetDialog(tk.Toplevel):
         self.title("Рабочее место")
         self.transient(parent)
         self.on_accept = on_accept
+        new_assignment = target is None
         target = target or {"type": "rdp", "port": 3389}
         self.vars = {key: tk.StringVar(value=str(target.get(key, ""))) for key in
                      ("id", "name", "type", "host", "port", "user", "domain", "pin")}
         self.smartcard = tk.BooleanVar(value=bool(target.get("smartcard")))
         self.tls_only = tk.BooleanVar(value=target.get("security") == "tls")
         self.openvpn = target.get("openvpn")
+        default_route = EXTERNAL_OPENVPN if self.openvpn or (allow_openvpn and new_assignment) else None
+        self.route = tk.StringVar(value=ROUTES[target.get("transport", default_route)])
+        self.fields = {}
+        self.peer_id = tk.StringVar(value=target.get("peer_id", ""))
         form = ttk.Frame(self, padding=theme.SPACE_SM)
         form.pack(fill="both", expand=True)
-        labels = (("name", "Имя"), ("type", "Тип"), ("host", "Адрес"), ("port", "Порт"),
+        labels = (("name", "Имя"), ("type", "Рабочий клиент"), ("host", "Адрес"), ("port", "Порт"),
                   ("user", "Пользователь"), ("domain", "Домен"),
                   ("pin", "Отпечаток SHA-256 для RDP или сертификат CA в PEM для VNC"))
         for row, (key, title) in enumerate(labels):
             ttk.Label(form, text=title).grid(row=row, column=0, sticky="w")
             if key == "type":
-                widget = ttk.Combobox(form, textvariable=self.vars[key], values=TYPES,
+                widget = ttk.Combobox(form, textvariable=self.vars[key], values=TYPES if allow_openvpn else TYPES[:2],
                                       state="readonly", width=8)
                 widget.bind("<<ComboboxSelected>>", self._default_port)
             else:
                 widget = ttk.Entry(form, textvariable=self.vars[key], width=48)
+            self.fields[key] = widget
             widget.grid(row=row, column=1, sticky="we", pady=2)
             if key == "pin":
                 ttk.Button(form, text="Из файла…", command=self._pin_from_file).grid(
@@ -209,7 +222,19 @@ class TargetDialog(tk.Toplevel):
                         variable=self.tls_only).grid(row=len(labels) + 1, column=1, sticky="w")
         vpn_row = len(labels) + 2
         if allow_openvpn:
-            ttk.Label(form, text="OpenVPN организации").grid(row=vpn_row, column=0, sticky="w")
+            ttk.Label(form, text="Маршрут").grid(row=vpn_row, column=0, sticky="w")
+            self.route_box = ttk.Combobox(form, textvariable=self.route, values=list(ROUTES.values()),
+                                          state="readonly", width=28)
+            self.route_box.grid(row=vpn_row, column=1, sticky="w")
+            vpn_row += 1
+            ttk.Label(form, text="ID цели RuDesktop").grid(row=vpn_row, column=0, sticky="w")
+            self.peer = ttk.Entry(form, textvariable=self.peer_id, width=24)
+            self.peer.grid(row=vpn_row, column=1, sticky="w")
+            self.policy_note = ttk.Label(form, style="Hint.TLabel", wraplength=theme.TEXT_WRAP)
+            self.policy_note.grid(row=vpn_row + 1, column=1, columnspan=2, sticky="w")
+            vpn_row += 1
+            vpn_row += 1
+            ttk.Label(form, text="Профиль OpenVPN").grid(row=vpn_row, column=0, sticky="w")
             controls = ttk.Frame(form)
             controls.grid(row=vpn_row, column=1, columnspan=2, sticky="w")
             self.openvpn_status = ttk.Label(controls)
@@ -219,12 +244,30 @@ class TargetDialog(tk.Toplevel):
             self.openvpn_remove.pack(side="left", padx=(theme.SPACE_XS, 0))
             self._show_openvpn_status()
             vpn_row += 1
+        self._show_client_fields()
         self.error = ttk.Label(form, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP)
         self.error.grid(row=vpn_row, column=0, columnspan=3, sticky="w")
         ttk.Button(form, text="Готово", command=self._ok).grid(row=vpn_row + 1, column=1, sticky="e")
 
     def _default_port(self, _event=None) -> None:
-        self.vars["port"].set(str(DEFAULT_PORTS[self.vars["type"].get()]))
+        kind = self.vars["type"].get()
+        self.vars["port"].set(str(DEFAULT_PORTS.get(kind, "")))
+        if kind == "rudesktop":
+            self.route.set(ROUTES[DIRECT])
+        elif self.route.get() == ROUTES[DIRECT]:
+            self.route.set(ROUTES[EXTERNAL_OPENVPN] if self.openvpn else LEGACY_LABEL)
+        self._show_client_fields()
+
+    def _show_client_fields(self):
+        direct = self.vars["type"].get() == "rudesktop"
+        for key in ("host", "port", "pin", "domain", "user"):
+            self.fields[key].configure(state="disabled" if direct else "normal")
+        if hasattr(self, "peer"):
+            self.peer.configure(state="normal" if direct else "disabled")
+            self.policy_note.configure(text="Можно сохранить назначение. Запуск на общем сервере закрыт "
+                                       "до проверки ограничения по ID и передачи файлов." if direct else "")
+            self.route_box.configure(values=[ROUTES[DIRECT]] if direct else [LEGACY_LABEL, ROUTES[EXTERNAL_OPENVPN]])
+
 
     def _pin_from_file(self) -> None:
         """Сертификат CA (VNC) читается из файла. PEM
@@ -256,6 +299,8 @@ class TargetDialog(tk.Toplevel):
                 self.error.configure(text="Профиль OpenVPN слишком большой.")
                 return
             self.openvpn = poa_openvpn.import_profile(data.decode("utf-8-sig"))
+            if self.vars["type"].get() != "rudesktop":
+                self.route.set(ROUTES[EXTERNAL_OPENVPN])
         except (OSError, UnicodeDecodeError):
             self.error.configure(text="Не удалось прочитать файл OpenVPN.")
             return
@@ -273,6 +318,17 @@ class TargetDialog(tk.Toplevel):
 
     def _ok(self) -> None:
         values = {k: v.get().strip() for k, v in self.vars.items()}
+        values["id"] = values["id"] or token_hex(8)
+        values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
+        if values["type"] == "rudesktop":
+            peer = self.peer_id.get().strip()
+            if not peer.isascii() or not peer.isdecimal() or len(peer) > 20 or self.route.get() != ROUTES[DIRECT]:
+                self.error.configure(text="Укажите числовой ID цели и маршрут без VPN.")
+                return
+            self.on_accept({k: values[k] for k in ("id", "name", "type")} |
+                           {"transport": DIRECT, "peer_id": peer})
+            self.destroy()
+            return
         if not values["host"] or not values["pin"] or not values["port"].isdigit():
             self.error.configure(text="Нужны адрес, порт и отпечаток.")
             return
@@ -282,13 +338,13 @@ class TargetDialog(tk.Toplevel):
             self.error.configure(text=str(exc))
             return
         values["port"] = int(values["port"])
-        # Идентификатор и имя видны до расшифрования профиля рабочего места.
-        values["id"] = values["id"] or token_hex(8)
-        values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
         values["smartcard"] = self.smartcard.get()
         values["security"] = "tls" if self.tls_only.get() and values["type"] == "rdp" else "nla"
-        if self.openvpn is not None:
-            values["openvpn"] = self.openvpn
+        if self.route.get() == ROUTES[EXTERNAL_OPENVPN]:
+            if self.openvpn is None:
+                self.error.configure(text="Загрузите профиль выбранного VPN организации.")
+                return
+            values.update(transport=EXTERNAL_OPENVPN, openvpn=self.openvpn)
         self.on_accept(values)
         self.destroy()
 

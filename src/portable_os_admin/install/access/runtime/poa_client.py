@@ -282,11 +282,12 @@ class AssignmentTrust:
                     target = self.format.device_target(grant.get("packet"), manifest, chosen, self.key)
                     profile = target.pop("openvpn", None)
                     grant["target"] = target
-                    if profile is not None:
-                        expected = self.format.revision(chosen, {"provider": self.format.EXTERNAL_OPENVPN})
+                    if "transport" in chosen:
+                        expected = self.format.revision(chosen, {"provider": chosen["transport"]})
                         if "vpn" in grant or grant["revision"] != expected:
                             raise self.format.AssignmentError("assignment_changed")
-                        grant["vpn"] = profile
+                        if profile is not None:
+                            grant["vpn"] = profile
                     else:
                         _checked_profile(grant, {"id": chosen["id"], "revision": grant["revision"]}, chosen)
                 if manifest != previous:
@@ -398,7 +399,7 @@ class Client:
             grant["_deadline"] = deadline
         if self.assignment is not None:
             self.assignment.check(self.media, grant, entries, action)
-        elif "assignment" in grant:
+        elif "assignment" in grant or any("transport" in entry for entry in entries):
             raise AccessError(409, "assignment_invalid")
         return grant
 

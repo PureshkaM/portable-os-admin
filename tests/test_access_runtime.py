@@ -334,3 +334,36 @@ def test_pinned_tls_passes_and_a_foreign_key_is_cut_off(world, tmp_path):
     assert status == 200
     with pytest.raises(rt.PinMismatch):
         rt.Endpoint(url, ("0" * 64,)).request("GET", "/v3/crl")
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_direct_assignment_binds_only_remote_id_and_requires_mfa(world):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    peer = {"id": "desk", "name": "Цех", "type": "rudesktop", "peer_id": "123456789",
+            "transport": poa_assignment.DIRECT}
+    recipient = client.assignment.recipient
+    admin.set_targets(client.media, [peer], recipient_b64=recipient)
+    assert admin.get_targets(client.media, recipient_b64=recipient) == [peer]
+    with pytest.raises(rt.AccessError):
+        client.catalog("0" * 32)
+    activation = client.activate(admin.issue_activation(client.media), {"virt": "none"})
+    state.save({"link": activation["link"]})
+    secret = activation["totp"]["secret"]
+    catalog = client.login(state, harness.totp.code_at(secret, int(server.clock.now // 30)), {})
+    entry, = catalog["targets"]
+    grant = client.select(catalog["session"], entry, 1, None)
+    assert grant["target"] == peer and "vpn" not in grant
+    assert peer["peer_id"] not in json.dumps(catalog)
+    assert client.renew(catalog["session"], entry, 1)["_deadline"] > rt.boottime()
+    bundle = admin.command("get_targets", media=client.media)["assignment"]
+    manifest = bundle["document"]["manifest"]
+    altered = {**manifest["entries"][0], "transport": poa_assignment.EXTERNAL_OPENVPN}
+    with pytest.raises(poa_assignment.AssignmentError, match="assignment_changed"):
+        poa_assignment.device_target(bundle["packets"]["desk"], manifest, altered, client.assignment.key)
+    for extra in ({"transport": "other"}, {"local_id": "123"}, {"command": "/bin/true"}, {"openvpn": {}}):
+        with pytest.raises(poa_assignment.AssignmentError):
+            poa_assignment.checked_target({**peer, **extra})
+    admin.set_targets(client.media, [], recipient_b64=recipient)
+    with pytest.raises(rt.AccessError, match="assignment_changed"):
+        client.renew(catalog["session"], entry, 1)

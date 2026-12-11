@@ -9,6 +9,7 @@ X509Plain; CA (или самоподписанный сертификат цел
 from __future__ import annotations
 
 import json
+import socket
 import sys
 
 import gi
@@ -155,7 +156,16 @@ def main() -> int:
     display.connect("vnc-error", vnc_error)
     display.connect("vnc-disconnected", lambda *_: Gtk.main_quit())
     window.connect("destroy", lambda *_: Gtk.main_quit())
-    display.open_host(target["host"], str(target["port"]))
+    if "_address" in target:
+        try:
+            sock = socket.create_connection((target["_address"], target["port"]), timeout=8)
+        except OSError:
+            print(f"{ERROR_PREFIX}Рабочее место не отвечает.", file=sys.stderr, flush=True)
+            return 2
+        sock.setblocking(True)
+        display.open_fd_with_hostname(sock.detach(), target["host"])
+    else:
+        display.open_host(target["host"], str(target["port"]))
     window.show_all()
     Gtk.main()
     return 2 if state["failed"] else 0

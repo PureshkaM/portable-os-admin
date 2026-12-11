@@ -558,7 +558,9 @@ def test_tmpfs_is_moved_into_the_new_root_like_the_lower_layer():
 
 def test_only_the_listed_state_survives_and_is_seeded_from_the_system():
     script = _redos_boot_script("poa-root")
-    assert script.count("mount -o bind") == len(overlay.STATE_BINDS)
+    assert script.count("mount -o bind") == len(overlay.STATE_BINDS) + 1
+    assert 'mount -o bind "$state/rudesktop" "$profile" || fail' in script
+    assert 'cp -a "$profile' not in script
     for name, path in overlay.STATE_BINDS:
         copy = f'cp -a "$NEWROOT/{path}/." "$state/{name}/"'
         bind = f'mount -o bind "$state/{name}" "$NEWROOT/{path}"'
