@@ -870,3 +870,23 @@ def _as_v3(metadata):
     metadata.verity = distribution.VERITY_NAME
     metadata.verity_root_hash = "ab" * 32
     metadata.release_serial = 1_800_000_000
+
+
+def test_clean_rudesktop_identity_without_following_symlinks(tmp_path):
+    import subprocess
+
+    root = tmp_path / "image"
+    for relative in ("root/.config/rudesktop", "etc/skel/.config/rudesktop",
+                     "home/worker/.config/rudesktop", "home/worker/.local/share/logs/RuDesktop"):
+        profile = root / relative
+        profile.mkdir(parents=True)
+        (profile / "test-state").touch()
+    outside = tmp_path / "outside" / "rudesktop"
+    outside.mkdir(parents=True)
+    (root / "home/other").mkdir()
+    (root / "home/other/.config").symlink_to(outside.parent, target_is_directory=True)
+    command, = [c for c in distribution.sanitise_commands(str(root))
+                if c[:2] == ["sh", "-c"] and "./root/.config/rudesktop" in c[2]]
+    subprocess.run(command, check=True)
+    assert not list(root.rglob("test-state"))
+    assert outside.is_dir()

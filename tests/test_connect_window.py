@@ -34,7 +34,7 @@ def test_rdp_password_goes_through_stdin_not_argv():
     assert "/floatbar" in argv
     assert not any("/p:" in a for a in argv)
     assert "/f" in argv and "/sec:nla" in argv and "/d:CORP" in argv
-    assert f"/cert:fingerprint:sha256:{'ab' * 32}" in argv
+    assert f"/cert:deny,fingerprint:sha256:{'ab' * 32}" in argv
     assert not any(a.startswith(("/drive", "/usb", "+drives")) for a in argv)
     assert "/smartcard" not in argv
     assert "/smartcard" in launch.client_command({**RDP, "smartcard": True})[0]

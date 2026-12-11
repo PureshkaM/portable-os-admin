@@ -32,7 +32,7 @@ AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
 RUNTIME_FILES = ("poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
                  "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
-                 "poa_assignment.py", "poa_openvpn.py")
+                 "poa_assignment.py", "poa_openvpn.py", "poa_routes.py")
 FIREWALL_SERVICE_NAME = "poa-firewall.service"
 FIREWALL_SERVICE_PATH = f"etc/systemd/system/{FIREWALL_SERVICE_NAME}"
 SYSUSERS_PATH = "usr/lib/sysusers.d/poa-access.conf"
@@ -176,6 +176,13 @@ ExecStart=/usr/bin/python3 -c "import sys; sys.path.insert(0, '/usr/lib/poa-acce
 ExecStop=/usr/bin/systemctl --no-block start poa-accessd.service
 """, 0o644)
     files[VPN_UNIT_PATH] = (vpn_unit(), 0o644)
+    # RPM 3.0.1563 устанавливает отдельный диспетчер root и два пользовательских
+    # юнита. На носителе их штатный автозапуск обходил бы срок рабочего допуска.
+    for scope, name in (("system", "rudesktop"), ("user", "rudesktop-tray"), ("user", "rudesktop-user")):
+        files[f"etc/systemd/{scope}/{name}.service.d/poa.conf"] = (
+            f"[Unit]\nConditionPathExists=!/{RUNTIME_DIR}/poa_accessd.py\n", 0o644)
+    files["usr/lib/tmpfiles.d/poa-rudesktop.conf"] = (
+        "z /root/.config/rudesktop 0700 root root -\n", 0o644)
     files[UPDATE_UNIT_PATH] = (update_unit(), 0o644)
     files[AUTOSTART_PATH] = (autostart_entry(), 0o644)
     files[EVENTS_SERVICE_PATH] = (events_unit(), 0o644)

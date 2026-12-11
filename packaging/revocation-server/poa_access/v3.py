@@ -367,9 +367,9 @@ def _work_catalog(h, db, media, settings):
         entries = []
         for item in manifest["entries"]:
             entry = {key: item[key] for key in ("id", "name", "version")}
-            if item.get("transport") == assignment.EXTERNAL_OPENVPN:
-                entry["transport"] = assignment.EXTERNAL_OPENVPN
-                entry["revision"] = assignment.revision(item, {"provider": assignment.EXTERNAL_OPENVPN})
+            if "transport" in item:
+                entry["transport"] = item["transport"]
+                entry["revision"] = assignment.revision(item, {"provider": item["transport"]})
             else:
                 entry["revision"] = assignment.revision(item, transport)
             entries.append(entry)
@@ -518,7 +518,7 @@ def _selection(h, action):
         if action == "select":
             if generation <= state["generation"]:
                 raise Refused(409, {"error": "selection_changed"})
-            if entry.get("transport") != assignment.EXTERNAL_OPENVPN:
+            if "transport" not in entry:
                 common["vpn"] = _openvpn_for_stand(h, db, media, obj.get("vpn"), settings)
             if bundle is None:
                 common["target"] = profiles[chosen_id]
@@ -693,7 +693,7 @@ def _valid_host(host):
 
 
 def _valid_target(spec) -> dict:
-    if not isinstance(spec, dict):
+    if not isinstance(spec, dict) or "transport" in spec or "openvpn" in spec:
         raise Refused(400, {"error": "bad_target"})
     out = {}
     for key in ("id", "name", "type", "host", "user", "domain", "pin"):

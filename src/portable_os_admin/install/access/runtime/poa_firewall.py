@@ -47,8 +47,9 @@ RULESET = f"""table inet {TABLE} {{
     }}
     chain output {{
         type filter hook output priority 0; policy drop;
-        oif lo accept
         jump lease_out
+        meta skuid @client_uid drop
+        oif lo accept
         oifname "tun*" drop
         udp sport 68 udp dport 67 accept
         udp sport 546 udp dport 547 accept

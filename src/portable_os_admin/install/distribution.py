@@ -600,6 +600,15 @@ def sanitise_commands(root: str) -> list[list[str]]:
     commands: list[list[str]] = []
     for relative in SENSITIVE_PATHS:
         commands.append(["rm", "-rf", f"{root}/{relative}"])
+    # find обходит дерево сборки без перехода по ссылкам в домашних каталогах.
+    commands.append(["sh", "-c", r'''cd "$1" || exit 1
+for directory in ./root ./etc ./home; do
+    [ -d "$directory" ] || continue
+    find "$directory" -xdev -maxdepth 5 \( -path "./root/.config/rudesktop" \
+        -o -path "./root/.local/share/logs/RuDesktop" -o -path "./etc/skel/.config/rudesktop" \
+        -o -path "./home/*/.config/rudesktop" -o -path "./home/*/.local/share/logs/RuDesktop" \) \
+        -prune -exec rm -rf -- {} + || exit 1
+done''', "sh", root])
     for relative in EMPTIED_PATHS:
         # Emptied, not removed: systemd regenerates machine-id when the file is
         # present and empty, and treats a missing one as a different situation.

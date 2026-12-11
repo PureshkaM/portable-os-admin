@@ -14,6 +14,8 @@ import os
 import re
 import shutil
 import socket
+import struct
+import sys
 
 SOCKET = os.environ.get("POA_ACCESS_SOCKET", "/run/poa/access.sock")
 RUNTIME = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +39,7 @@ MESSAGES = {
     "session_expired": "Срок допуска истёк. Введите новый код для входа.",
     "assignment_changed": "Назначение изменилось. Войдите снова.",
     "assignment_invalid": "Не удалось проверить назначение. Обратитесь к администратору.",
+    "rudesktop_policy": "Запуск RuDesktop закрыт до проверки ограничения по ID и передачи файлов.",
     "vpn_profile": "VPN-профиль или его адреса недоступны. Обратитесь к администратору.",
     "selection_changed": "Выбор рабочего места утратил силу. Повторите вход.",
     "tunnel_lost": "Соединение с VPN прервано. Рабочая сеть закрыта.",
@@ -97,7 +100,7 @@ def client_command(target: dict) -> tuple[list[str], bool]:
         pin = target.get("pin", "")
         if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", pin):
             raise ValueError("Нужен отпечаток сертификата рабочего места")
-        argv.extend([f"/cert:fingerprint:sha256:{pin[7:]}", "-clipboard"])
+        argv.extend([f"/cert:deny,fingerprint:sha256:{pin[7:]}", "-clipboard"])
         if target.get("smartcard"):
             argv.append("/smartcard")
         return argv, True
@@ -174,3 +177,17 @@ def update_text(state: dict) -> str:
     if kind == "failed":
         return "Обновление не загрузилось; попробуем при следующем входе."
     return ""
+
+def rdp_with_stdin(name, argv):
+    """Запускается внутри рабочего юнита уже с UID киоска."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+        channel.connect("\0" + name)
+        peer = channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        if struct.unpack("3i", peer)[1] != 0:
+            raise PermissionError("Недоверенный источник ввода")
+        os.dup2(channel.fileno(), 0)
+    os.execvp(argv[0], argv)
+
+
+if __name__ == "__main__":
+    rdp_with_stdin(sys.argv[1], sys.argv[2:])

@@ -11,7 +11,6 @@ import socket
 import subprocess
 import sys
 import threading
-from textwrap import dedent
 from types import SimpleNamespace
 
 import pytest
@@ -277,7 +276,7 @@ def test_network_is_opened_for_one_selected_target_and_closed_on_release(world):
     assert service.firewall.gateways == [] and service.firewall.targets == []
 
 
-@pytest.mark.skipif(not hasattr(os, "memfd_create"), reason="systemd opens an anonymous Linux file")
+@pytest.mark.skipif(not sys.platform.startswith("linux") or os.getuid() != 0, reason="проверка SO_PEERCRED на Linux с понижением UID")
 @pytest.mark.parametrize("launcher_failed", [False, True], ids=["rdp-journal", "unit-start-failure"])
 def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monkeypatch, launcher_failed):
     runner = FakeRun()
@@ -320,7 +319,6 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
     password_marker = "проверочный-пароль"
     password = password_marker if launcher_failed else password_marker.ljust(4096, "🔐")
     expected_input = hashlib.sha256(password.encode() + b"\n").hexdigest()
-    fds = []
     launched = []
     finished = threading.Event()
     disconnect = service.disconnect
@@ -330,59 +328,35 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
         finished.set()
         return result
 
+    # Учёт cgroup здесь имитируется. Проверку настоящей cgroup выполняет
+    # сквозное испытание systemd. Ядро проверяет UID настоящего процесса.
+    monkeypatch.setattr(accessd, "in_work_unit", lambda pid, unit: len(launched) == 2 and pid == launched[-1].pid and unit + ".service" == work_unit)
+
     def imitate_systemd(command, **options):
-        assert command[0] == "systemd-run" and "--pipe" not in command
-        assert {"--wait", "--uid=500", "BindsTo=poa-accessd.service", "After=poa-accessd.service", "NoNewPrivileges=yes",
-                "StandardOutput=journal", "StandardError=inherit"}.issubset(command)
+        assert {"--wait", "--uid=500", "BindsTo=poa-accessd.service", "After=poa-accessd.service",
+                "NoNewPrivileges=yes", "StandardOutput=journal", "StandardError=inherit"}.issubset(command)
         assert all(password_marker not in part for part in command)
-        assert options["stdin"] == subprocess.DEVNULL
         assert all(password_marker not in value for value in options["env"].values())
-        assert options["env"]["LC_ALL"] == "C"
-        assert options["stdout"] == subprocess.PIPE
-        assert options["stderr"] == subprocess.STDOUT
-        prefix = "StandardInput=file:"
-        path = pathlib.Path(next(part[len(prefix):] for part in command if part.startswith(prefix)))
-        assert path.parent == pathlib.Path(f"/proc/{os.getpid()}/fd")
-        assert os.readlink(path).startswith("/memfd:")
-        fds.append((path, path.stat().st_ino))
-        wrapper = command[command.index("--") + 1:]
-        assert wrapper[:2] == ["/bin/sh", "-c"]
-        assert wrapper[3] == "poa-rdp-stdin"
-        assert wrapper[4:] == accessd.poa_launch.client_command(service.grant["target"])[0]
+        assert options["stdin"] == subprocess.DEVNULL
+        argv = command[command.index("--") + 1:]
+        assert argv[:3] == ["/usr/bin/python3", "-I", accessd.poa_launch.__file__]
+        assert argv[4:] == accessd.poa_launch.client_command(service.grant["target"])[0]
         if launcher_failed:
             process = real_popen([sys.executable, "-c",
                                   "print('Failed to start transient service unit: Connection reset by peer'); "
                                   "raise SystemExit(1)"], **options)
         else:
-            client = [sys.executable, "-c", "import hashlib, os, stat, sys; "
-                      "assert stat.S_ISFIFO(os.fstat(0).st_mode); "
-                      "assert not os.path.exists('/proc/self/fd/3'); "
-                      "assert hashlib.sha256(sys.stdin.buffer.read()).hexdigest() == sys.argv[1]; "
-                      "assert sys.stdin.buffer.read() == b''; "
-                      "print('ERRCONNECT_LOGON_FAILURE'); "
-                      "raise SystemExit(141)", expected_input]
-            launcher = dedent("""
-                import os, pathlib, subprocess, sys, time
-
-                source_path = pathlib.Path(sys.argv[1])
-                with source_path.open('rb') as source, open(sys.argv[2], 'wb') as journal:
-                    inode = os.fstat(source.fileno()).st_ino
-                    child = subprocess.Popen(sys.argv[4:], stdin=source, stdout=journal, stderr=subprocess.STDOUT)
-                print(f'Running as unit: {sys.argv[3]}', flush=True)
-                for _ in range(300):
-                    try:
-                        if source_path.stat().st_ino != inode:
-                            break
-                    except FileNotFoundError:
-                        break
-                    time.sleep(0.01)
-                else:
-                    child.wait()
-                    raise AssertionError('The daemon left the password file open after launch')
-                raise SystemExit(child.wait())
-            """)
-            process = real_popen([sys.executable, "-c", launcher, str(path), str(journal_path), work_unit,
-                                  *wrapper[:4], *client], **options)
+            # До запуска юнита другой процесс того же UID пытается получить
+            # ввод. Он выходит за пределы ожидаемой cgroup.
+            outsider = real_popen([sys.executable, "-c",
+                "import os,socket,sys; os.setuid(500); s=socket.socket(socket.AF_UNIX); "
+                "s.connect(chr(0)+sys.argv[1]); assert not s.recv(4096)", argv[3]])
+            launched.append(outsider)
+            journal_path.write_text("ERRCONNECT_LOGON_FAILURE")
+            consumer = [sys.executable, "-c",
+                        "import hashlib,sys; assert hashlib.sha256(sys.stdin.buffer.read()).hexdigest()==sys.argv[1]; "
+                        "sys.exit(141)", expected_input]
+            process = real_popen([*argv[:4], *consumer], user=500, **options)
         launched.append(process)
         return process
 
@@ -406,7 +380,8 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
     assert ["systemctl", "stop", work_unit] in runner.calls
     assert ["systemctl", "stop", f"poa-vpn@{session_id}.service"] in runner.calls
     assert not vpn_config.exists()
-    assert all(not path.exists() or path.stat().st_ino != inode for path, inode in fds)
+    if not launcher_failed:
+        assert launched[0].wait(timeout=2) == 0
 
 
 def test_vpn_is_up_only_once_the_route_to_the_target_goes_through_the_tunnel(world):
@@ -609,3 +584,22 @@ def test_an_opened_network_starts_the_revocation_check_at_once(world, monkeypatc
     assert calls == ["portal", "open"]
     started = [c for c in runner.calls if c[:2] == ["systemctl", "start"]]
     assert started == [["systemctl", "start", "--no-block", accessd.REVOCATION_UNIT]]
+
+
+def test_unqualified_direct_client_never_starts_vpn_or_opens_network(tmp_path, monkeypatch):
+    runner = FakeRun()
+    firewall = FirewallLog()
+    service = accessd.Service({"state": str(tmp_path / "state")}, runner=runner, firewall=firewall)
+    entry = {"id": "desk", "transport": "direct"}
+    service.catalog = {"session": "active", "targets": [entry]}
+    peer = {"id": "desk", "type": "rudesktop", "transport": "direct", "peer_id": "123456789"}
+
+    def select(session, selected, generation, request):
+        assert (session, selected, request) == ("active", entry, None)
+        return {"target": peer, "_deadline": accessd.poa_client.boottime() + 300}
+
+    monkeypatch.setattr(service, "client", lambda: SimpleNamespace(select=select))
+    with pytest.raises(accessd.poa_client.AccessError, match="rudesktop_policy"):
+        service.select("desk")
+    assert service.grant is None and not service.session_id
+    assert not runner.calls and not firewall.gateways and not firewall.targets

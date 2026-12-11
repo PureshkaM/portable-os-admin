@@ -38,9 +38,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poa_client  # noqa: E402
 import poa_firewall  # noqa: E402
 import poa_launch  # noqa: E402
-import poa_openvpn  # noqa: E402
+import poa_routes  # noqa: E402
 import poa_trust  # noqa: E402
-from poa_assignment import EXTERNAL_OPENVPN  # noqa: E402
 
 CONFIG = os.environ.get("POA_ACCESS_CONFIG", "/etc/poa/access.json")
 SOCKET = os.environ.get("POA_ACCESS_SOCKET", "/run/poa/access.sock")
@@ -72,10 +71,6 @@ PORTAL_SECONDS = 600
 #: Поправлять часы, если расходятся с сервером больше чем на столько секунд:
 #: OpenVPN-клиент проверяет сроки сертификата шлюза.
 CLOCK_SKEW = 300
-# systemd открывает файл в памяти, а пароль FreeRDP получает через одноразовый
-# канал. Закрываем исходный дескриптор в оболочке и в клиенте до чтения пароля.
-RDP_STDIN = ('exec 3<&0 0</dev/null; /usr/bin/cat <&3 3<&- | "$@" 3<&- & '
-             'client=$!; exec 3<&-; wait "$client"')
 
 
 def load_config() -> dict:
@@ -102,7 +97,7 @@ class Service:
         self.generation = 0
         self.next_renew = 0.0
         self._renewal: threading.Thread | None = None
-        self.tunnel_ready = False
+        self.route_state = "down"
         self.work_process = None
         self.work_result = ""
         self.last_error = ""
@@ -220,7 +215,8 @@ class Service:
         return {
             "activated": bool(data.get("activated")),
             "authenticated": self.catalog is not None,
-            "vpn": self.vpn_state(),
+            "vpn": self.route_state if self.grant and self.route.uses_vpn else "down",
+            "route_ready": self.route_state == "up",
             "active": self.entry["id"] if self.entry else None,
             "generation": self.generation,
             "working": self.work_process is not None,
@@ -276,6 +272,10 @@ class Service:
             if 400 <= exc.code < 500:
                 self._invalidate(exc.reason)
             raise
+        if self.entry and not any(entry["id"] == self.entry["id"] and entry["revision"] == self.entry["revision"]
+                                  for entry in result["targets"]):
+            self._invalidate("assignment_changed")
+            raise poa_client.AccessError(409, "assignment_changed")
         self.catalog["targets"] = result["targets"]
         return {"targets": result["targets"]}
 
@@ -290,36 +290,20 @@ class Service:
         if entry is None:
             raise poa_client.AccessError(403, "unknown_target")
         self.generation += 1
-        external = entry.get("transport") == EXTERNAL_OPENVPN
         try:
-            key_pem, request = (None, None) if external else self._vpn_key()
+            route = poa_routes.ROUTES[entry.get("transport")]
+            key_pem, request = route.request(self)
             token = self.firewall.begin_request() if self.firewall else None
             grant = self.client().select(self.catalog["session"], entry, self.generation, request)
             self._may_work()
             # Параметры из подписанного ответа проверяются до открытия сети.
-            poa_launch.client_command(grant["target"])
             self.session_id = os.urandom(6).hex()
-            if external:
-                # Для правил сети и маршрутов используются одни и те же
-                # адреса на протяжении всего допуска.
-                profile = grant["vpn"]
-                remotes = [dict(remote, host=address) for remote in profile["remotes"]
-                           for address in poa_firewall.resolve4(remote["host"])]
-                addresses = poa_firewall.resolve4(grant["target"]["host"])
-                try:
-                    config = poa_openvpn.client_config({**profile, "remotes": remotes}, self.interface, addresses)
-                except ValueError as exc:
-                    raise poa_client.AccessError(409, "vpn_profile") from exc
-                grant["vpn"] = {"remotes": remotes}
-                grant["work_addresses"] = addresses
-            else:
-                config = openvpn_config(grant["vpn"], key_pem.decode("ascii"),
-                                        grant["vpn"].get("gateway_name") or self.config.get("gateway_name", ""),
-                                        self.interface)
+            config = route.prepare(self, grant, key_pem)
+            poa_launch.client_command(grant["target"])
             self.entry, self.grant = entry, grant
             self.catalog["targets"] = grant["targets"]
             self._apply_grant(grant, token)
-            self._vpn_up(config)
+            route.start(self, config)
             self._may_work()
             if poa_client.boottime() >= grant["_deadline"]:
                 raise poa_client.AccessError(401, "session_expired")
@@ -340,14 +324,18 @@ class Service:
     def interface(self) -> str:
         return "tun" + self.session_id
 
+    @property
+    def route(self):
+        return poa_routes.ROUTES[self.entry.get("transport")]
+
+    @property
+    def vpn_run(self):
+        return VPN_RUN
+
     def _apply_grant(self, answer: dict, token: int | None) -> None:
         self._may_work()
         if self.firewall:
-            target = self.grant["target"]
-            if "work_addresses" in self.grant:
-                target = {**target, "_addresses": self.grant["work_addresses"]}
-            self.firewall.open_session(self.grant["vpn"]["remotes"], target,
-                                       self.interface, answer["_deadline"], token)
+            self.route.open_network(self, answer["_deadline"], token)
         self.grant.update(_deadline=answer["_deadline"], not_after=answer["not_after"])
         self.next_renew = poa_client.boottime() + 60
 
@@ -357,11 +345,11 @@ class Service:
         elif self.grant and poa_client.boottime() >= self.grant["_deadline"]:
             self._invalidate("session_expired")
         elif self.grant:
-            up = self.vpn_state() == "up"
-            if self.tunnel_ready and not up:
+            state = self.route.state(self)
+            if self.route_state == "up" and state != "up":
                 self._invalidate("tunnel_lost")
             else:
-                self.tunnel_ready = up
+                self.route_state = state
 
     def maintain(self) -> None:
         self.enforce()
@@ -436,57 +424,67 @@ class Service:
                 or len(password) > 4096 or any(c in password for c in ("\n", "\r", "\0"))):
             raise poa_client.AccessError(400, "bad_request")
         if (not self.grant or generation != self.generation or self.work_process
-                or self.vpn_state() != "up"):
+                or self.route_state != "up"):
             raise poa_client.AccessError(409, "selection_changed")
         account = pwd.getpwnam(self.config["kiosk_user"])
         if not account.pw_uid or not re.fullmatch(r":[0-9]+(\.[0-9]+)?", display):
             raise poa_client.AccessError(403, "forbidden")
         target = self.grant["target"]
+        if self.grant.get("work_addresses"):
+            field = "host" if target["type"] == "rdp" else "_address"
+            target = {**target, field: self.grant["work_addresses"][0]}
         argv, needs_password = poa_launch.client_command(target)
         unit = f"poa-work-{self.session_id}"
         command = ["systemd-run", "--collect", "--wait",
                    "--service-type=exec", f"--unit={unit}", f"--uid={account.pw_uid}",
                    "-p", "BindsTo=poa-accessd.service", "-p", "After=poa-accessd.service",
                    "-p", "NoNewPrivileges=yes", f"--setenv=DISPLAY={display}",
-                   f"--setenv=HOME={account.pw_dir}", f"--setenv=XAUTHORITY={account.pw_dir}/.Xauthority"]
-        # РЕД ОС 8 отклоняет передачу канала через systemd-run --pipe и его
-        # открытие через StandardInput=file:. Файл в памяти systemd открывает.
-        secret = None
+                   f"--setenv=XAUTHORITY={account.pw_dir}/.Xauthority"]
+        channel = None
         try:
             if needs_password:
-                secret = os.fdopen(os.memfd_create("poa-rdp"), "wb")
-                os.fchmod(secret.fileno(), 0o600)
-                secret.write(password.encode("utf-8") + b"\n")
-                secret.flush()
-                command.extend(("-p", f"StandardInput=file:/proc/{os.getpid()}/fd/{secret.fileno()}"))
-                argv = ["/bin/sh", "-c", RDP_STDIN, "poa-rdp-stdin", *argv]
+                # FreeRDP допускает также системные CA и ранее принятые
+                # сертификаты. Для одного закреплённого отпечатка изолируем
+                # хранилища клиента и OpenSSL внутри рабочего юнита.
+                private_home = "/run/poa-rdp-home"
+                command.extend(("-p", f"TemporaryFileSystem={private_home}:uid={account.pw_uid},mode=0700",
+                                f"--setenv=HOME={private_home}", f"--setenv=XDG_CONFIG_HOME={private_home}/.config",
+                                "--setenv=SSL_CERT_FILE=/dev/null", f"--setenv=SSL_CERT_DIR={private_home}/ca"))
+                channel = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                name = "poa-rdp-" + self.session_id
+                channel.bind("\0" + name)
+                channel.listen(4)
+                argv = ["/usr/bin/python3", "-I", poa_launch.__file__, name, *argv]
+            else:
+                command.append(f"--setenv=HOME={account.pw_dir}")
             command.extend(("-p", "StandardOutput=journal",
                             "-p", "StandardError=inherit", "--", *argv))
             proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C"})
         except Exception:
-            if secret is not None:
-                secret.close()
+            if channel is not None:
+                channel.close()
             raise
         self.work_process = proc
 
         def finish():
+            nonlocal password
             lines = collections.deque(maxlen=50)
             try:
+                if channel is not None:
+                    with channel:
+                        try:
+                            self._send_password(channel, unit, proc, account.pw_uid, password)
+                        finally:
+                            password = ""
                 with proc.stdout:
                     for raw in proc.stdout:
                         line = raw.decode("utf-8", "replace").rstrip()
                         lines.append(line)
-                        if secret is not None and line.startswith("Running as unit:"):
-                            # Type=exec: менеджер уже открыл stdin процесса.
-                            secret.close()
                 result = proc.wait()
             except OSError:
                 lines.append("Failed to start transient service unit: local I/O error")
                 result = 1
-            finally:
-                if secret is not None:
-                    secret.close()
             details = list(lines)
             if result not in (0, 12):
                 try:
@@ -506,19 +504,40 @@ class Service:
         threading.Thread(target=finish, daemon=True).start()
         return {"started": True}
 
+    def _send_password(self, channel, unit, proc, uid, password):
+        """Единственный получатель — процесс заданного UID и рабочего юнита."""
+        end = poa_client.boottime() + 10
+        channel.settimeout(0.2)
+        while proc.poll() is None and poa_client.boottime() < end:
+            try:
+                connection, _ = channel.accept()
+            except socket.timeout:
+                continue
+            with connection:
+                creds = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+                pid, peer, _ = struct.unpack("3i", creds)
+                if peer != uid or not in_work_unit(pid, unit):
+                    continue
+                with self.lock:
+                    if (self.work_process is proc and self.grant and not self._revoked()
+                            and poa_client.boottime() < self.grant["_deadline"]):
+                        connection.sendall(password.encode("utf-8") + b"\n")
+                return
+
     def _close_local(self) -> None:
         try:
             if self.firewall:
                 self.firewall.close_session()
         finally:
+            route = self.route if self.entry else None
             self.entry = self.grant = None
-            self.tunnel_ready = False
+            self.route_state = "down"
             if self.session_id:
                 if self.work_process:
                     self.run(["systemctl", "stop", f"poa-work-{self.session_id}.service"], check=False)
                 self.work_process = None
-                self.run(["systemctl", "stop", f"poa-vpn@{self.session_id}.service"], check=False)
-                shutil.rmtree(os.path.join(VPN_RUN, self.session_id), ignore_errors=True)
+                if route:
+                    route.stop(self)
                 self.session_id = ""
 
     def _invalidate(self, reason: str) -> None:
@@ -668,49 +687,13 @@ class Service:
             addresses = poa_firewall.resolve4(self.grant["target"]["host"])
         if not addresses:
             return "connecting"
-        route = self.run(["ip", "-o", "route", "get", addresses[0]],
-                         check=False, capture_output=True, text=True)
-        fields = (route.stdout or "").split()
-        if "dev" in fields:
-            index = fields.index("dev") + 1
-            if index < len(fields) and fields[index] == self.interface:
-                return "up"
-        return "connecting"
-
-
-def openvpn_config(vpn: dict, key_pem: str, gateway_name: str, interface: str) -> str:
-    """Конфигурация клиента: всё внутри файла, ключ -- только в /run."""
-    name = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}"
-    if (vpn.get("provider") != "openvpn" or not re.fullmatch(name, gateway_name)
-            or not re.fullmatch(r"tun[0-9a-f]{12}", interface)):
-        raise ValueError("Не задан проверяемый профиль шлюза")
-    lines = []
-    for r in vpn["remotes"]:
-        if (not re.fullmatch(name, r["host"]) or r["proto"] not in ("udp", "tcp")
-                or type(r["port"]) is not int or not 1 <= r["port"] <= 65535):
-            raise ValueError("Некорректный адрес шлюза")
-        lines.append(f"remote {r['host']} {r['port']} {'udp' if r['proto'] == 'udp' else 'tcp-client'}")
-    if not lines:
-        raise ValueError("Не задан адрес шлюза")
-    for field, label in (("ca", "CERTIFICATE"), ("cert", "CERTIFICATE"),
-                         ("tls_crypt_v2", "OpenVPN tls-crypt-v2 client key")):
-        if field == "tls_crypt_v2" and not vpn.get(field):
-            continue
-        if not re.fullmatch(f"-----BEGIN {label}-----\n[A-Za-z0-9+/=\n]+-----END {label}-----\n?", vpn[field]):
-            raise ValueError("Повреждены реквизиты шлюза")
-    remotes = "\n".join(lines)
-    verify = f"verify-x509-name {gateway_name} name\n"
-    tc2 = f"<tls-crypt-v2>\n{vpn['tls_crypt_v2'].rstrip()}\n</tls-crypt-v2>\n" if vpn.get("tls_crypt_v2") else ""
-    return (
-        f"client\ndev {interface}\ndev-type tun\n" + remotes + "\n"
-        "remote-cert-tls server\n" + verify +
-        "tls-version-min 1.3\n"
-        "data-ciphers AES-256-GCM:CHACHA20-POLY1305\n"
-        "nobind\npersist-tun\nverb 2\n"
-        # Маршруты только к назначенным целям -- их и выдаёт шлюз; всё прочее
-        # не уходит в туннель и закрыто сетевым экраном носителя (Э14).
-        f"<ca>\n{vpn['ca']}</ca>\n<cert>\n{vpn['cert']}</cert>\n<key>\n{key_pem}</key>\n" + tc2
-    )
+        for address in addresses:
+            route = self.run(["ip", "-o", "route", "get", address],
+                             check=False, capture_output=True, text=True)
+            fields = (route.stdout or "").split()
+            if route.returncode or not any(a == "dev" and b == self.interface for a, b in zip(fields, fields[1:])):
+                return "connecting"
+        return "up"
 
 
 def probe(host: str, port: int, timeout: float = 4.0) -> str:
@@ -754,6 +737,18 @@ def detect_virt(runner=subprocess.run) -> str:
     result = runner(["systemd-detect-virt", "--vm"], check=False, capture_output=True, text=True)
     name = (result.stdout or "").strip()
     return "none" if not name or name == "none" else name
+
+
+def in_work_unit(pid, unit):
+    try:
+        with open(f"/proc/{pid}/cgroup", encoding="utf-8") as groups:
+            for line in groups:
+                _, hierarchy, path = line.rstrip().split(":", 2)
+                if hierarchy in ("", "name=systemd") and path == f"/system.slice/{unit}.service":
+                    return True
+    except (OSError, ValueError):
+        pass
+    return False
 
 
 def peer_uid(conn: socket.socket) -> int:
