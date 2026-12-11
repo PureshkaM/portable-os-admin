@@ -194,30 +194,66 @@ def build():
 
 
 def practice_overview():
-    title = '23 · Предварительная схема системы'
+    title = '23 · Подключение к рабочему столу на стенде'
     page = Page(title, width=1280, height=720)
-    ink, teal = '#203F4F', '#006B62'
-    def caption(text, x, y, w, h, size=24, align='center'):
-        return page.vertex(text, f'text;html=0;whiteSpace=wrap;align={align};fontSize={size};fontColor=#203F4F;', x, y, w, h)
-    def component(text, x, y, w, color=ink):
-        return page.vertex(text, f'rounded=1;whiteSpace=wrap;html=0;fontSize=28;fontStyle=1;fillColor={color};strokeColor={color};fontColor=#ffffff;', x, y, w, 104)
-    caption('Предварительная схема системы', 70, 50, 1140, 80, 40, 'left')
-    admin = component('Приложение администратора', 74, 190, 360)
-    server = component('Сервер доступа', 815, 190, 390)
-    client = component('Служебная ОС и клиент на личном ПК', 815, 450, 390, teal)
-    target = component('Корпоративное рабочее место', 74, 450, 360)
-    line = 'edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeColor=#58757F;strokeWidth=3;endArrow=block;'
-    page.edge(admin, server, '', line)
-    page.edge(server, client, '', line)
-    page.edge(client, target, '', line)
-    caption('Подписанные назначения', 435, 170, 375, 60)
-    caption('Проверка права и выдача допуска', 625, 326, 350, 73)
-    caption('Рабочее соединение', 442, 438, 362, 58)
-    caption('Через VPN или по разрешённому маршруту без VPN', 426, 530, 390, 66, 19)
-    caption('Сервер принимает решение о доступе. Изображение и ввод идут по рабочему соединению.', 70, 610, 1140, 64, 24, 'left')
+    ink, muted, teal = '#183744', '#425E68', '#006B62'
+
+    def shape(name, text, x, y, width, height, size, *, bold=False, align='center',
+              color=ink, fill='none', stroke='none', rounded=False):
+        style = (f'rounded={int(rounded)};arcSize=12;whiteSpace=wrap;html=0;'
+                 f'align={align};verticalAlign=middle;fontFamily=Arial;fontSize={size};'
+                 f'fontStyle={int(bold)};fontColor={color};fillColor={fill};'
+                 f'strokeColor={stroke};strokeWidth=2;spacing=4;')
+        return page.vertex(text, style, x, y, width, height, cid=name)
+
+    def arrow(source, target, color, *, both=False):
+        style = (f'edgeStyle=none;rounded=0;strokeColor={color};strokeWidth=3;'
+                 f'startArrow={"block" if both else "none"};endArrow=block;'
+                 'startFill=1;endFill=1;')
+        page.edge(source, target, '', style)
+
+    shape('title', 'Как прототип открывает рабочий стол', 68, 42, 1140, 76, 43,
+          align='left', bold=True)
+    shape('subtitle', 'Стенд с загрузкой РЕД ОС из образа USB в QEMU', 68, 117, 1140, 43,
+          24, align='left', color=muted)
+    shape('pc', '', 68, 182, 306, 340, 24, stroke='#94B5AB', rounded=True)
+    shape('pc-title', 'ПК сотрудника', 83, 200, 282, 46, 25, bold=True)
+    shape('pc-os', 'Служебная ОС с USB', 83, 243, 282, 34, 20, color=muted)
+    service = shape('client-service', 'Служба допуска', 87, 292, 268, 74, 25,
+                    bold=True, color='#FFFFFF', fill=ink, rounded=True)
+    client = shape('rdp-client', 'Клиент FreeRDP', 87, 433, 268, 72, 25,
+                   bold=True, color='#FFFFFF', fill=teal, rounded=True)
+    shape('control-label', 'Управление доступом', 527, 201, 680, 38, 21,
+          align='left', bold=True, color=muted)
+    server = shape('access-server', 'Сервер доступа', 530, 284, 269, 90, 26,
+                   bold=True, fill='#EDF1F2', stroke='#8DA2AA', rounded=True)
+    admin = shape('admin-app', 'Приложение\nадминистратора', 967, 284, 241, 90, 24,
+                  bold=True, fill='#EDF1F2', stroke='#8DA2AA', rounded=True)
+    gateway = shape('vpn-gateway', 'Шлюз OpenVPN\nорганизации', 530, 424, 269, 90, 24,
+                    bold=True, fill='#E5F3EE', stroke=teal, rounded=True)
+    target = shape('workplace', 'Рабочее место\nLinux с xrdp', 967, 424, 241, 90, 24,
+                   bold=True, fill='#E5F3EE', stroke=teal, rounded=True)
+    arrow(admin, server, muted)
+    arrow(service, server, muted, both=True)
+    arrow(service, client, muted)
+    arrow(client, gateway, teal, both=True)
+    arrow(gateway, target, teal, both=True)
+    shape('grant-label', 'MFA и допуск', 362, 274, 160, 39, 19, color=muted)
+    shape('assignment-label', 'Назначение', 803, 274, 159, 39, 19, color=muted)
+    shape('launch-label', 'запуск', 230, 375, 117, 39, 17, align='left', color=muted)
+    shape('work-label', 'Рабочее соединение', 527, 380, 670, 37, 21,
+          align='left', bold=True, color=teal)
+    shape('tunnel-label', 'RDP в туннеле', 360, 419, 164, 37, 19, color=teal)
+    shape('rdp-label', 'RDP', 806, 419, 155, 37, 19, color=teal)
+    shape('status-title', 'RuDesktop без VPN', 68, 560, 330, 42, 24, align='left',
+          bold=True, color=muted)
+    shape('status', 'Каталог и выдача допуска проверены. Запуск из киоска пока заблокирован политикой.',
+          68, 606, 1135, 58, 24, align='left', color=muted)
     PAGES.append({'slug': '23-practice-overview', 'title': title,
-                  'note': 'Обзор для отчёта по преддипломной практике, декабрь 2026 г.',
-                  'sources': ['docs/ACCESS-ROUTE-STAND.md'], 'page': page})
+                  'note': 'Служебное соединение и маршрут RDP, проверенные на стенде 11.12.2026.',
+                  'sources': ['docs/ACCESS-ROUTE-STAND.md',
+                              'src/portable_os_admin/install/access/runtime/poa_routes.py'],
+                  'page': page})
 
 
 def validate(pages):
