@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Ткач
+Name=Администрирование переносных устройств
 GenericName=Администрирование переносных устройств
-Comment=Система «Шлейф»: создание и обслуживание устройств «Нить» с шифрованием LUKS
+Comment=Создание и обслуживание переносных устройств с шифрованием LUKS
 Exec=portable-os-admin
 Icon=utilities-terminal
 Terminal=false

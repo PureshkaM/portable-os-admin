@@ -13,7 +13,7 @@ def main():
     parser.add_argument('--page', type=int, action='append', help='Номер листа, начиная с 1')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    atlas = root / 'docs/architecture/yakor-architecture.drawio'
+    atlas = root / 'docs/architecture/remote-access-architecture.drawio'
     count = len(ET.parse(atlas).getroot().findall('diagram'))
     pages = args.page if args.page is not None else range(1, count + 1)
     if any(i < 1 or i > count for i in pages):

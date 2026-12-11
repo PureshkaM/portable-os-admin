@@ -17,7 +17,7 @@ TLS_VERSIONS = ("1.2", "1.3")
 PROTOCOLS = {"udp": "udp", "udp4": "udp", "tcp": "tcp", "tcp-client": "tcp", "tcp4-client": "tcp"}
 TAGS = {"ca", "cert", "key", "tls-crypt", "tls-crypt-v2"}
 
-# Параметры, значения которых Нить назначает сама.
+# Параметры, значения которых служебная среда назначает сама.
 COMPATIBLE_FLAGS = {"client", "tls-client", "pull", "nobind", "persist-key", "persist-tun", "auth-nocache"}
 
 

@@ -364,7 +364,7 @@ def check_kernel_device(device: BlockDevice) -> None:
 
 @contextlib.contextmanager
 def reserve_writer(device: BlockDevice, directory: str = "/run"):
-    """Удерживает блокировку двух записей Якоря на одно подключение до завершения уборки."""
+    """Удерживает блокировку двух записей системы на одно подключение до завершения уборки."""
     if not isinstance(device.diskseq, int) or device.diskseq <= 0:
         raise DeviceNotEligibleError(f"не удалось определить подключение {device.path}")
     key = f"disk-{device.diskseq}"

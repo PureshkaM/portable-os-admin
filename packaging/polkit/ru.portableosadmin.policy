@@ -13,11 +13,11 @@
 -->
 <policyconfig>
 
-  <vendor>Шлейф</vendor>
+  <vendor>Portable OS Admin</vendor>
 
   <action id="ru.portableosadmin.run">
-    <description>Ткач — администрирование системы «Шлейф»</description>
-    <description xml:lang="en">Tkach — Shleif system administration</description>
+    <description>Администрирование переносных устройств</description>
+    <description xml:lang="en">Portable device administration</description>
     <message>Приложение размечает и шифрует внешние носители, поэтому требует прав администратора</message>
     <message xml:lang="en">This application partitions and encrypts external media, so it requires administrator rights</message>
     <defaults>

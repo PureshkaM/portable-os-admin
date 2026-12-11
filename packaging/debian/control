@@ -29,7 +29,7 @@ Recommends: polkit-kde-agent-1 | policykit-1-gnome | mate-polkit | xfce-polkit |
  libarchive-tools | rpm,
  cpio
 Suggests: qemu-user-static, binfmt-support
-Description: Tkach — administrator application for the Shleif system
+Description: Administrator application for portable devices
  Creates and administers an encrypted admin container, builds install
  configurations, installs RedOS onto an external
  LUKS-encrypted medium, and manages its logs, exchange partition and

@@ -1,4 +1,4 @@
-"""GTK 3 widgets used by the shared Ткач screens on РЕД ОС."""
+"""GTK 3 widgets used by the shared application screens on РЕД ОС."""
 from types import SimpleNamespace
 
 import gi

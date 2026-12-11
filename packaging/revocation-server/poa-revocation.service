@@ -5,7 +5,7 @@
 # ответ от подмены, но по открытому каналу видно, какие носители у организации
 # есть и когда они включаются.
 [Unit]
-Description=Кокон — сервер доступа и отзыва системы «Шлейф»
+Description=Сервер доступа и отзыва разрешений
 After=network-online.target postgresql.service
 Wants=network-online.target
 

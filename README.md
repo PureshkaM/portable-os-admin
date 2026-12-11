@@ -1,6 +1,5 @@
-# Якорь
+# Защищённый удалённый доступ к рабочим местам организации
 
-Система защищённого удалённого доступа к рабочим местам организации.
 Сотрудник загружает Linux с переносного USB-носителя, проходит аутентификацию
 и подключается к разрешённому рабочему месту через VPN.
 
@@ -117,7 +116,7 @@ python3 -m venv .venv
 Проверки из каталога проекта:
 
 ```sh
-.venv/bin/python -m pytest -q --basetemp=/tmp/yakor-tests
+.venv/bin/python -m pytest -q --basetemp=/tmp/poa-tests
 .venv/bin/python -m pyflakes src packaging/revocation-server
 ```
 

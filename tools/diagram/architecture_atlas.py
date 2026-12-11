@@ -86,18 +86,18 @@ def sequence(slug, title, note, actors, messages, sources):
 
 
 def build():
-    graph('01-context', '01 · Контекст системы «Якорь»',
+    graph('01-context', '01 · Контекст системы удалённого доступа',
           'Удалённая работа остаётся на рабочем месте компании. Компоненты именуются по назначению.', [
         ('owner',0,0,'Владелец корня','external'),('root',2,0,'Корневой контейнер\nдоверие организации','partial'),('admin',0,2,'Администратор','external'),
         ('tk',2,2,'Приложение администратора\nвыпуск и управление'),('server',4,2,'Сервер доступа\nдопуск и назначения'),('user',0,4,'Сотрудник','external'),
-        ('nit',2,4,'Переносное устройство\nпереносная среда'),('vpn',4,4,'VPN-шлюз\nорганизации','external'),('work',6,4,'Рабочее место\nкомпании','external')], [
-        ('owner','root','офлайн'),('root','tk','сертификаты'),('admin','tk','управление'),('tk','server','подписанные команды'),('tk','nit','выпуск / сервис'),
-        ('user','nit','пароль / TOTP'),('nit','server','запрос допуска'),('nit','vpn','туннель'),('vpn','work','RDP / VNC / SSH')], ['docs/SOLUTION.md','src/portable_os_admin/admin/access_actions.py'])
-    graph('02-deployment','02 · Размещение и зоны доверия','Сервер доступа выдаёт допуск; пользовательский трафик идёт через VPN-шлюз, а не через HTTP-сервер сервера доступа.',[
+        ('medium',2,4,'Переносное устройство\nпереносная среда'),('vpn',4,4,'VPN-шлюз\nорганизации','external'),('work',6,4,'Рабочее место\nкомпании','external')], [
+        ('owner','root','офлайн'),('root','tk','сертификаты'),('admin','tk','управление'),('tk','server','подписанные команды'),('tk','medium','выпуск / сервис'),
+        ('user','medium','пароль / TOTP'),('medium','server','запрос допуска'),('medium','vpn','туннель'),('vpn','work','RDP / VNC / SSH')], ['docs/SOLUTION.md','src/portable_os_admin/admin/access_actions.py'])
+    graph('02-deployment','02 · Размещение и зоны доверия','Сервер доступа выдаёт допуск; пользовательский трафик идёт через VPN-шлюз, а не через сервер доступа.',[
         ('root',0,0,'Сейф / офлайн\nкорневой носитель','partial'),('tk',0,2,'АРМ администратора\nLinux · Приложение администратора'),('internet',2,2,'Недоверенная сеть\nTLS с закреплением','external'),
         ('proxy',4,1,'DMZ · nginx\nHTTPS / TLS'),('app',6,1,'DMZ · Сервер доступа\nHTTP на loopback'),('db',6,3,'Серверная БД\nPostgreSQL / SQLite','code','db'),
-        ('nit',0,4,'Чужой компьютер\nзагрузка переносного устройства'),('vpn',4,4,'DMZ · VPN-шлюз','external'),('work',6,4,'Внутренняя сеть\nрабочие места','external')],
-        [('root','tk','подключение'),('tk','internet','администрирование'),('nit','internet','запросы'),('internet','proxy','HTTPS'),('proxy','app','прокси'),('app','db','состояние'),('nit','vpn','VPN'),('vpn','work','доступ к цели')],['packaging/revocation-server/install.sh','docs/SOLUTION.md'])
+        ('medium',0,4,'Чужой компьютер\nзагрузка переносного устройства'),('vpn',4,4,'DMZ · VPN-шлюз','external'),('work',6,4,'Внутренняя сеть\nрабочие места','external')],
+        [('root','tk','подключение'),('tk','internet','администрирование'),('medium','internet','запросы'),('internet','proxy','HTTPS'),('proxy','app','прокси'),('app','db','состояние'),('medium','vpn','VPN'),('vpn','work','доступ к цели')],['packaging/revocation-server/install.sh','docs/SOLUTION.md'])
     graph('03-admin-app','03 · Компоненты приложения администратора','Текущая ветка: Tkinter. Перенос на PySide6 находится в отдельной ветке и здесь не показан как готовый.',[
         ('ui',0,0,'gui/\nэкраны и мастера'),('session',2,0,'AdminSession\nоткрытый сеанс'),('container',4,0,'container/ + crypto\nшифрование файла'),
         ('config',0,2,'config/\nконфигурации'),('admin',2,2,'admin/\nоперации устройств'),('recovery',4,2,'recovery/\nодноразовые коды'),
@@ -115,9 +115,9 @@ def build():
         [('ui','service','локальный сокет'),('service','server','HTTPS'),('ui','client','запуск'),('service','vpn','поднять / остановить'),('service','firewall','разрешённые адреса'),('update','trust','проверка')],['src/portable_os_admin/install/access/runtime/poa_accessd.py','src/portable_os_admin/install/access/runtime/poa_launch.py'])
     graph('06-storage','06 · Данные и места хранения — сейчас','Ключи и полезная нагрузка схемы показаны по назначению; реальных секретов и адресов стенда здесь нет.',[
         ('tk',0,0,'Приложение администратора'),('cont',0,2,'Файл контейнера\nAES-GCM + scrypt','code','db'),('cc',0,4,'Конфигурации,\nзаписи, секрет админа'),
-        ('nit',2,0,'Переносное устройство'),('state',2,2,'LUKS-хранилище\nсостояние устройства','code','db'),('logs',2,4,'LUKS-журналы\nлокальные события','code','db'),
-        ('coc',4,0,'Сервер доступа'),('db',4,2,'Серверная БД\nучёт / TOTP / группы','code','db'),('keys',6,2,'Файлы ключей\nsystemd credentials'),('releases',4,4,'Каталог выпусков\nобразы + подписи')],
-        [('tk','cont','открыть'),('cont','cc','содержит'),('nit','state','постоянное'),('state','logs','служебный ключ'),('coc','db','учёт'),('keys','coc','при старте'),('coc','releases','раздача')],['src/portable_os_admin/container/models.py','packaging/revocation-server/poa_access/store.py','src/portable_os_admin/install/disk.py'])
+        ('medium',2,0,'Переносное устройство'),('state',2,2,'LUKS-хранилище\nсостояние устройства','code','db'),('logs',2,4,'LUKS-журналы\nлокальные события','code','db'),
+        ('server',4,0,'Сервер доступа'),('db',4,2,'Серверная БД\nучёт / TOTP / группы','code','db'),('keys',6,2,'Файлы ключей\nsystemd credentials'),('releases',4,4,'Каталог выпусков\nобразы + подписи')],
+        [('tk','cont','открыть'),('cont','cc','содержит'),('medium','state','постоянное'),('state','logs','служебный ключ'),('server','db','учёт'),('keys','server','при старте'),('server','releases','раздача')],['src/portable_os_admin/container/models.py','packaging/revocation-server/poa_access/store.py','src/portable_os_admin/install/disk.py'])
     graph('07-trust','07 · Ключи и цепочки доверия — сейчас','Основной ключ на токене не интегрирован. Рабочая подпись текущего контейнера — Ed25519; целевой ГОСТ показан отдельно.',[
         ('root',0,0,'Резервный корень\nГОСТ · файл'),('cert',2,0,'Сертификат\nадминистратора'),('worker',4,0,'Рабочий ключ\nEd25519'),
         ('release',4,2,'Подпись выпуска\nи карточки сервера'),('anchors',0,2,'Открытые якоря\nдоверия','partial'),('verify',2,2,'Проверка цепочки\nв poa_trust'),
@@ -169,14 +169,14 @@ def build():
         ('targets',0,4,'Назначенные цели\nтолько через туннель'),('end',2,4,'Отключение VPN\nубрать допуск целей'),('base',4,4,'Возврат к базовым\nсетевым разрешениям')],
         [('boot','infra','база'),('infra','server','связь'),('server','portal','нужна веб-авторизация'),('portal','server','сеть открыта'),('server','grant','проверки пройдены'),('grant','vpn','туннель'),('vpn','targets','доступ'),('targets','end','выход'),('end','base','сброс')],['src/portable_os_admin/install/access/runtime/poa_firewall.py','src/portable_os_admin/install/access/runtime/poa_accessd.py'])
     graph('18-ha','18 · Отказоустойчивость сервера доступа и управления','Кластерный вариант из сценариев развёртывания. Автопереключение адреса клиента не равно автоматическому поиску новых серверов.',[
-        ('nit',0,0,'Переносное устройство / Приложение администратора'),('endpoints',2,0,'Карточка сервера\nдоверенные адреса','partial'),('app1',0,2,'Узел 1\nHTTP + Patroni'),('app2',2,2,'Узел 2\nHTTP + Patroni'),('app3',4,2,'Узел 3\nHTTP + Patroni'),
+        ('medium',0,0,'Переносное устройство / Приложение администратора'),('endpoints',2,0,'Карточка сервера\nдоверенные адреса','partial'),('app1',0,2,'Узел 1\nHTTP + Patroni'),('app2',2,2,'Узел 2\nHTTP + Patroni'),('app3',4,2,'Узел 3\nHTTP + Patroni'),
         ('etcd',6,2,'etcd · кворум\nвыбор лидера'),('pg1',0,4,'PostgreSQL\nтекущий лидер','code','db'),('pg2',2,4,'PostgreSQL\nреплика','code','db'),('pg3',4,4,'PostgreSQL\nреплика','code','db'),('files',6,4,'Доставка файлов\nвыпусков: проверить\nперед эксплуатацией','partial')],
-        [('nit','endpoints','TLS'),('endpoints','app1','адрес 1'),('endpoints','app2','адрес 2'),('endpoints','app3','адрес 3'),('app1','pg1','libpq read-write'),('app2','pg1','libpq read-write'),('app3','pg1','libpq read-write'),('pg1','pg2','репликация TLS'),('pg1','pg3','репликация TLS'),('app3','etcd','координация')],['packaging/revocation-server/cluster.sh','src/portable_os_admin/install/access/runtime/poa_accessd.py'])
+        [('medium','endpoints','TLS'),('endpoints','app1','адрес 1'),('endpoints','app2','адрес 2'),('endpoints','app3','адрес 3'),('app1','pg1','libpq read-write'),('app2','pg1','libpq read-write'),('app3','pg1','libpq read-write'),('pg1','pg2','репликация TLS'),('pg1','pg3','репликация TLS'),('app3','etcd','координация')],['packaging/revocation-server/cluster.sh','src/portable_os_admin/install/access/runtime/poa_accessd.py'])
     graph('19-target','19 · Целевая модель администрирования','ЦЕЛЕВАЯ СХЕМА. Два токена — новое требование; копии полномочий не означают одинаковые неизвлекаемые ключи.',[
         ('root',0,0,'Корневой контейнер\nосновной носитель','target'),('reserve',2,0,'Резерв\nтокен или файл','target'),('cert',4,0,'Корневой допуск\nадминистраторов','target'),
-        ('token',0,2,'Токен админа\nнеизвлекаемый ключ','target'),('tk',2,2,'Приложение администратора\nрежим администратора','target'),('coc',4,2,'Сервер доступа\nреестр / конфигурации','target'),
+        ('token',0,2,'Токен админа\nнеизвлекаемый ключ','target'),('tk',2,2,'Приложение администратора\nрежим администратора','target'),('server',4,2,'Сервер доступа\nреестр / конфигурации','target'),
         ('records',0,4,'Записи своих переносных устройств\nна токене админа','target'),('escrow',2,4,'Депонированные\nзаписи для передачи','target'),('sealed',4,4,'Секреты сервера\nаварийный слот корня','target')],
-        [('root','reserve','резерв полномочий','target'),('root','cert','подписывает','target'),('cert','token','сертификат','target'),('token','tk','подписи','target'),('tk','coc','управление','target'),('token','records','хранение','target'),('records','escrow','зашифрованная копия','target'),('coc','escrow','хранение','target'),('token','sealed','слот администратора','target')],['docs/SOLUTION.md','src/portable_os_admin/admin/org_root.py'])
+        [('root','reserve','резерв полномочий','target'),('root','cert','подписывает','target'),('cert','token','сертификат','target'),('token','tk','подписи','target'),('tk','server','управление','target'),('token','records','хранение','target'),('records','escrow','зашифрованная копия','target'),('server','escrow','хранение','target'),('token','sealed','слот администратора','target')],['docs/SOLUTION.md','src/portable_os_admin/admin/org_root.py'])
     graph('20-gaps','20 · Переход от текущего к целевому','Схема разрывов реализации. Пунктир означает задачу разработки, а не уже работающий канал.',[
         ('a',0,0,'Файловый контейнер'),('at',3,0,'Токен администратора','target'),('b',0,1,'Конфигурации\nв контейнере'),('bt',3,1,'Зашифрованные\nконфигурации на сервере','target'),
         ('c',0,2,'Посылки\nконфигураций'),('ct',3,2,'Передача переносных устройств\nсекреты + владение','target'),('d',0,3,'Общий секрет админа\nдля восстановления'),('dt',3,3,'Свой секрет\nкаждой переносного устройства','target'),
@@ -191,6 +191,33 @@ def build():
         ('mitm',0,2,'Подмена сервера','external'),('tls',2,2,'TLS pin + подпись\nкарточки / ответа'),('image',0,3,'Порча образа ОС','external'),('verity',2,3,'Подпись выпуска\nи dm-verity'),
         ('host',4,0,'Враждебный\nкомпьютер хозяина','external'),('limit',6,0,'Нет полной защиты\nот вредоносного железа','external'),('boot',4,2,'Подмена ядра\nдо его запуска','external'),('stage',6,2,'Проверяющая ступень\nтокена-носителя','target'),('phone',4,4,'Кража токена + PIN','external'),('totp',6,4,'TOTP отдельно\nна телефоне')],
         [('loss','luks','барьер'),('clone','link','детектирование'),('mitm','tls','подлинность'),('image','verity','целостность'),('host','limit','ограничение'),('boot','stage','целевая защита','target'),('phone','totp','дополнительный фактор')],['docs/THREAT-MODEL.md','src/portable_os_admin/install/machine_binding.py','src/portable_os_admin/install/access/runtime/poa_trust.py'])
+
+
+def practice_overview():
+    title = '23 · Предварительная схема системы'
+    page = Page(title, width=1280, height=720)
+    ink, teal = '#203F4F', '#006B62'
+    def caption(text, x, y, w, h, size=24, align='center'):
+        return page.vertex(text, f'text;html=0;whiteSpace=wrap;align={align};fontSize={size};fontColor=#203F4F;', x, y, w, h)
+    def component(text, x, y, w, color=ink):
+        return page.vertex(text, f'rounded=1;whiteSpace=wrap;html=0;fontSize=28;fontStyle=1;fillColor={color};strokeColor={color};fontColor=#ffffff;', x, y, w, 104)
+    caption('Предварительная схема системы', 70, 50, 1140, 80, 40, 'left')
+    admin = component('Приложение администратора', 74, 190, 360)
+    server = component('Сервер доступа', 815, 190, 390)
+    client = component('Служебная ОС и клиент на личном ПК', 815, 450, 390, teal)
+    target = component('Корпоративное рабочее место', 74, 450, 360)
+    line = 'edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeColor=#58757F;strokeWidth=3;endArrow=block;'
+    page.edge(admin, server, '', line)
+    page.edge(server, client, '', line)
+    page.edge(client, target, '', line)
+    caption('Подписанные назначения', 435, 170, 375, 60)
+    caption('Проверка права и выдача допуска', 625, 326, 350, 73)
+    caption('Рабочее соединение', 442, 438, 362, 58)
+    caption('Через VPN или по разрешённому маршруту без VPN', 426, 530, 390, 66, 19)
+    caption('Сервер принимает решение о доступе. Изображение и ввод идут по рабочему соединению.', 70, 610, 1140, 64, 24, 'left')
+    PAGES.append({'slug': '23-practice-overview', 'title': title,
+                  'note': 'Обзор для отчёта по преддипломной практике, декабрь 2026 г.',
+                  'sources': ['docs/ACCESS-ROUTE-STAND.md'], 'page': page})
 
 
 def validate(pages):
@@ -215,19 +242,22 @@ def validate(pages):
 
 def main():
     build()
+    practice_overview()
     nodes, edges = validate(PAGES)
     OUT.mkdir(parents=True, exist_ok=True)
-    write(str(OUT / 'yakor-architecture.drawio'), [i['page'] for i in PAGES])
-    text = '# Архитектура системы «Якорь»\n\n'
+    write(str(OUT / 'remote-access-architecture.drawio'), [i['page'] for i in PAGES])
+    text = '# Архитектура системы удалённого доступа\n\n'
+    if (OUT / 'TARGET.md').is_file():
+        text += '[Проект целевой архитектуры по текущему ТЗ](TARGET.md) описывает требования к реализации. Листы 1–22 отражают прежний срез кода, лист 23 подготовлен для доклада по практике.\n\n'
     text += f'Срез кода `{REVISION}`, ветка `live-2.0`. Документация обновлена {DATE}.\n\n'
-    text += 'Открой [редактируемый атлас draw.io](yakor-architecture.drawio) и выбери нужную вкладку. Компоненты называются по назначению; «сервер доступа» на схемах означает сервер доступа и управления.\n\n'
+    text += 'Открой [редактируемый атлас draw.io](remote-access-architecture.drawio) и выбери нужную вкладку. Компоненты называются по назначению; «сервер доступа» на схемах означает сервер доступа и управления.\n\n'
     text += 'Синий — механизм есть в коде; жёлтый — частичная интеграция; фиолетовый пунктир — целевой механизм; серый — внешний участник или пояснение. Наличие кода не подтверждает работу на стенде.\n\n'
     text += '| Лист | Схема | Пояснение |\n|---|---|---|\n'
     for i, item in enumerate(PAGES, 1):
         text += f'| {i} | {item["title"]} | {item["note"]} |\n'
     text += '\n## Порядок чтения\n\nОбзор 01–02; компоненты 03–05; данные и доверие 06–08; операции 09–15; данные, сеть и отказы 16–18; цель и разрывы 19–20; завершение и угрозы 21–22.\n\n'
     text += 'Исходные файлы указаны в подвале каждого листа. Модель БД показывает логические связи, а состояния устройства — сценарии, не значения одного поля. `../SOLUTION.drawio` сохранён как отдельная историческая модель целевого решения.\n\n'
-    text += '## Генерация и экспорт\n\n`python3 tools/diagram/architecture_atlas.py` пересоздаёт атлас и эту инструкцию. Отдельные копии страниц и экспорты в репозитории не хранятся. Для экспорта нужен draw.io Desktop: `python3 tools/diagram/export_architecture.py /tmp/yakor-preview --format png`. Для одного листа добавь `--page 1`. SVG можно получить с `--format svg`.\n'
+    text += '## Генерация и экспорт\n\n`python3 tools/diagram/architecture_atlas.py` пересоздаёт атлас и эту инструкцию. Отдельные копии страниц и экспорты в репозитории не хранятся. Для экспорта нужен draw.io Desktop: `python3 tools/diagram/export_architecture.py /tmp/poa-preview --format png`. Для одного листа добавь `--page 1`. SVG можно получить с `--format svg`.\n'
     (OUT / 'README.md').write_text(text)
     print(f'Схем: {len(PAGES)}; блоков: {nodes}; соединений: {edges}. XML и источники проверены.')
 

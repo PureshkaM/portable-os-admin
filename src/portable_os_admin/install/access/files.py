@@ -106,7 +106,7 @@ RestartSec=5
 def autostart_entry() -> str:
     return """[Desktop Entry]
 Type=Application
-Name=Нить — подключение
+Name=Подключение к рабочему месту
 Exec=/usr/bin/python3 /usr/lib/poa-access/poa_connect.py
 NoDisplay=true
 X-GNOME-Autostart-enabled=true

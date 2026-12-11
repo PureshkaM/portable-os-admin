@@ -1,7 +1,7 @@
 Name:           portable-os-admin
 Version:        1.2.0
 Release:        4%{?dist}
-Summary:        Ткач — приложение администратора системы «Шлейф»
+Summary:        Приложение администратора переносных устройств
 
 License:        MIT
 URL:            https://github.com/PureshkaM/portable-os-admin
@@ -94,9 +94,9 @@ mkdir -p %{buildroot}/usr/share/applications
 cat > %{buildroot}/usr/share/applications/portable-os-admin.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Ткач
+Name=Администрирование переносных устройств
 GenericName=Администрирование переносных устройств
-Comment=Система «Шлейф»: создание и обслуживание устройств «Нить» с шифрованием LUKS
+Comment=Создание и обслуживание переносных устройств с шифрованием LUKS
 Exec=portable-os-admin
 Icon=utilities-terminal
 Terminal=false
