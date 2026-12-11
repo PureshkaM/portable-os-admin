@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Выборочный отзыв доступа</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f8f3;color:#193743;font:clamp(16px,1.8vw,23px)/1.44 Arial,sans-serif}
+main{width:min(1160px,93%);margin:4vh auto}header{font-weight:bold;color:#12695d}h1{font-size:clamp(29px,4.3vw,60px);line-height:1.04;margin:.48em 0 .45em;letter-spacing:-.03em}p{margin:.5em 0}#context{color:#485f68}.board{display:grid;grid-template-columns:1fr 1fr;gap:3vw;margin:4vh 0 2.5vh}
+article{border-top:5px solid #006c60;background:white;padding:2vw;min-height:17vh}article.off{border-color:#a34a3b}h2{font-size:1.2em;margin:0 0 .7em}article p{font-size:1.04em}#outcome{font-size:1.1em;font-weight:600;min-height:3em}footer{display:flex;align-items:center;justify-content:space-between;gap:1em;margin-top:3vh}button{background:#063f3d;color:#fff;border:0;border-radius:6px;padding:.7em 1.15em;font:inherit;cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid #bf7733;outline-offset:3px}#prev{color:#234653;background:transparent;border:1px solid #aeb9b5}button:disabled{opacity:.35}small,details{font-size:.76em;color:#49626b}details{margin-top:3vh}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:650px){.board{grid-template-columns:1fr;gap:12px}article{min-height:0;padding:16px}main{margin:20px auto}footer{flex-wrap:wrap}}
+</style>
+<main><header>Воспроизведение опыта с локальным сервером</header><h1>Выборочный отзыв доступа</h1>
+<p id="context"></p><section class="board"><article id="a"><h2>Рабочее место А</h2><p id="av"></p></article><article id="b"><h2>Рабочее место Б</h2><p id="bv"></p></article></section>
+<p id="outcome" aria-live="polite"></p><footer><small id="step"></small><div><button id="prev">Назад</button> <button id="next"></button></div></footer>
+<details><summary>Что проверялось</summary><p>Запись ответов сервера приложения при работе с временной базой и тестовой учётной записью. После удаления одного назначения клиент запросил продление допуска, затем выполнил повторный вход с MFA и выбрал второе место. Этот опыт проверяет решения сервера. Измерения рабочего трафика RDP приведены отдельно в презентации.</p><pre id="trace"></pre></details>
+</main><script>
+const run={"before": ["alpha", "beta"], "selected": "alpha", "admin_status": 200, "renew_status": 409, "renew_reason": "assignment_changed", "after": ["beta"], "second_selected": "beta"};
+const labels={alpha:"А",beta:"Б"};
+const stages=[
+ {ctx:"Сотрудник прошёл MFA. Ему назначены два рабочих места.",a:"Допуск выдан",b:"Доступно для выбора",result:"Сервер выдал допуск к месту "+labels[run.selected]+".",next:"Показать отзыв места А",trace:"Каталог: "+run.before.map(id=>labels[id]).join(", ")+"\nВыбранное место: "+labels[run.selected]},
+ {ctx:"Администратор удалил назначение А. Клиент запросил продление прежнего допуска.",a:"Продление отклонено",b:"Назначение сохранено",result:"Сервер обнаружил изменение назначения и отклонил запрос клиента.",next:"Показать повторный вход",trace:"Изменение назначений: HTTP "+run.admin_status+"\nПродление: HTTP "+run.renew_status+" · "+run.renew_reason},
+ {ctx:"Сотрудник повторно прошёл MFA и запросил актуальный каталог.",a:"Отсутствует в каталоге",b:"Допуск выдан",result:"В каталоге осталось место "+labels[run.second_selected]+". Сервер выдал к нему новый допуск.",next:"Повторить показ",trace:"Каталог после MFA: "+run.after.map(id=>labels[id]).join(", ")+"\nВыбранное место: "+labels[run.second_selected]}
+];
+const get=id=>document.getElementById(id);let pos=0;
+function show(){const s=stages[pos];get("context").textContent=s.ctx;get("av").textContent=s.a;get("bv").textContent=s.b;get("a").classList.toggle("off",pos>0);get("outcome").textContent=s.result;get("next").textContent=s.next;get("prev").disabled=pos===0;get("step").textContent="Шаг "+(pos+1)+" из "+stages.length;get("trace").textContent=s.trace;}
+get("next").onclick=()=>{pos=(pos+1)%stages.length;show()};get("prev").onclick=()=>{pos=Math.max(0,pos-1);show()};document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")get("next").click();if(e.key==="ArrowLeft")get("prev").click()});show();
+</script></html>
