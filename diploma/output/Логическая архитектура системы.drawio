@@ -5,7 +5,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="head" vertex="1" parent="1" value="Архитектура системы «Якорь». Диаграмма компонентов" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontFamily=Times New Roman;fontStyle=1;fontSize=23;">
+        <mxCell id="head" vertex="1" parent="1" value="Целевая архитектура системы «Якорь». Диаграмма компонентов" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontFamily=Times New Roman;fontStyle=1;fontSize=23;">
           <mxGeometry x="20" y="8" width="1337" height="37" as="geometry" />
         </mxCell>
         <mxCell id="adm" vertex="1" parent="1" value="" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;container=1;collapsible=0;">
@@ -44,8 +44,8 @@
         <mxCell id="adminapp-desc" vertex="1" parent="adminapp" value="Подготовка и выдача носителя. Оформление&#10;назначений, изменение и отзыв доступа." style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=14;">
           <mxGeometry x="6" y="49" width="416" height="59" as="geometry" />
         </mxCell>
-        <mxCell id="adm-store" vertex="1" parent="adm" value="«artifact»&#10;Контейнер администратора&#10;Карточки выдачи и ключи" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;shape=note;size=9;fontSize=15;">
-          <mxGeometry x="26" y="257" width="426" height="73" as="geometry" />
+        <mxCell id="adm-store" vertex="1" parent="srv" value="«artifact»&#10;Зашифрованный контейнер&#10;администратора" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;shape=note;size=9;fontSize=15;">
+          <mxGeometry x="395" y="153" width="214" height="78" as="geometry" />
         </mxCell>
         <mxCell id="svc" vertex="1" parent="srv" value="" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;container=1;collapsible=0;">
           <mxGeometry x="23" y="78" width="288" height="111" as="geometry" />
@@ -136,15 +136,14 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="sf" edge="1" parent="1" source="svc" target="release" style="edgeStyle=none;rounded=0;strokeWidth=1.2;strokeColor=#000000;endArrow=open;startArrow=none;endSize=9;startSize=9;dashed=1;exitX=1;exitY=0.72;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+        <mxCell id="sf" edge="1" parent="1" source="svc" target="release" style="edgeStyle=none;rounded=0;strokeWidth=1.2;strokeColor=#000000;endArrow=open;startArrow=none;endSize=9;startSize=9;dashed=1;exitX=0.91;exitY=1;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
           <mxGeometry as="geometry" relative="1">
-            <Array as="points">
-              <mxPoint x="1060" y="226.92" />
-              <mxPoint x="1060" y="353" />
+            <Array>
+              <mxPoint x="988.08" y="353" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="av" edge="1" parent="1" source="adminapp" target="adm-store" style="edgeStyle=none;rounded=0;strokeWidth=1.2;strokeColor=#000000;endArrow=open;startArrow=none;endSize=9;startSize=9;dashed=1;exitX=0.52;exitY=1;exitPerimeter=0;entryX=0.52;entryY=0;entryPerimeter=0;">
+        <mxCell id="av" edge="1" parent="1" source="svc" target="adm-store" style="edgeStyle=none;rounded=0;strokeWidth=1.2;strokeColor=#000000;endArrow=open;startArrow=none;endSize=9;startSize=9;dashed=1;exitX=1;exitY=0.95;exitPerimeter=0;entryX=0;entryY=0.38;entryPerimeter=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
         <mxCell id="as" edge="1" parent="1" source="adminapp" target="svc" style="edgeStyle=none;rounded=0;strokeWidth=1.2;strokeColor=#000000;endArrow=open;startArrow=none;endSize=9;startSize=9;dashed=1;exitX=1;exitY=0.53;exitPerimeter=0;entryX=0;entryY=0.53;entryPerimeter=0;">
@@ -199,11 +198,11 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="areads" vertex="1" parent="1" value="Читает и сохраняет&#10;данные выдачи" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
-          <mxGeometry x="321" y="267" width="172" height="46" as="geometry" />
+        <mxCell id="areads" vertex="1" parent="1" value="Открывает контейнер и работает с его содержимым локально.&#10;На сервер передаётся зашифрованный контейнер." style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
+          <mxGeometry x="83" y="280" width="428" height="84" as="geometry" />
         </mxCell>
-        <mxCell id="aset" vertex="1" parent="1" value="Передаёт назначения&#10;и решения об отзыве" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
-          <mxGeometry x="551" y="151" width="146" height="46" as="geometry" />
+        <mxCell id="aset" vertex="1" parent="1" value="Получает и сохраняет&#10;контейнер, передаёт&#10;назначения и решения" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
+          <mxGeometry x="546" y="119" width="154" height="77" as="geometry" />
         </mxCell>
         <mxCell id="write" vertex="1" parent="1" value="Записывает и персонализирует" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
           <mxGeometry x="33" y="453" width="200" height="39" as="geometry" />
@@ -211,8 +210,8 @@
         <mxCell id="records" vertex="1" parent="1" value="Чтение&#10;и запись" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
           <mxGeometry x="1017" y="134" width="78" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="files" vertex="1" parent="1" value="Публикация&#10;и чтение" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
-          <mxGeometry x="1065" y="269" width="137" height="32" as="geometry" />
+        <mxCell id="files" vertex="1" parent="1" value="Хранение файлов" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
+          <mxGeometry x="995" y="326" width="103" height="25" as="geometry" />
         </mxCell>
         <mxCell id="leases" vertex="1" parent="1" value="Запрос и продление допуска,&#10;получение обновлений" style="fontFamily=Arial;fontSize=15;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;whiteSpace=wrap;text;fillColor=none;strokeColor=none;spacing=0;fontSize=13;">
           <mxGeometry x="616" y="443" width="237" height="39" as="geometry" />
