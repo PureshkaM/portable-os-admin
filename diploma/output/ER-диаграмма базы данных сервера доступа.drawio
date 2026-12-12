@@ -1,0 +1,251 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram name="Сущности и связи" id="view">
+    <mxGraphModel page="1" pageScale="1" pageWidth="1600" pageHeight="1640" grid="0" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:33px&quot;&gt;&lt;b&gt;Сущности и связи базы данных сервера доступа&lt;/b&gt;&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="14" width="1540" height="43" />
+        </mxCell>
+        <mxCell id="sub" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:19px&quot;&gt;Текущая модель данных «Якоря»  •  состав таблиц и их логические связи&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="62" width="1540" height="27" />
+        </mxCell>
+        <mxCell id="releases" value="&lt;font face=&quot;Courier New&quot; color=&quot;#12665E&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;releases&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Опубликованные выпуски&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   distribution, serial&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;files · published_at&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#E8F4F0;strokeColor=#12665E;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="141" width="400" height="100" />
+        </mxCell>
+        <mxCell id="distributions" value="&lt;font face=&quot;Courier New&quot; color=&quot;#12665E&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;distributions&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Семейства выпусков&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;family · arch · layout&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;min_serial&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#E8F4F0;strokeColor=#12665E;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="555" y="141" width="420" height="122" />
+        </mxCell>
+        <mxCell id="groups" value="&lt;font face=&quot;Courier New&quot; color=&quot;#12665E&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;groups&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Группы и наследование политики&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;parent · distribution · allow_vm&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#E8F4F0;strokeColor=#12665E;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="141" width="400" height="100" />
+        </mxCell>
+        <mxCell id="rrelease" edge="1" parent="1" source="distributions" target="releases" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="495" y="202" />
+              <mxPoint x="495" y="191" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rdist" edge="1" parent="1" source="distributions" target="groups" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.41;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1055" y="191" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rparent" edge="1" parent="1" source="groups" target="groups" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0.63;exitY=0;exitPerimeter=0;entryX=0.93;entryY=0;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1377" y="112" />
+              <mxPoint x="1497" y="112" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="groupref" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:13px&quot;&gt;parent → id&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1250" y="92" width="245" height="20" />
+        </mxCell>
+        <mxCell id="e1" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:13px&quot;&gt;выпуски&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="430" y="152" width="125" height="34" />
+        </mxCell>
+        <mxCell id="e2" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:13px&quot;&gt;distribution&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="976" y="153" width="148" height="34" />
+        </mxCell>
+        <mxCell id="media" value="&lt;font face=&quot;Courier New&quot; color=&quot;#12665E&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;media&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Реестр персональных носителей&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;owner · state · counter&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;updated_at · last_seen&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;device_key · alg · assignment_key&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;version · machine&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;blocked · group_id&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#E8F4F0;strokeColor=#12665E;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="594" y="650" width="375" height="188" />
+        </mxCell>
+        <mxCell id="rgroup" edge="1" parent="1" source="groups" target="media" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0.24;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1221" y="290" />
+              <mxPoint x="781.5" y="290" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;group_id → groups.id&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="832" y="257" width="286" height="24" />
+        </mxCell>
+        <mxCell id="admin_counters" value="&lt;font face=&quot;Courier New&quot; color=&quot;#12665E&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;admin_counters&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Счетчик команд администратора&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   key_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;counter&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#E8F4F0;strokeColor=#12665E;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="594" y="1171" width="375" height="100" />
+        </mxCell>
+        <mxCell id="radmin" edge="1" parent="1" source="admin_counters" target="media" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0.5;exitY=0;exitPerimeter=0;entryX=0.5;entryY=1;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="own" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:15px&quot;&gt;owner и key_id — отпечаток ключа администратора&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="793" y="966" width="165" height="83" />
+        </mxCell>
+        <mxCell id="access" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;access&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Состояние аутентификации&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;totp · last_step · activated&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;link_c · link_p&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;fails · dst · events_acked&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="330" width="437" height="144" />
+        </mxCell>
+        <mxCell id="r_access" edge="1" parent="1" source="media" target="access" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToOne;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.08;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="564" y="665.04" />
+              <mxPoint x="564" y="402.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="activations" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;activations&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Выданные подтверждения привязки&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   code_hash&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;media_id · expires · used_by&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;issued_at&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="525" width="437" height="122" />
+        </mxCell>
+        <mxCell id="r_activations" edge="1" parent="1" source="media" target="activations" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.24;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="538" y="695.12" />
+              <mxPoint x="538" y="586.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="link_history" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;link_history&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;История звеньев идентичности&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id, h&lt;/b&gt;&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="705" width="437" height="78" />
+        </mxCell>
+        <mxCell id="r_link_history" edge="1" parent="1" source="media" target="link_history" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.41;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="502" y="727.08" />
+              <mxPoint x="502" y="744.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nonces3" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;nonces3&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Одноразовые вызовы службы доступа&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   nonce&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;media_id · expires&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="865" width="437" height="100" />
+        </mxCell>
+        <mxCell id="r_nonces3" edge="1" parent="1" source="media" target="nonces3" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.58;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="502" y="759.04" />
+              <mxPoint x="502" y="915.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nonces" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;nonces&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Принятые запросы состояния носителя&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id, nonce&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;seen_at&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="1025" width="437" height="100" />
+        </mxCell>
+        <mxCell id="r_nonces" edge="1" parent="1" source="media" target="nonces" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.75;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="537" y="791.0" />
+              <mxPoint x="537" y="1075.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="certs" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;certs&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Сертификаты стендового шлюза&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   serial&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;media_id · not_after · revoked_at&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="30" y="1180" width="437" height="100" />
+        </mxCell>
+        <mxCell id="r_certs" edge="1" parent="1" source="media" target="certs" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=0;exitY=0.93;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="563" y="824.84" />
+              <mxPoint x="563" y="1230.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="employee_sessions" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;employee_sessions&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Служебный сеанс и допуск по носителю&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;session_id · mfa_until · media_counter&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;status · generation · target_id&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;revision · lease_until&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="330" width="407" height="144" />
+        </mxCell>
+        <mxCell id="r_employee_sessions" edge="1" parent="1" source="media" target="employee_sessions" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToOne;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.08;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="999" y="665.04" />
+              <mxPoint x="999" y="402.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="work_assignments" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;work_assignments&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Защищенный пакет назначений&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;version · bundle&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="525" width="407" height="100" />
+        </mxCell>
+        <mxCell id="r_work_assignments" edge="1" parent="1" source="media" target="work_assignments" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToOne;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.24;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1023" y="695.12" />
+              <mxPoint x="1023" y="575.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="targets" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;targets&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Карточки прежнего формата&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id, target_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;spec&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="705" width="407" height="100" />
+        </mxCell>
+        <mxCell id="r_targets" edge="1" parent="1" source="media" target="targets" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.41;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1063" y="727.08" />
+              <mxPoint x="1063" y="755.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="target_versions" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;target_versions&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Версии карточек прежнего формата&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id, target_id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;version&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="865" width="407" height="100" />
+        </mxCell>
+        <mxCell id="r_target_versions" edge="1" parent="1" source="media" target="target_versions" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.58;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1063" y="759.04" />
+              <mxPoint x="1063" y="915.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="device_events" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;device_events&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Принятые события носителя&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   media_id, seq&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;code · t · boot · params · received&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="1025" width="407" height="100" />
+        </mxCell>
+        <mxCell id="r_device_events" edge="1" parent="1" source="media" target="device_events" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERmandOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.75;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1023" y="791.0" />
+              <mxPoint x="1023" y="1075.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="server_log" value="&lt;font face=&quot;Courier New&quot; color=&quot;#265A78&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;server_log&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Собственные события службы доступа&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;PK   id&lt;/b&gt;&lt;/font&gt;&lt;br/&gt;&lt;font face=&quot;Courier New&quot; color=&quot;#183448&quot; style=&quot;font-size:15px&quot;&gt;t · kind · media_id · detail&lt;/font&gt;" style="rounded=1;arcSize=5;html=1;whiteSpace=wrap;align=left;spacingLeft=12;spacingRight=5;verticalAlign=middle;fillColor=#F1F7F9;strokeColor=#265A78;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1125" y="1180" width="407" height="100" />
+        </mxCell>
+        <mxCell id="r_server_log" edge="1" parent="1" source="media" target="server_log" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToMany;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.93;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="999" y="824.84" />
+              <mxPoint x="999" y="1230.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rlegacy" edge="1" parent="1" source="targets" target="target_versions" style="edgeStyle=none;rounded=0;html=1;strokeColor=#436A77;strokeWidth=1.65;endArrow=ERzeroToOne;startArrow=ERzeroToOne;endSize=9;startSize=9;endFill=1;startFill=1;dashed=0;exitX=1;exitY=0.58;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1560" y="763" />
+              <mxPoint x="1560" y="915" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legacy" value="&lt;font face=&quot;Arial&quot; color=&quot;#536370&quot; style=&quot;font-size:14px&quot;&gt;Сопоставление по (media_id, target_id)&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1127" y="819" width="392" height="28" />
+        </mxCell>
+        <mxCell id="hint" value="&lt;font face=&quot;Arial&quot; color=&quot;#265A78&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;АУТЕНТИФИКАЦИЯ И СВЯЗЬ&lt;/b&gt;&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="37" y="281" width="490" height="30" />
+        </mxCell>
+        <mxCell id="hi2" value="&lt;font face=&quot;Arial&quot; color=&quot;#265A78&quot; style=&quot;font-size:15px&quot;&gt;&lt;b&gt;НАЗНАЧЕНИЯ И ЖУРНАЛЫ&lt;/b&gt;&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1128" y="291" width="424" height="28" />
+        </mxCell>
+        <mxCell id="rules" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:21px&quot;&gt;&lt;b&gt;Как читать схему&lt;/b&gt;&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1311" width="1510" height="32" />
+        </mxCell>
+        <mxCell id="n0" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;PK — первичный ключ. Два поля на строке PK составляют один ключ. Линии показывают связи по значениям полей. Ограничения внешнего ключа в схеме не объявлены.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1354" width="1525" height="33" />
+        </mxCell>
+        <mxCell id="n1" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;Кратность у конца линии: две черты — ровно одна запись. Кружок и черта — ноль или одна. Кружок и развилка — ноль или много.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1391" width="1525" height="33" />
+        </mxCell>
+        <mxCell id="n2" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;Если не указано иное, дочерняя запись связана с media по media_id. Вызов nonces3 может быть выдан неизвестному носителю. Событие server_log может не относиться к носителю.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1428" width="1525" height="33" />
+        </mxCell>
+        <mxCell id="n3" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;activations.used_by хранит идентификатор того же носителя после использования. Версия target_versions может сохраниться после удаления карточки targets.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1465" width="1525" height="33" />
+        </mxCell>
+        <mxCell id="n4" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;Для новых носителей карточки входят в work_assignments.bundle. Выбранная карточка отражается в employee_sessions.target_id. В прежнем формате карточки находятся в targets.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1502" width="1525" height="33" />
+        </mxCell>
+        <mxCell id="n5" value="&lt;font face=&quot;Arial&quot; color=&quot;#183448&quot; style=&quot;font-size:16px&quot;&gt;ФИО получателя и ключи администратора учитываются вне этой БД. В одном из вариантов хранения у device_events дополнительно есть служебный номер id для выдачи записей по порядку.&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacing=0;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="32" y="1539" width="1525" height="33" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
