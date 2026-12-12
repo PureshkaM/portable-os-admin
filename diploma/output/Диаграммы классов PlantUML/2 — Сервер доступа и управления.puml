@@ -1,0 +1,213 @@
+@startuml
+left to right direction
+hide circle
+hide empty members
+skinparam monochrome true
+skinparam shadowing false
+skinparam classBackgroundColor white
+skinparam packageBackgroundColor white
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam nodesep 32
+skinparam ranksep 48
+title Сервер доступа и управления
+
+package "Внешние клиенты" {
+  ' admin/access_client.py · AccessClient; admin/revocation_client.py
+  class "Клиент администратора" as ApiA <<внешняя сторона>> {
+  }
+  ' install/access/runtime/poa_client.py · Client
+  class "Клиент носителя" as ApiU <<внешняя сторона>> {
+  }
+}
+
+package "Приём запросов и проверка полномочий" {
+  ' poa-revocation-server.py · Handler
+  class "Обработчик запросов" as Router <<класс>> {
+    - ключи администраторов
+    - хранилище и секреты службы
+    + проверка подписи команды()
+    + маршрутизация запросов()
+  }
+  ' poa_access/v3.py · admin_command, admin_upload, _cmd_targets, _cmd_activation
+  class "Административные операции" as AdminOps <<функции модуля>> {
+    - счётчик команд
+    - объект и версия операции
+    + изменение назначений()
+    + выдача активации()
+    + назначение и публикация выпуска()
+  }
+  ' poa-revocation-server.py · Database.record_of/put/remember_contact
+  class "Учёт состояния носителя" as StateAPI <<класс>> {
+    - идентичность и счётчик
+    + чтение карточки()
+    + регистрация состояния()
+    + фиксация обращения()
+  }
+  ' Ф3, Ф5, Ф6, Ф8, Ф9.2; расширение Store и admin_command
+  class "Реестр прав и полномочий" as Policy <<проект>> {
+    - сотрудник, ресурс и статус права
+    - операция, объект, область чтения
+    + проверка права по объекту()
+    + отзыв права или ключа()
+    + перевыпуск по действующим правам()
+  }
+}
+
+package "Вход и действующее подключение" {
+  ' poa_access/v3.py · activate/session/confirm/authenticate; poa_access/totp.py
+  class "Активация и вход" as Login <<функции модуля>> {
+    - вызов, носитель, фактор
+    + проверка подписи и фактора()
+    + подтверждение входа()
+  }
+  ' Ф2.2; доработка activate/confirm/_cmd_activation
+  class "Управление привязкой фактора" as Binding <<проект>> {
+    - носитель и учётная запись
+    - состояние операции и фактора
+    + фиксация привязки и погашение()
+    + повторное получение результата()
+    + замена фактора и отзыв сеансов()
+  }
+  ' poa_access/v3.py · _selection, select_target, renew, release_selection
+  class "Управление допусками" as Lease <<функции модуля>> {
+    - выбранное назначение
+    - версия и предельный срок
+    + выбор назначения()
+    + проверка и продление допуска()
+    + освобождение допуска()
+  }
+  ' poa_access/v3.py · signed_grant, _selection; контракт Ф3.4
+  class "Подписанный допуск" as Grant <<данные>> {
+    - носитель и служебный сеанс
+    - ресурс, ревизия, поколение, срок
+  }
+  ' Store.media; таблица media
+  class "Карточка носителя" as Device <<запись>> {
+    - идентичность и ключи
+    - администратор, группа, статус
+  }
+  ' Store.access; таблица access
+  class "Состояние аутентификации" as Factor <<запись>> {
+    - идентичность носителя
+    - секрет фактора, шаг, попытки
+  }
+  ' v3._selection; таблица employee_sessions
+  class "Служебный сеанс" as Sess <<запись>> {
+    - идентичность, сеанс, срок входа
+    - ресурс, ревизия, срок допуска
+  }
+  ' poa_access/assignment.py · verify_bundle/verify_manifest; work_assignments
+  class "Защищённое назначение" as Packet <<данные>> {
+    - носитель и версия описи
+    - подпись, зашифрованные пакеты
+    + проверка описи и получателя()
+  }
+}
+
+package "Хранение, аудит и восстановление" {
+  ' poa_access/store.py · Store.tx/consume_nonce/log
+  class "Хранилище доступа" as Store <<класс>> {
+    - адаптер базы данных
+    + открытие транзакции()
+    + проверка одноразового вызова()
+    + запись события()
+  }
+  ' poa_access/db.py · Database.tx
+  class "Адаптер базы данных" as DB <<класс>> {
+    - источник данных и роль
+    + открытие транзакции()
+  }
+  ' poa_access/db.py · Connection.execute/columns/ddl
+  class "Соединение транзакции" as Tx <<класс>> {
+    - соединение с базой
+    + исполнение запроса()
+    + чтение схемы()
+  }
+  ' poa_access/secrets_store.py · ServerSecrets.seal/unseal
+  class "Секреты службы" as Keys <<класс>> {
+    - ключ подписи допуска
+    - ключ защиты серверных данных
+    + шифрование()
+    + расшифрование()
+  }
+  ' poa_access/v3.py · events/_cmd_log; poa_access/store.py · Store.log
+  class "Приём и чтение событий" as Audit <<функции модуля>> {
+    - источник и номер события
+    - отметки события и приёма
+    + приём очереди()
+    + подтверждение доставки()
+    + выборка записей()
+  }
+  ' poa_access/v3.py · admin_upload/_cmd_release/release_file; Store.latest_release
+  class "Публикация выпусков" as Catalog <<функции модуля>> {
+    - идентификатор и версия выпуска
+    - подписанное описание
+    + приём файлов выпуска()
+    + выдача описания и образа()
+  }
+  ' docs/architecture/TARGET.md § 3, 9; сервер не получает ключ открытия
+  class "Хранилище контейнеров" as Vault <<проект>> {
+    - владелец и версия
+    - зашифрованный контейнер
+    + приём шифротекста()
+    + выдача по полномочиям()
+  }
+  ' Ф10.1–Ф10.2, Н4, Н8
+  class "Восстановление серверного состояния" as ServerRecovery <<проект>> {
+    - защищённая копия
+    - независимое подтверждение актуальности
+    + проверка происхождения копии()
+    + сверка отзывов, факторов и прав()
+    + разрешение возобновления допуска()
+  }
+}
+
+ApiA ..> Router
+ApiU ..> Router
+Router ..> Login
+Router ..> Lease
+Router ..> AdminOps
+Router --> StateAPI
+Router --> Store
+Router --> Keys
+AdminOps ..> Policy
+AdminOps ..> Vault
+AdminOps ..> Packet
+AdminOps ..> Catalog
+Router ..> Catalog
+Catalog ..> Store
+AdminOps ..> Binding
+AdminOps ..> Audit
+Login ..> Binding
+Login ..> Keys
+Login ..> Store
+Login ..> Factor
+Binding ..> Sess
+Lease ..> Sess
+Lease ..> Grant
+Lease ..> Policy
+Lease ..> Packet
+Lease ..> Store
+Lease ..> Keys
+StateAPI ..> Device
+StateAPI --> DB
+Store --> DB
+DB ..> Tx
+Store ..> Device
+Store ..> Factor
+Audit ..> Store
+Audit ..> Policy
+ServerRecovery ..> Store
+ServerRecovery ..> Policy
+Device "1" -- "0..1" Factor
+Device "1" -- "0..1" Sess
+Device "1" -- "0..1" Packet
+
+legend bottom left
+«Функции модуля» — группа операций существующего программного модуля. «Запись» — сохраняемое состояние. «Проект» — целевая доработка.
+Административная команда оформляет отзыв. Служба прекращает выдачу и продление допусков. Фактический рабочий обмен закрывает служба на носителе.
+Постоянный контейнер хранится зашифрованным. Ключ его открытия остаётся на стороне администратора.
+endlegend
+@enduml
