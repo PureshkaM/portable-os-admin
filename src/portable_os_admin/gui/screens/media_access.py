@@ -4,8 +4,7 @@
 
 * выдаёт код активации -- он показывается один раз и передаётся пользователю
   другим каналом, не вместе с носителем;
-* задаёт рабочие места: тип (RDP, VNC), адрес, порт, пользователь, домен,
-  отпечаток (сертификат RDP, CA VNC), нужна ли смарт-карта, профиль OpenVPN;
+* задаёт параметры RDP/VNC и профиль VPN либо сервер RuDesktop и начальный ID;
 * снимает блокировку (после клона или исчерпанных попыток TOTP);
 * видит события носителя с сервера, уже расшифрованные.
 
@@ -22,11 +21,14 @@ from ...admin import access_actions
 from .. import theme
 from ..widgets import Column, data_table, run_in_background
 
-from ...install.access.runtime.poa_assignment import DIRECT, EXTERNAL_OPENVPN
+from ...install.access.runtime.poa_assignment import (
+    DIRECT, EXTERNAL_OPENVPN, PUBLIC_RUDESKTOP, AssignmentError, rudesktop_server,
+)
 
 LEGACY_LABEL = "Ранее настроенный VPN"
 ROUTES = {None: LEGACY_LABEL, EXTERNAL_OPENVPN: "OpenVPN организации", DIRECT: "Без VPN"}
 TYPES = ("rdp", "vnc", "rudesktop")
+CLIENT_NAMES = {"rdp": "RDP", "vnc": "VNC", "rudesktop": "RuDesktop"}
 DEFAULT_PORTS = {"rdp": 3389, "vnc": 5900}
 COLUMNS = (
     Column("name", "Имя", 160, 100, stretch=True),
@@ -121,6 +123,9 @@ class AccessTab:
         for target in self.targets:
             target = {**target, "route": ROUTES[target.get("transport", EXTERNAL_OPENVPN if "openvpn" in target else None)],
                       "host": target.get("peer_id", target.get("host", ""))}
+            if target["type"] == "rudesktop" and target.get("server"):
+                target["host"] = f'{target["peer_id"]} @ {target["server"]}' if target["peer_id"] else target["server"]
+            target["type"] = CLIENT_NAMES.get(target["type"], target["type"])
             self.tree.insert("", "end", values=[
                 target.get(c.key, "") if c.key != "smartcard" else ("да" if target.get(c.key) else "")
                 for c in COLUMNS])
@@ -200,57 +205,68 @@ class TargetDialog(tk.Toplevel):
         self.peer_id = tk.StringVar(value=target.get("peer_id", ""))
         form = ttk.Frame(self, padding=theme.SPACE_SM)
         form.pack(fill="both", expand=True)
-        labels = (("name", "Имя"), ("type", "Рабочий клиент"), ("host", "Адрес"), ("port", "Порт"),
-                  ("user", "Пользователь"), ("domain", "Домен"),
-                  ("pin", "Отпечаток SHA-256 для RDP или сертификат CA в PEM для VNC"))
-        for row, (key, title) in enumerate(labels):
-            ttk.Label(form, text=title).grid(row=row, column=0, sticky="w")
-            if key == "type":
-                widget = ttk.Combobox(form, textvariable=self.vars[key], values=TYPES if allow_openvpn else TYPES[:2],
-                                      state="readonly", width=8)
-                widget.bind("<<ComboboxSelected>>", self._default_port)
-            else:
-                widget = ttk.Entry(form, textvariable=self.vars[key], width=48)
-            self.fields[key] = widget
-            widget.grid(row=row, column=1, sticky="we", pady=2)
-            if key == "pin":
-                ttk.Button(form, text="Из файла…", command=self._pin_from_file).grid(
-                    row=row, column=2, sticky="w", padx=(theme.SPACE_XS, 0))
-        ttk.Checkbutton(form, text="Вход по смарт-карте (токен рабочего места)",
-                        variable=self.smartcard).grid(row=len(labels), column=1, sticky="w")
-        ttk.Checkbutton(form, text="RDP без NLA (сервер xrdp)",
-                        variable=self.tls_only).grid(row=len(labels) + 1, column=1, sticky="w")
-        vpn_row = len(labels) + 2
+        ttk.Label(form, text="Имя рабочего места").grid(row=0, column=0, sticky="w")
+        ttk.Entry(form, textvariable=self.vars["name"], width=48).grid(row=0, column=1, sticky="we")
+        ttk.Label(form, text="Рабочий клиент").grid(row=1, column=0, sticky="w")
+        self.client_name = tk.StringVar(value=CLIENT_NAMES[self.vars["type"].get()])
+        self.client_selector = ttk.Combobox(form, textvariable=self.client_name, state="readonly", width=16,
+                                            values=[CLIENT_NAMES[k] for k in (TYPES if allow_openvpn else TYPES[:2])])
+        self.client_selector.grid(row=1, column=1, sticky="w")
+        self.client_selector.bind("<<ComboboxSelected>>", self._select_client)
         if allow_openvpn:
-            ttk.Label(form, text="Маршрут").grid(row=vpn_row, column=0, sticky="w")
-            self.route_box = ttk.Combobox(form, textvariable=self.route, values=list(ROUTES.values()),
-                                          state="readonly", width=28)
-            self.route_box.grid(row=vpn_row, column=1, sticky="w")
-            vpn_row += 1
-            ttk.Label(form, text="ID цели RuDesktop").grid(row=vpn_row, column=0, sticky="w")
-            self.peer = ttk.Entry(form, textvariable=self.peer_id, width=24)
-            self.peer.grid(row=vpn_row, column=1, sticky="w")
-            self.policy_note = ttk.Label(form, style="Hint.TLabel", wraplength=theme.TEXT_WRAP)
-            self.policy_note.grid(row=vpn_row + 1, column=1, columnspan=2, sticky="w")
-            vpn_row += 1
-            vpn_row += 1
-            ttk.Label(form, text="Профиль OpenVPN").grid(row=vpn_row, column=0, sticky="w")
-            controls = ttk.Frame(form)
-            controls.grid(row=vpn_row, column=1, columnspan=2, sticky="w")
-            self.openvpn_status = ttk.Label(controls)
-            self.openvpn_status.pack(side="left", padx=(0, theme.SPACE_XS))
-            ttk.Button(controls, text="Из файла…", command=self._openvpn_from_file).pack(side="left")
-            self.openvpn_remove = ttk.Button(controls, text="Удалить профиль", command=self._remove_openvpn)
-            self.openvpn_remove.pack(side="left", padx=(theme.SPACE_XS, 0))
+            ttk.Label(form, text="Маршрут").grid(row=2, column=0, sticky="w")
+            self.route_box = ttk.Combobox(form, textvariable=self.route, state="readonly", width=28)
+            self.route_box.grid(row=2, column=1, sticky="w")
+            self.route_box.bind("<<ComboboxSelected>>", lambda _: self._show_client_fields())
+
+        self.network_fields = ttk.Frame(form)
+        for row, (key, label) in enumerate((("host", "Адрес цели"), ("port", "Порт"), ("user", "Пользователь"),
+                                            ("domain", "Домен"), ("pin", "Отпечаток RDP / CA для VNC"))):
+            ttk.Label(self.network_fields, text=label).grid(row=row, column=0, sticky="w")
+            entry = ttk.Entry(self.network_fields, textvariable=self.vars[key], width=48)
+            entry.grid(row=row, column=1, sticky="we")
+            self.fields[key] = entry
+        ttk.Button(self.network_fields, text="Из файла…", command=self._pin_from_file).grid(row=4, column=2)
+        self.rdp_options = ttk.Frame(form)
+        ttk.Checkbutton(self.rdp_options, text="Вход по смарт-карте", variable=self.smartcard).pack(anchor="w")
+        ttk.Checkbutton(self.rdp_options, text="RDP без NLA (сервер xrdp)", variable=self.tls_only).pack(anchor="w")
+
+        if allow_openvpn:
+            self.direct_fields = ttk.Frame(form)
+            initial_server = "" if target["type"] == "rudesktop" else PUBLIC_RUDESKTOP
+            self.server = tk.StringVar(value=target.get("server", initial_server))
+            for row, (label, var) in enumerate((("Сервер RuDesktop", self.server), ("Начальный ID (необязательно)", self.peer_id))):
+                ttk.Label(self.direct_fields, text=label).grid(row=row, column=0, sticky="w")
+                ttk.Entry(self.direct_fields, textvariable=var, width=40).grid(row=row, column=1, sticky="we")
+            self.always_relay = tk.BooleanVar(value=bool(target.get("always_relay")))
+            self.relay_check = ttk.Checkbutton(self.direct_fields, text="Всегда через ретранслятор RuDesktop",
+                                               variable=self.always_relay)
+            self.relay_check.grid(row=2, column=1, sticky="w")
+            ttk.Label(self.direct_fields, style="Hint.TLabel", wraplength=theme.TEXT_WRAP,
+                      text="Без ID откроется окно RuDesktop для входа в аккаунт и выбора устройства. "
+                           "Права задаются на сервере RuDesktop. При потере связи с «Якорем» "
+                           "весь рабочий обмен закроется в пределах 300 с от последнего допуска. "
+                           "В выпуске носителя требуется Linux-клиент RuDesktop.").grid(
+                               row=3, column=0, columnspan=2, sticky="w")
+            self.vpn_controls = ttk.Frame(form)
+            self.openvpn_status = ttk.Label(self.vpn_controls)
+            self.openvpn_status.pack(side="left")
+            ttk.Button(self.vpn_controls, text="Профиль из файла…", command=self._openvpn_from_file).pack(side="left")
+            self.openvpn_remove = ttk.Button(self.vpn_controls, text="Удалить профиль", command=self._remove_openvpn)
+            self.openvpn_remove.pack(side="left")
             self._show_openvpn_status()
-            vpn_row += 1
         self._show_client_fields()
         self.error = ttk.Label(form, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP)
-        self.error.grid(row=vpn_row, column=0, columnspan=3, sticky="w")
-        ttk.Button(form, text="Готово", command=self._ok).grid(row=vpn_row + 1, column=1, sticky="e")
+        self.error.grid(row=6, column=0, columnspan=2, sticky="w")
+        ttk.Button(form, text="Готово", command=self._ok).grid(row=7, column=1, sticky="e")
+
+    def _select_client(self, _event=None):
+        self.vars["type"].set(self.client_name.get().lower())
+        self._default_port()
 
     def _default_port(self, _event=None) -> None:
         kind = self.vars["type"].get()
+        self.client_name.set(CLIENT_NAMES[kind])
         self.vars["port"].set(str(DEFAULT_PORTS.get(kind, "")))
         if kind == "rudesktop":
             self.route.set(ROUTES[DIRECT])
@@ -262,12 +278,20 @@ class TargetDialog(tk.Toplevel):
         direct = self.vars["type"].get() == "rudesktop"
         for key in ("host", "port", "pin", "domain", "user"):
             self.fields[key].configure(state="disabled" if direct else "normal")
-        if hasattr(self, "peer"):
-            self.peer.configure(state="normal" if direct else "disabled")
-            self.policy_note.configure(text="Можно сохранить назначение. Запуск на общем сервере закрыт "
-                                       "до проверки ограничения по ID и передачи файлов." if direct else "")
+        self.network_fields.grid_remove()
+        self.rdp_options.grid_remove()
+        if not direct:
+            self.network_fields.grid(row=3, column=0, columnspan=2, sticky="we")
+            if self.vars["type"].get() == "rdp":
+                self.rdp_options.grid(row=4, column=0, columnspan=2, sticky="w")
+        if hasattr(self, "route_box"):
             self.route_box.configure(values=[ROUTES[DIRECT]] if direct else [LEGACY_LABEL, ROUTES[EXTERNAL_OPENVPN]])
-
+            self.direct_fields.grid_remove()
+            self.vpn_controls.grid_remove()
+            if direct:
+                self.direct_fields.grid(row=3, column=0, columnspan=2, sticky="we")
+            elif self.route.get() == ROUTES[EXTERNAL_OPENVPN]:
+                self.vpn_controls.grid(row=5, column=0, columnspan=2, sticky="w")
 
     def _pin_from_file(self) -> None:
         """Сертификат CA (VNC) читается из файла. PEM
@@ -322,11 +346,20 @@ class TargetDialog(tk.Toplevel):
         values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
         if values["type"] == "rudesktop":
             peer = self.peer_id.get().strip()
-            if not peer.isascii() or not peer.isdecimal() or len(peer) > 20 or self.route.get() != ROUTES[DIRECT]:
+            invalid_peer = peer and (not peer.isascii() or not peer.isdecimal() or len(peer) > 20)
+            if invalid_peer or self.route.get() != ROUTES[DIRECT]:
                 self.error.configure(text="Укажите числовой ID цели и маршрут без VPN.")
                 return
-            self.on_accept({k: values[k] for k in ("id", "name", "type")} |
-                           {"transport": DIRECT, "peer_id": peer})
+            try:
+                server = rudesktop_server(self.server.get().strip())
+            except AssignmentError:
+                self.error.configure(text="Введите имя сервера или IPv4 и порт от 1 до 65535.")
+                return
+            direct = {k: values[k] for k in ("id", "name", "type")}
+            direct.update(transport=DIRECT, peer_id=peer, server=server)
+            if self.always_relay.get():
+                direct["always_relay"] = True
+            self.on_accept(direct)
             self.destroy()
             return
         if not values["host"] or not values["pin"] or not values["port"].isdigit():

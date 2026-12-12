@@ -202,3 +202,30 @@ def test_gvalue_arrays_are_read_without_iteration():
 
     assert namespace["items"](ValueArray()) == [19, 262]
     assert namespace["items"]([1, 2]) == [1, 2]
+
+
+def test_rudesktop_launches_only_the_fixed_graphical_command():
+    for peer, argv in [("", ["/usr/bin/rudesktop"]), ("234567891", ["/usr/bin/rudesktop", "--connect", "234567891"])]:
+        assert launch.client_command({"type": "rudesktop", "peer_id": peer}) == (argv, False)
+    with pytest.raises(ValueError):
+        launch.client_command({"type": "rudesktop", "peer_id": "--file-transfer"})
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен экран (xvfb-run)")
+def test_rudesktop_disconnect_returns_to_catalog(monkeypatch, connect_module):
+    monkeypatch.setattr(launch, "ask", lambda request, timeout=5: {"authorized": True, "activated": True})
+    window = connect_module.ConnectWindow()
+    calls = []
+
+    def respond(request, done):
+        calls.append(request["cmd"])
+        done({"authenticated": True})
+
+    monkeypatch.setattr(window, "_background", respond)
+    monkeypatch.setattr(window, "_refresh_targets", lambda: calls.append("catalog"))
+    try:
+        window.working = True
+        window._disconnect_rudesktop()
+        assert calls == ["disconnect", "catalog"] and not window.working
+    finally:
+        window.destroy()

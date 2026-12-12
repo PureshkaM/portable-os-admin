@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poa_client  # noqa: E402
 import poa_firewall  # noqa: E402
 import poa_launch  # noqa: E402
+import poa_rudesktop  # noqa: E402
 import poa_routes  # noqa: E402
 import poa_trust  # noqa: E402
 
@@ -347,7 +348,7 @@ class Service:
         elif self.grant:
             state = self.route.state(self)
             if self.route_state == "up" and state != "up":
-                self._invalidate("tunnel_lost")
+                self._invalidate("tunnel_lost" if self.route.uses_vpn else "rudesktop_stopped")
             else:
                 self.route_state = state
 
@@ -455,9 +456,14 @@ class Service:
                 channel.bind("\0" + name)
                 channel.listen(4)
                 argv = ["/usr/bin/python3", "-I", poa_launch.__file__, name, *argv]
+            elif target["type"] == "rudesktop":
+                command.extend(poa_rudesktop.work_options(target["server"], account.pw_uid))
+                argv = ["/usr/bin/python3", "-I", poa_rudesktop.__file__, "--operator", target["server"],
+                        "Y" if target.get("always_relay") else "N", target["peer_id"]]
             else:
                 command.append(f"--setenv=HOME={account.pw_dir}")
-            command.extend(("-p", "StandardOutput=journal",
+            output = "null" if target["type"] == "rudesktop" else "journal"
+            command.extend(("-p", f"StandardOutput={output}",
                             "-p", "StandardError=inherit", "--", *argv))
             proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C"})

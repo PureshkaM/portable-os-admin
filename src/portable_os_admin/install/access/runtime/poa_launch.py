@@ -39,7 +39,10 @@ MESSAGES = {
     "session_expired": "Срок допуска истёк. Введите новый код для входа.",
     "assignment_changed": "Назначение изменилось. Войдите снова.",
     "assignment_invalid": "Не удалось проверить назначение. Обратитесь к администратору.",
-    "rudesktop_policy": "Запуск RuDesktop закрыт до проверки ограничения по ID и передачи файлов.",
+    "rudesktop_config": "Попросите администратора указать сервер RuDesktop и сохранить назначение.",
+    "rudesktop_stopped": "Диспетчер RuDesktop завершился. Рабочая сеть закрыта.",
+    "rudesktop_missing": "Клиент RuDesktop отсутствует в выпуске носителя.",
+    "rudesktop_setup": "Не удалось применить профиль или подготовить сетевой допуск RuDesktop.",
     "vpn_profile": "VPN-профиль или его адреса недоступны. Обратитесь к администратору.",
     "selection_changed": "Выбор рабочего места утратил силу. Повторите вход.",
     "tunnel_lost": "Соединение с VPN прервано. Рабочая сеть закрыта.",
@@ -83,6 +86,11 @@ def client_command(target: dict) -> tuple[list[str], bool]:
     принтеры и USB не пробрасываются (их нет среди ключей -- в FreeRDP 3 они
     выключены по умолчанию), смарт-карта -- только если цель этого требует.
     """
+    if target.get("type") == "rudesktop":
+        peer = target.get("peer_id")
+        if not isinstance(peer, str) or not re.fullmatch(r"[0-9]{0,20}", peer):
+            raise ValueError("Некорректный ID рабочего места RuDesktop")
+        return (["/usr/bin/rudesktop", "--connect", peer] if peer else ["/usr/bin/rudesktop"]), False
     if (not isinstance(target.get("host"), str)
             or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}", target["host"])
             or type(target.get("port")) is not int or not 1 <= target["port"] <= 65535):
@@ -148,6 +156,8 @@ def session_error(kind: str, returncode: int, output: list[str]) -> str:
     for line in reversed(output):
         if line.startswith("POA-ERROR: "):
             return line[len("POA-ERROR: "):]
+    if kind == "rudesktop" and returncode != 0:
+        return "Не удалось открыть рабочее соединение RuDesktop."
     if kind != "rdp":
         return ""
     # systemd-run может вернуть 1 ещё до запуска FreeRDP. Отличаем его

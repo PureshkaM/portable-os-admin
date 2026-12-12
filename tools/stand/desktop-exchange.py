@@ -54,11 +54,19 @@ def target():
         print("frame", timestamp(), frame, flush=True)
         return True
 
+    def receive_key(_window, event):
+        if event.keyval == Gdk.KEY_F8:
+            print("key", timestamp(), flush=True)
+            return True
+        return False
+
+    window.connect("key-press-event", receive_key)
     left.connect("button-press-event", click)
     paint(left, INPUT[0])
     tick()
     GLib.timeout_add(450, tick)
     window.show_all()
+    window.present()
     Gtk.main()
 
 
@@ -98,6 +106,9 @@ def observe(seconds):
             y = min(ys) + (max(ys) - min(ys)) * (3 if phase else 1) // 4
             subprocess.run(["xdotool", "mousemove", str((min(xs) + max(xs)) // 2), str(y),
                             "click", "1"], check=True)
+        # F8 продолжает проверять ввод, даже когда видеокадр уже исчез.
+        subprocess.run(["xdotool", "key", "F8"], check=True)
+        print("attempt", timestamp(), flush=True)
         time.sleep(0.1)
 
 

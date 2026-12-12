@@ -74,16 +74,34 @@ def valid_host(host):
         return all(re.fullmatch(label, part) for part in host.removesuffix(".").split("."))
 
 
+PUBLIC_RUDESKTOP = "1.rz.rudesktop.ru:443"
+
+
+def rudesktop_server(value):
+    """Единственный сервер регистрации. В назначении нет URL, пароля или команды."""
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", value):
+        raise AssignmentError("bad_rudesktop_server")
+    host, sep, port = value.partition(":")
+    if not valid_host(host) or not host[0].isalnum() or (sep and not 1 <= int(port) <= 65535):
+        raise AssignmentError("bad_rudesktop_server")
+    return f"{host.rstrip('.').lower()}:{int(port) if sep else 443}"
+
+
 def checked_target(target):
     if not isinstance(target, dict):
         raise AssignmentError("bad_target")
     if target.get("type") == "rudesktop":
-        if (set(target) != {"id", "name", "type", "peer_id", "transport"}
+        fields = {"id", "name", "type", "peer_id", "transport"}
+        if (set(target) not in (fields, fields | {"server"}, fields | {"server", "always_relay"})
+                or type(target.get("always_relay", False)) is not bool
                 or target["transport"] != DIRECT or not isinstance(target["id"], str)
                 or not ID.fullmatch(target["id"]) or not isinstance(target["name"], str)
                 or len(target["name"]) > 4096 or not isinstance(target["peer_id"], str)
-                or not re.fullmatch(r"[0-9]{1,20}", target["peer_id"])):
+                or not re.fullmatch(r"[0-9]{0,20}", target["peer_id"])
+                or (not target["peer_id"] and "server" not in target)):
             raise AssignmentError("bad_target")
+        if "server" in target:
+            return {**target, "server": rudesktop_server(target["server"])}
         return target.copy()
     if "transport" in target and (target["transport"] != EXTERNAL_OPENVPN or "openvpn" not in target):
         raise AssignmentError("bad_transport")
