@@ -1,18 +1,37 @@
 @startuml
-left to right direction
-hide circle
+top to bottom direction
+' Оформление по рисунку 12 курсового проекта, раздел 4.1.
 hide empty members
-skinparam monochrome true
 skinparam shadowing false
-skinparam classBackgroundColor white
-skinparam packageBackgroundColor white
-skinparam packageStyle rectangle
-skinparam classAttributeIconSize 0
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName Arial
-skinparam nodesep 32
-skinparam ranksep 55
+skinparam defaultFontColor #161616
+skinparam classBackgroundColor #F1F1F1
+skinparam classBorderColor #555555
+skinparam classBorderThickness 0.8
+skinparam classHeaderBackgroundColor #F1F1F1
+skinparam classFontStyle plain
+skinparam classAttributeIconSize 0
+skinparam stereotypeCBackgroundColor #ADD1B2
+skinparam packageStyle rectangle
+skinparam packageBackgroundColor #FFFFFF
+skinparam packageBorderColor #383838
+skinparam packageBorderThickness 1.15
 skinparam packageTitleAlignment center
-title Сервер доступа и управления
+skinparam packageFontStyle bold
+skinparam packageFontSize 15
+skinparam arrowColor #444444
+skinparam arrowThickness 0.85
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 56
+skinparam diagramBorderColor #156082
+skinparam diagramBorderThickness 1
+skinparam padding 3
+skinparam legendBackgroundColor #FFFFFF
+skinparam legendBorderColor #FFFFFF
+skinparam legendFontSize 12
+title Управление удалённым доступом на сервере
 
 package "Внешние клиенты" {
   ' admin/access_client.py · AccessClient; admin/revocation_client.py
@@ -212,6 +231,12 @@ ServerRecovery ..> Policy
 Device "1" -- "0..1" Factor
 Device "1" -- "0..1" Sess
 Device "1" -- "0..1" Packet
+
+' Подсказки компоновки
+AdminOps -[hidden]down-> Lease
+Catalog -[hidden]down-> ServerRecovery
+Vault -[hidden]down-> Keys
+AdminOps -[hidden]down-> Audit
 
 legend bottom left
 «Функции модуля» — группа операций существующего программного модуля. «Запись» — сохраняемое состояние. «Проект» — целевая доработка.
