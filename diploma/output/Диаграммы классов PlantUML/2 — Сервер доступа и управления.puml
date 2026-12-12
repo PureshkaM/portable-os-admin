@@ -148,11 +148,11 @@ package "Сервер доступа и управления" {
     }
     ' Store.media; таблица media
     class "Карточка носителя" as Device <<запись>> {
-      - идентичность и ключи
-      - администратор, группа, статус
+      - идентификатор и открытые ключи
+      - ключ владельца-администратора, группа, статус
     }
     ' poa_access/assignment.py · verify_bundle/verify_manifest; work_assignments
-    class "Защищённое назначение" as Packet <<данные>> {
+    class "Комплект назначений носителя" as Packet <<данные>> {
       - носитель и версия описи
       - подпись, зашифрованные пакеты
       + проверитьОписьИПолучателя()
@@ -194,6 +194,7 @@ package "Сервер доступа и управления" {
 ApiA ..> Router
 ApiU ..> Router
 Router ..> Login
+Router ..> Audit : события носителя
 Router ..> Lease
 Router ..> AdminOps
 Router --> StateAPI
@@ -202,6 +203,7 @@ Router --> Keys
 AdminOps ..> Policy
 AdminOps ..> Vault
 AdminOps ..> Packet
+AdminOps ..> Store
 AdminOps ..> Catalog
 Router ..> Catalog
 Catalog ..> Store
@@ -210,6 +212,7 @@ AdminOps ..> Audit
 Login ..> Binding
 Login ..> Keys
 Login ..> Store
+Login ..> Policy : проект: право учётной записи
 Login ..> Factor
 Binding ..> Sess
 Lease ..> Sess
