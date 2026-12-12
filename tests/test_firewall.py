@@ -88,3 +88,11 @@ def test_direct_lease_controls_both_directions_and_root_fallback():
     assert "flush set inet poa direct_live" in rec.scripts[-1]
     with pytest.raises(ValueError):
         firewall.open_direct(fw.boottime(), 13)
+
+def test_expired_direct_tcp_only_allows_payload_free_teardown():
+    assert "ct mark 0x504f42 meta l4proto tcp reject with tcp reset" in fw.RULESET
+    for words in range(5, 16):
+        assert f"{words} . {20 + 4 * words}" in fw.EMPTY_TCP4.split(", ")
+        assert f"{words} . {4 * words}" in fw.EMPTY_TCP6.split(", ")
+    assert "ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length" in fw.RULESET
+    assert "ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length" in fw.RULESET

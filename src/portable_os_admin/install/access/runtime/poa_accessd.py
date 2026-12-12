@@ -343,14 +343,20 @@ class Service:
     def enforce(self) -> None:
         if self.catalog and self._revoked():
             self._invalidate("blocked")
-        elif self.grant and poa_client.boottime() >= self.grant["_deadline"]:
+            return
+        if not self.grant:
+            return
+        # Наблюдатель опрашивает раз в секунду, nft округляет оставшийся
+        # срок вниз. Начинаем остановку диспетчера в том же граничном окне.
+        reserve = 0 if self.route.uses_vpn else 2
+        if poa_client.boottime() >= self.grant["_deadline"] - reserve:
             self._invalidate("session_expired")
-        elif self.grant:
-            state = self.route.state(self)
-            if self.route_state == "up" and state != "up":
-                self._invalidate("tunnel_lost" if self.route.uses_vpn else "rudesktop_stopped")
-            else:
-                self.route_state = state
+            return
+        state = self.route.state(self)
+        if self.route_state == "up" and state != "up":
+            self._invalidate("tunnel_lost" if self.route.uses_vpn else "rudesktop_stopped")
+        else:
+            self.route_state = state
 
     def maintain(self) -> None:
         self.enforce()

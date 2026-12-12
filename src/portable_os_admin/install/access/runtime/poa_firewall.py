@@ -13,6 +13,12 @@ TABLE = "poa"
 PORTAL_USER = "poa-portal"
 MAX_LEASE = 300
 
+# Длина IP-пакета без данных при TCP-заголовке от 5 до 15 слов.
+# Для IPv4 разрешаем обычный 20-байтовый IP-заголовок, для IPv6 — TCP
+# непосредственно за основным заголовком. Остальные формы после срока закрыты.
+EMPTY_TCP4 = ", ".join(f"{words} . {20 + 4 * words}" for words in range(5, 16))
+EMPTY_TCP6 = ", ".join(f"{words} . {4 * words}" for words in range(5, 16))
+
 # Только служебные запросы и портал помечаются для получения ответа.
 # В обоих направлениях каждый рабочий пакет проверяется по живому набору.
 RULESET = f"""table inet {TABLE} {{
@@ -45,6 +51,7 @@ RULESET = f"""table inet {TABLE} {{
     chain input {{
         type filter hook input priority 0; policy drop;
         jump lease_in
+        ct mark 0x504f42 meta l4proto tcp reject with tcp reset
         ct mark 0x504f42 drop
         iif lo accept
         iifname "tun*" drop
@@ -56,6 +63,8 @@ RULESET = f"""table inet {TABLE} {{
     chain output {{
         type filter hook output priority 0; policy drop;
         jump lease_out
+        ct mark 0x504f42 ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length {{ {EMPTY_TCP4} }} accept
+        ct mark 0x504f42 ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length {{ {EMPTY_TCP6} }} accept
         jump direct_guard
         ct mark 0x504f42 drop
         meta skuid @client_uid drop

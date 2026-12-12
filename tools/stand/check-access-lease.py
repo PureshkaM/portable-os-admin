@@ -26,6 +26,20 @@ def echo(log, address=("0.0.0.0", 3389)):
         def handle(self):
             while True:
                 data = self.request.recv(1024)
+                if data == b"check-reset":
+                    self.request.sendall(b"ok")
+                    # Клиент сохраняет FD, а его ядро уже сняло сетевой допуск.
+                    time.sleep(6)
+                    self.request.settimeout(2)
+                    try:
+                        self.request.sendall(b"peer-probe")
+                        closed = self.request.recv(1) == b""
+                    except ConnectionResetError:
+                        closed = True
+                    except TimeoutError:
+                        closed = False
+                    log.with_suffix(".reset").write_text(str(closed))
+                    return
                 if not data:
                     break
                 with log.open("ab") as out:
@@ -58,11 +72,24 @@ def direct_timeout(log):
         size = log.stat().st_size
         time.sleep(6)
         try:
+            # Даже FIN с последними байтами приложения не разрешён.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_CORK, 1)
             sock.sendall(b"after")
+            sock.shutdown(socket.SHUT_WR)
             assert not sock.recv(5)
         except (TimeoutError, ConnectionError, PermissionError):
             pass
         assert log.stat().st_size == size, "Истёкший допуск пропустил рабочий ввод"
+    chain.open_direct(fw.boottime() + 5, chain.begin_request())
+    with socket.create_connection((host, port), timeout=1) as sock:
+        sock.sendall(b"check-reset")
+        assert sock.recv(2) == b"ok"
+        reset = log.with_suffix(".reset")
+        for _ in range(100):
+            if reset.exists():
+                break
+            time.sleep(.1)
+        assert reset.read_text() == "True", "Партнёр не получил закрытие TCP после тайм-аута"
     chain.close_session()
     print("direct root dispatcher timeout passed", flush=True)
 

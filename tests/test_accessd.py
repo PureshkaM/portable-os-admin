@@ -643,7 +643,10 @@ def test_direct_selection_and_expiry_close_the_entire_rudesktop_group(tmp_path, 
     assert service.route_state == "up"
     service.work_process = object()
     sid = service.session_id
-    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: deadline)
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: deadline - 3)
+    service.enforce()
+    assert service.grant is not None
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: deadline - 2)
     service.enforce()
     assert service.grant is None and service.catalog is None and service.last_error == "session_expired"
     assert not (tmp_path / "grant").exists()
