@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import os
 import re
+import pwd
+import subprocess
 import shutil
 
 import poa_client
 import poa_firewall
+import poa_rudesktop
 import poa_openvpn
 from poa_assignment import DIRECT, EXTERNAL_OPENVPN
 
@@ -64,15 +67,49 @@ class DirectRuDesktop:
         return None, None
 
     def prepare(self, service, grant, key):
-        # Общий ретранслятор принимает подключения ко многим ID. До проверки
-        # политики исходящих сессий сетевое разрешение выдать нельзя.
-        raise poa_client.AccessError(409, "rudesktop_policy")
+        rd = poa_rudesktop
+        target = grant["target"]
+        if "server" not in target:
+            raise poa_client.AccessError(409, "rudesktop_config")
+        if not os.access(rd.BINARY, os.X_OK):
+            raise poa_client.AccessError(409, "rudesktop_missing")
+        if service.firewall is None:
+            raise poa_client.AccessError(503, "rudesktop_setup")
+        account = pwd.getpwnam(service.config["kiosk_user"])
+        try:
+            # Остаток прежней группы не получает права следующего сеанса.
+            service.run(["systemctl", "stop", rd.SLICE], check=True)
+            service.run(["systemctl", "start", rd.SLICE], check=True)
+            service.firewall.prepare_direct()
+            service.run(["systemd-run", "--quiet", "--collect", "--wait",
+                         "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
+                         "-p", "NoNewPrivileges=yes", "--", "/usr/bin/python3", "-I",
+                         rd.__file__, target["server"], str(account.pw_uid),
+                         "Y" if target.get("always_relay") else "N"], check=True, timeout=80)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise poa_client.AccessError(503, "rudesktop_setup") from exc
+
+    def open_network(self, service, deadline, token):
+        service.firewall.open_direct(deadline, token)
+
+    def start(self, service, config):
+        try:
+            poa_client.atomic_write(poa_rudesktop.GRANT_MARKER, service.session_id.encode("ascii"))
+            service.run(["systemctl", "start", poa_rudesktop.DISPATCHER], check=True, timeout=40)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise poa_client.AccessError(503, "rudesktop_setup") from exc
 
     def state(self, service):
-        return "down"
+        result = service.run(["systemctl", "is-active", poa_rudesktop.DISPATCHER],
+                             check=False, capture_output=True, text=True)
+        return "up" if result.returncode == 0 else "down"
 
     def stop(self, service):
-        pass
+        try:
+            os.unlink(poa_rudesktop.GRANT_MARKER)
+        except FileNotFoundError:
+            pass
+        service.run(["systemctl", "stop", poa_rudesktop.SLICE], check=True)
 
 
 ROUTES = {None: OpenVPN(False), EXTERNAL_OPENVPN: OpenVPN(True), DIRECT: DirectRuDesktop()}

@@ -337,11 +337,11 @@ def test_pinned_tls_passes_and_a_foreign_key_is_cut_off(world, tmp_path):
 
 
 @pytest.mark.parametrize("world", [True], indirect=True)
-def test_direct_assignment_binds_only_remote_id_and_requires_mfa(world):
+def test_direct_assignment_binds_server_and_remote_id_and_requires_mfa(world):
     server, client, state = world
     admin = AccessClient(client.endpoint.url, b"\x31" * 32)
     peer = {"id": "desk", "name": "Цех", "type": "rudesktop", "peer_id": "123456789",
-            "transport": poa_assignment.DIRECT}
+            "transport": poa_assignment.DIRECT, "server": "rd.example.test:8443", "always_relay": True}
     recipient = client.assignment.recipient
     admin.set_targets(client.media, [peer], recipient_b64=recipient)
     assert admin.get_targets(client.media, recipient_b64=recipient) == [peer]
@@ -354,16 +354,32 @@ def test_direct_assignment_binds_only_remote_id_and_requires_mfa(world):
     entry, = catalog["targets"]
     grant = client.select(catalog["session"], entry, 1, None)
     assert grant["target"] == peer and "vpn" not in grant
-    assert peer["peer_id"] not in json.dumps(catalog)
+    assert peer["peer_id"] not in json.dumps(catalog) and peer["server"] not in json.dumps(catalog)
     assert client.renew(catalog["session"], entry, 1)["_deadline"] > rt.boottime()
     bundle = admin.command("get_targets", media=client.media)["assignment"]
     manifest = bundle["document"]["manifest"]
     altered = {**manifest["entries"][0], "transport": poa_assignment.EXTERNAL_OPENVPN}
     with pytest.raises(poa_assignment.AssignmentError, match="assignment_changed"):
         poa_assignment.device_target(bundle["packets"]["desk"], manifest, altered, client.assignment.key)
-    for extra in ({"transport": "other"}, {"local_id": "123"}, {"command": "/bin/true"}, {"openvpn": {}}):
+    for extra in ({"transport": "other"}, {"local_id": "123"}, {"command": "/bin/true"}, {"openvpn": {}},
+                  {"always_relay": "Y"}, {"always_relay": 1}):
         with pytest.raises(poa_assignment.AssignmentError):
             poa_assignment.checked_target({**peer, **extra})
     admin.set_targets(client.media, [], recipient_b64=recipient)
     with pytest.raises(rt.AccessError, match="assignment_changed"):
         client.renew(catalog["session"], entry, 1)
+
+
+@pytest.mark.parametrize("bad", ["", "-option", "rd.test:0", "rd.test:65536", "rd.test:1/x",
+                                 "rd.test,other.test", "login@rd.test", "rd.test\n--service"])
+def test_rudesktop_endpoint_is_data(bad):
+    with pytest.raises(poa_assignment.AssignmentError):
+        poa_assignment.rudesktop_server(bad)
+
+
+def test_rudesktop_account_window_does_not_require_a_peer():
+    target = {"id": "rd", "name": "Аккаунт", "type": "rudesktop", "transport": "direct",
+              "server": "RD.Example.Org", "peer_id": ""}
+    parsed = poa_assignment.checked_target(target)
+    assert parsed["server"] == "rd.example.org:443"
+    assert parsed["peer_id"] == ""

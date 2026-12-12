@@ -49,7 +49,7 @@ def test_stages_fill_and_empty_the_sets(monkeypatch):
     assert "offset 123 @requests jump work_in" in rec.scripts[0]
     firewall.close_session()
     assert rec.scripts[1].splitlines() == ["flush set inet poa gateway4", "flush set inet poa target4",
-                                           "flush set inet poa requests"]
+                                           "flush set inet poa direct_live", "flush set inet poa requests"]
     firewall.quarantine()
     assert "flush chain inet poa work_in" in rec.scripts[2]
     assert "flush chain inet poa work_out" in rec.scripts[2]
@@ -70,3 +70,29 @@ def test_server_is_open_on_its_own_port_and_80_for_the_probe(monkeypatch):
     fw.Firewall(runner=rec).allow_server("10.0.2.2", 8443)
     assert "10.0.2.2 . 80, 10.0.2.2 . 8443" in rec.scripts[-1]
     assert "ip daddr . tcp dport @server4" in fw.RULESET
+
+
+def test_direct_lease_controls_both_directions_and_root_fallback():
+    rec = Recorder()
+    firewall = fw.Firewall(runner=rec)
+    firewall.prepare_direct()
+    assert 'socket cgroupv2 level 1 "poarudesktop.slice" drop' in rec.scripts[-1]
+    assert "ct mark set 0x504f42" in rec.scripts[-1]
+    assert "ct mark 0x504f42 numgen inc mod 1 @direct_live accept" in fw.RULESET
+    assert fw.RULESET.index("jump direct_guard") < fw.RULESET.index("meta skuid 0 ip daddr . tcp dport @server4")
+    firewall.open_direct(fw.boottime() + 30, 13)
+    assert "offset 13 @requests jump work_out" in rec.scripts[-1]
+    assert "offset 13 @requests jump work_in" in rec.scripts[-1]
+    assert "add element inet poa direct_live { 0 timeout " in rec.scripts[-1]
+    firewall.close_session()
+    assert "flush set inet poa direct_live" in rec.scripts[-1]
+    with pytest.raises(ValueError):
+        firewall.open_direct(fw.boottime(), 13)
+
+def test_expired_direct_tcp_only_allows_payload_free_teardown():
+    assert "ct mark 0x504f42 meta l4proto tcp reject with tcp reset" in fw.RULESET
+    for words in range(5, 16):
+        assert f"{words} . {20 + 4 * words}" in fw.EMPTY_TCP4.split(", ")
+        assert f"{words} . {4 * words}" in fw.EMPTY_TCP6.split(", ")
+    assert "ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length" in fw.RULESET
+    assert "ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length" in fw.RULESET

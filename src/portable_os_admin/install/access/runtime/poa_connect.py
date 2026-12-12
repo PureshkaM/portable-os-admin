@@ -118,6 +118,11 @@ class ConnectWindow(Gtk.Window):
         self._page("targets", self._label("Рабочее место", big=True), self.targets_box,
                    self.targets_error, recheck)
 
+        finish = Gtk.Button(label="Завершить подключение RuDesktop")
+        finish.connect("clicked", self._disconnect_rudesktop)
+        self.rd_status = self._label()
+        self._page("rudesktop", self._label("Работа в RuDesktop", big=True), self.rd_status, finish)
+
         again = Gtk.Button(label="Подключиться снова")
         again.connect("clicked", lambda *_: self._refresh_targets())
         self.again_title = self._label("Подключение завершено.", big=True)
@@ -147,7 +152,7 @@ class ConnectWindow(Gtk.Window):
 
     def _poll_update(self) -> bool:
         status = poa_launch.ask({"cmd": "status"}, timeout=5)
-        if self.working and not status.get("working"):
+        if self.working and status.get("working") is False:
             self.working = False
             self._session_over(status.get("result") or (poa_launch.explain({"error": status["reason"]})
                                                        if status.get("reason") else ""))
@@ -250,7 +255,11 @@ class ConnectWindow(Gtk.Window):
                     self._session_over(poa_launch.explain(answer))
                     return
                 self.working = True
-                self.hide()
+                if target["type"] == "rudesktop":
+                    self.rd_status.set_text("Здесь можно закрыть все соединения и вернуться к списку мест.")
+                    self.stack.set_visible_child_name("rudesktop")
+                else:
+                    self.hide()
             self._background({"cmd": "start", "generation": self.generation,
                               "display": os.environ.get("DISPLAY", ":0"), "password": password}, done)
         elif time.monotonic() >= deadline:
@@ -259,6 +268,22 @@ class ConnectWindow(Gtk.Window):
         else:
             GLib.timeout_add_seconds(2, self._wait_for_target, target, deadline)
         return False
+
+    def _disconnect_rudesktop(self, *_):
+        self.working = False
+        self.busy_label.set_text("Закрываем соединения RuDesktop…")
+        self.stack.set_visible_child_name("busy")
+
+        def done(answer):
+            if answer.get("error"):
+                self.working = True
+                self.rd_status.set_text(poa_launch.explain(answer))
+                self.stack.set_visible_child_name("rudesktop")
+            elif answer.get("authenticated"):
+                self._refresh_targets()
+            else:
+                self._session_over(poa_launch.explain({"error": "session_expired"}))
+        self._background({"cmd": "disconnect"}, done)
 
     def _open_portal(self) -> None:
         # Окно портала работает под другим пользователем -- ему нужен доступ

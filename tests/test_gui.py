@@ -3023,7 +3023,7 @@ def test_the_descriptor_is_published_with_the_listed_nodes(gui_app, tmp_path, mo
                      ["https://mirror.example/poa"])]
 
 
-def test_target_dialog_assigns_only_the_rudesktop_peer(gui_app):
+def test_target_dialog_assigns_rudesktop_server_and_peer(gui_app):
     from portable_os_admin.gui.screens import media_access
 
     saved = []
@@ -3038,6 +3038,29 @@ def test_target_dialog_assigns_only_the_rudesktop_peer(gui_app):
     dialog._ok()
     assert not saved and "числовой ID" in dialog.error.cget("text")
     dialog.peer_id.set("123456789")
+    dialog.server.set("http://desk.test/bad")
+    dialog._ok()
+    assert not saved and "сервер" in dialog.error.cget("text")
+    dialog.server.set("rd.example.test:8443")
+    dialog.always_relay.set(True)
     dialog._ok()
     assert saved == [{"id": "desk", "name": "Проектирование", "type": "rudesktop",
-                      "peer_id": "123456789", "transport": "direct"}]
+                      "peer_id": "123456789", "server": "rd.example.test:8443", "transport": "direct",
+                      "always_relay": True}]
+
+
+def test_rudesktop_profile_can_open_account_window(gui_app):
+    from portable_os_admin.gui.screens import media_access
+
+    saved = []
+    dialog = media_access.TargetDialog(gui_app, None, saved.append, allow_openvpn=True)
+    dialog.client_name.set("RuDesktop")
+    dialog._select_client()
+    dialog.server.set("Office.Example.Org")
+    dialog._ok()
+    assert len(saved) == 1
+    assert saved[0]["server"] == "office.example.org:443" and saved[0]["peer_id"] == ""
+    reopened = media_access.TargetDialog(gui_app, saved[0], saved.append, allow_openvpn=True)
+    assert reopened.client_name.get() == "RuDesktop" and reopened.route.get() == "Без VPN"
+    assert reopened.server.get() == "office.example.org:443"
+    reopened.destroy()

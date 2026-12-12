@@ -32,7 +32,7 @@ AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
 RUNTIME_FILES = ("poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
                  "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
-                 "poa_assignment.py", "poa_openvpn.py", "poa_routes.py")
+                 "poa_assignment.py", "poa_openvpn.py", "poa_routes.py", "poa_rudesktop.py")
 FIREWALL_SERVICE_NAME = "poa-firewall.service"
 FIREWALL_SERVICE_PATH = f"etc/systemd/system/{FIREWALL_SERVICE_NAME}"
 SYSUSERS_PATH = "usr/lib/sysusers.d/poa-access.conf"
@@ -178,9 +178,38 @@ ExecStop=/usr/bin/systemctl --no-block start poa-accessd.service
     files[VPN_UNIT_PATH] = (vpn_unit(), 0o644)
     # RPM 3.0.1563 устанавливает отдельный диспетчер root и два пользовательских
     # юнита. На носителе их штатный автозапуск обходил бы срок рабочего допуска.
-    for scope, name in (("system", "rudesktop"), ("user", "rudesktop-tray"), ("user", "rudesktop-user")):
+    for scope, name in (("user", "rudesktop-tray"), ("user", "rudesktop-user")):
         files[f"etc/systemd/{scope}/{name}.service.d/poa.conf"] = (
             f"[Unit]\nConditionPathExists=!/{RUNTIME_DIR}/poa_accessd.py\n", 0o644)
+    files["etc/systemd/system/poarudesktop.slice"] = (
+        "[Unit]\nDescription=Рабочий трафик RuDesktop\nStopWhenUnneeded=no\n", 0o644)
+    files["etc/systemd/system/rudesktop.service.d/poa.conf"] = ("""[Unit]
+Description=Диспетчер исходящего подключения RuDesktop
+ConditionPathExists=/run/poa/rudesktop-grant
+BindsTo=poa-accessd.service poa-firewall.service
+After=poa-accessd.service poa-firewall.service
+RequiresMountsFor=/root/.config/rudesktop
+
+[Service]
+Type=exec
+Slice=poarudesktop.slice
+PIDFile=
+ExecStart=
+ExecStart=/usr/bin/rudesktop --dispatcher
+ExecStartPost=/usr/bin/python3 -I /usr/lib/poa-access/poa_rudesktop.py --wait-ipc
+ExecStopPost=/usr/bin/rm -f /run/poa/rudesktop-grant
+Restart=no
+Environment=HOME=/root
+PrivateTmp=yes
+KillMode=control-group
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_KILL CAP_CHOWN CAP_FOWNER
+NoNewPrivileges=yes
+StandardOutput=null
+StandardError=null
+TimeoutStopSec=5
+""", 0o644)
     files["usr/lib/tmpfiles.d/poa-rudesktop.conf"] = (
         "z /root/.config/rudesktop 0700 root root -\n", 0o644)
     files[UPDATE_UNIT_PATH] = (update_unit(), 0o644)

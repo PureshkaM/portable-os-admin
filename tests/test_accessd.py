@@ -586,7 +586,7 @@ def test_an_opened_network_starts_the_revocation_check_at_once(world, monkeypatc
     assert started == [["systemctl", "start", "--no-block", accessd.REVOCATION_UNIT]]
 
 
-def test_unqualified_direct_client_never_starts_vpn_or_opens_network(tmp_path, monkeypatch):
+def test_old_direct_assignment_requires_admin_to_select_server(tmp_path, monkeypatch):
     runner = FakeRun()
     firewall = FirewallLog()
     service = accessd.Service({"state": str(tmp_path / "state")}, runner=runner, firewall=firewall)
@@ -599,7 +599,56 @@ def test_unqualified_direct_client_never_starts_vpn_or_opens_network(tmp_path, m
         return {"target": peer, "_deadline": accessd.poa_client.boottime() + 300}
 
     monkeypatch.setattr(service, "client", lambda: SimpleNamespace(select=select))
-    with pytest.raises(accessd.poa_client.AccessError, match="rudesktop_policy"):
+    with pytest.raises(accessd.poa_client.AccessError, match="rudesktop_config"):
         service.select("desk")
     assert service.grant is None and not service.session_id
     assert not runner.calls and not firewall.gateways and not firewall.targets
+
+
+def test_direct_selection_and_expiry_close_the_entire_rudesktop_group(tmp_path, monkeypatch):
+    operations = []
+    deadline = accessd.poa_client.boottime() + 300
+
+    def runner(argv, **kwargs):
+        operations.append(argv)
+        return SimpleNamespace(returncode=0, stdout="active\n")
+
+    firewall = SimpleNamespace(
+        begin_request=lambda: 17,
+        prepare_direct=lambda: operations.append("guard"),
+        open_direct=lambda end, token: operations.append(("network", end, token)),
+        close_session=lambda: operations.append("close"),
+    )
+    service = accessd.Service({"state": str(tmp_path / "state"), "kiosk_user": "employee"},
+                              runner=runner, firewall=firewall)
+    entry = {"id": "desk", "transport": "direct"}
+    target = {"id": "desk", "name": "Цех", "type": "rudesktop", "peer_id": "123456789",
+              "server": "rd.example.test:8443", "transport": "direct"}
+    service.catalog = {"session": "active", "targets": [entry]}
+
+    def select(session, selected, generation, request):
+        assert (session, selected, generation, request) == ("active", entry, 1, None)
+        return {"target": target, "targets": [entry], "_deadline": deadline, "not_after": 300}
+
+    monkeypatch.setattr(service, "client", lambda: SimpleNamespace(select=select))
+    monkeypatch.setattr(accessd.pwd, "getpwnam", lambda _: SimpleNamespace(pw_uid=1000))
+    monkeypatch.setattr(accessd.poa_routes.os, "access", lambda *args: True)
+    monkeypatch.setattr(service, "_revoked", lambda: False)
+    monkeypatch.setattr(accessd.poa_rudesktop, "GRANT_MARKER", str(tmp_path / "grant"))
+    assert service.select("desk")["generation"] == 1
+    assert (tmp_path / "grant").read_text() == service.session_id
+    assert operations.index("guard") < operations.index(("network", deadline, 17))
+    assert operations[-1] == ["systemctl", "start", "rudesktop.service"]
+    service.enforce()
+    assert service.route_state == "up"
+    service.work_process = object()
+    sid = service.session_id
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: deadline - 3)
+    service.enforce()
+    assert service.grant is not None
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: deadline - 2)
+    service.enforce()
+    assert service.grant is None and service.catalog is None and service.last_error == "session_expired"
+    assert not (tmp_path / "grant").exists()
+    assert operations[-3:] == ["close", ["systemctl", "stop", f"poa-work-{sid}.service"],
+                               ["systemctl", "stop", "poarudesktop.slice"]]

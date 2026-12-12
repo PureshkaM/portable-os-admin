@@ -21,21 +21,77 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def echo(log):
+def echo(log, address=("0.0.0.0", 3389)):
     class Echo(socketserver.BaseRequestHandler):
         def handle(self):
             while True:
                 data = self.request.recv(1024)
+                if data == b"check-reset":
+                    self.request.sendall(b"ok")
+                    # Клиент сохраняет FD, а его ядро уже сняло сетевой допуск.
+                    time.sleep(6)
+                    self.request.settimeout(2)
+                    try:
+                        self.request.sendall(b"peer-probe")
+                        closed = self.request.recv(1) == b""
+                    except ConnectionResetError:
+                        closed = True
+                    except TimeoutError:
+                        closed = False
+                    log.with_suffix(".reset").write_text(str(closed))
+                    return
                 if not data:
                     break
                 with log.open("ab") as out:
                     out.write(data)
                 self.request.sendall(data)
 
-    with socketserver.ThreadingTCPServer(("0.0.0.0", 3389), Echo) as server:
+    with socketserver.ThreadingTCPServer(address, Echo) as server:
         server.daemon_threads = True
         log.touch()
         server.serve_forever()
+
+
+def direct_timeout(log):
+    """Диспетчер root под действующим фильтром. Watchdog не запущен."""
+    if os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
+        raise RuntimeError("Нужно отдельное пространство сети")
+    chain = fw.Firewall()
+    # Совпадение с адресом служебного HTTPS не должно открыть запасной путь
+    # для диспетчера после истечения таймера ядра.
+    host, port = "192.0.2.2", 3389
+    chain.allow_server(host, port)
+    chain.prepare_direct()
+    chain.open_direct(fw.boottime() + 6, chain.begin_request())
+    with socket.create_connection(("127.0.0.1", 53), timeout=1) as stub:
+        stub.sendall(b"dns")
+        assert stub.recv(3) == b"dns"
+    with socket.create_connection((host, port), timeout=1) as sock:
+        sock.sendall(b"before")
+        assert sock.recv(6) == b"before"
+        size = log.stat().st_size
+        time.sleep(6)
+        try:
+            # Даже FIN с последними байтами приложения не разрешён.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_CORK, 1)
+            sock.sendall(b"after")
+            sock.shutdown(socket.SHUT_WR)
+            assert not sock.recv(5)
+        except (TimeoutError, ConnectionError, PermissionError):
+            pass
+        assert log.stat().st_size == size, "Истёкший допуск пропустил рабочий ввод"
+    chain.open_direct(fw.boottime() + 5, chain.begin_request())
+    with socket.create_connection((host, port), timeout=1) as sock:
+        sock.sendall(b"check-reset")
+        assert sock.recv(2) == b"ok"
+        reset = log.with_suffix(".reset")
+        for _ in range(100):
+            if reset.exists():
+                break
+            time.sleep(.1)
+        assert reset.read_text() == "True", "Партнёр не получил закрытие TCP после тайм-аута"
+    chain.close_session()
+    print("direct root dispatcher timeout passed", flush=True)
 
 
 def check(peer, directory):
@@ -67,6 +123,19 @@ def check(peer, directory):
         chain = fw.Firewall()
         chain.load()
         chain.bind_client(65534)
+        run("ip", "link", "set", "lo", "up")
+        resolver_log = directory / "resolver"
+        resolver = subprocess.Popen([sys.executable, __file__, "--resolver", str(resolver_log)])
+        try:
+            for _ in range(100):
+                if resolver_log.exists():
+                    break
+                time.sleep(.05)
+            run("systemd-run", "--scope", "--quiet", "--slice=poarudesktop.slice",
+                sys.executable, __file__, "--direct", str(log))
+        finally:
+            resolver.terminate()
+            resolver.wait()
         gw = [{"proto": "udp", "host": "198.51.100.5", "port": 1194}]
         desk = {"host": "192.0.2.2", "port": 3389}
         for scenario in ("close", "timeout", "quarantine"):
@@ -105,6 +174,10 @@ def check(peer, directory):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--peer":
         echo(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--resolver":
+        echo(Path(sys.argv[2]), ("127.0.0.1", 53))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--direct":
+        direct_timeout(Path(sys.argv[2]))
     elif os.geteuid() or os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
         sys.exit("Запустите от root в отдельном пространстве сети через unshare --net")
     else:

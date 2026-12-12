@@ -80,7 +80,12 @@ def test_runtime_is_a_package_so_setuptools_ships_it():
 
 def test_bundled_rudesktop_cannot_register_at_vendor_autostart():
     files = access_files.image_files(_config(True))
-    for scope, unit in (("system", "rudesktop"), ("user", "rudesktop-tray"), ("user", "rudesktop-user")):
+    dispatcher = files["etc/systemd/system/rudesktop.service.d/poa.conf"][0]
+    for setting in ("ConditionPathExists=/run/poa/rudesktop-grant", "Slice=poarudesktop.slice",
+                    "KillMode=control-group", "ExecStart=/usr/bin/rudesktop --dispatcher",
+                    "ExecStopPost=/usr/bin/rm -f /run/poa/rudesktop-grant"):
+        assert setting in dispatcher
+    for scope, unit in (("user", "rudesktop-tray"), ("user", "rudesktop-user")):
         dropin, _ = files[f"etc/systemd/{scope}/{unit}.service.d/poa.conf"]
         assert f"ConditionPathExists=!/{access_files.RUNTIME_DIR}/poa_accessd.py" in dropin
     assert "0700 root root" in files["usr/lib/tmpfiles.d/poa-rudesktop.conf"][0]

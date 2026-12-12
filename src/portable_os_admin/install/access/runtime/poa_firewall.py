@@ -13,6 +13,12 @@ TABLE = "poa"
 PORTAL_USER = "poa-portal"
 MAX_LEASE = 300
 
+# Длина IP-пакета без данных при TCP-заголовке от 5 до 15 слов.
+# Для IPv4 разрешаем обычный 20-байтовый IP-заголовок, для IPv6 — TCP
+# непосредственно за основным заголовком. Остальные формы после срока закрыты.
+EMPTY_TCP4 = ", ".join(f"{words} . {20 + 4 * words}" for words in range(5, 16))
+EMPTY_TCP6 = ", ".join(f"{words} . {4 * words}" for words in range(5, 16))
+
 # Только служебные запросы и портал помечаются для получения ответа.
 # В обоих направлениях каждый рабочий пакет проверяется по живому набору.
 RULESET = f"""table inet {TABLE} {{
@@ -24,21 +30,30 @@ RULESET = f"""table inet {TABLE} {{
     set gateway4 {{ type ipv4_addr . inet_proto . inet_service; flags timeout; }}
     set target4 {{ type ifname . ipv4_addr . inet_service; flags timeout; }}
 
+    set direct_live {{ typeof numgen inc mod 1; flags timeout; }}
+    chain direct_out {{ }}
+    chain direct_guard {{ }}
     set requests {{ typeof numgen inc mod 1; flags timeout; }}
     chain lease_in {{ }}
     chain lease_out {{ }}
     chain work_in {{
+        iif lo ct direction original ct mark 0x504f42 meta l4proto {{ tcp, udp }} th dport 53 numgen inc mod 1 @direct_live accept
+        ct direction reply ct state established ct mark 0x504f42 numgen inc mod 1 @direct_live accept
         ct direction reply ct state established iifname . ip saddr . tcp sport @target4 accept
         ct direction reply ct state established ip saddr . meta l4proto . th sport @gateway4 accept
     }}
     chain work_out {{
+        oif lo ct direction reply ct state established ct mark 0x504f42 meta l4proto {{ tcp, udp }} th sport 53 numgen inc mod 1 @direct_live accept
+        jump direct_out
         meta skuid @client_uid oifname . ip daddr . tcp dport @target4 accept
         meta skuid 0 ip daddr . meta l4proto . th dport @gateway4 accept
     }}
     chain input {{
         type filter hook input priority 0; policy drop;
-        iif lo accept
         jump lease_in
+        ct mark 0x504f42 meta l4proto tcp reject with tcp reset
+        ct mark 0x504f42 drop
+        iif lo accept
         iifname "tun*" drop
         ct direction reply ct state established ct mark 0x504f41 accept
         udp sport 67 udp dport 68 accept
@@ -48,6 +63,10 @@ RULESET = f"""table inet {TABLE} {{
     chain output {{
         type filter hook output priority 0; policy drop;
         jump lease_out
+        ct mark 0x504f42 ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length {{ {EMPTY_TCP4} }} accept
+        ct mark 0x504f42 ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length {{ {EMPTY_TCP6} }} accept
+        jump direct_guard
+        ct mark 0x504f42 drop
         meta skuid @client_uid drop
         oif lo accept
         oifname "tun*" drop
@@ -163,14 +182,41 @@ class Firewall:
         if ttl <= 0 or not gateways or not targets:
             self.close_session()
             raise ValueError("Срок допуска истёк или адрес назначения не определён")
-        chains = "".join(f"flush chain inet {TABLE} lease_{d}\n"
-                         f"add rule inet {TABLE} lease_{d} numgen inc mod 1 offset {token} @requests jump work_{d}\n"
-                         for d in ("in", "out"))
-        self._nft(chains + self._replace("gateway4", [f"{e} timeout {ttl}s" for e in sorted(gateways)])
+        self._nft(self._lease_chains(token) + self._replace("direct_live", [])
+                  + self._replace("gateway4", [f"{e} timeout {ttl}s" for e in sorted(gateways)])
                   + self._replace("target4", [f"{e} timeout {ttl}s" for e in targets]))
 
+    @staticmethod
+    def _lease_chains(token: int) -> str:
+        return "".join(f"flush chain inet {TABLE} lease_{d}\n"
+                       f"add rule inet {TABLE} lease_{d} numgen inc mod 1 offset {token} @requests jump work_{d}\n"
+                       for d in ("in", "out"))
+
+    def prepare_direct(self) -> None:
+        # Идентификатор cgroup разрешается ядром после создания slice.
+        # После истечения допуска даже диспетчер root не попадает в правила
+        # DNS, loopback и служебного HTTPS. AF_UNIX для IPC не фильтруется.
+        group = 'socket cgroupv2 level 1 "poarudesktop.slice"'
+        self._nft(self._replace("direct_live", [])
+                  + f"flush chain inet {TABLE} direct_guard\n"
+                  + f"add rule inet {TABLE} direct_guard {group} drop\n"
+                  + f"flush chain inet {TABLE} direct_out\n"
+                  + f"add rule inet {TABLE} direct_out {group} oifname != lo meta l4proto {{ tcp, udp }} "
+                    "ct direction original numgen inc mod 1 @direct_live ct mark set 0x504f42 accept\n"
+                  + f"add rule inet {TABLE} direct_out {group} oifname lo meta l4proto {{ tcp, udp }} "
+                    "th dport 53 numgen inc mod 1 @direct_live ct mark set 0x504f42 accept\n")
+
+    def open_direct(self, deadline: float, token: int) -> None:
+        ttl = min(MAX_LEASE, int(deadline - boottime())) - 1
+        if type(token) is not int or not 0 < token < 2**31 or ttl <= 0:
+            self.close_session()
+            raise ValueError("Недействительный допуск RuDesktop")
+        self._nft(self._lease_chains(token) + self._replace("gateway4", []) + self._replace("target4", [])
+                  + self._replace("direct_live", [f"0 timeout {ttl}s"]))
+
     def close_session(self) -> None:
-        self._nft(self._replace("gateway4", []) + self._replace("target4", []) + self._replace("requests", []))
+        self._nft(self._replace("gateway4", []) + self._replace("target4", [])
+                  + self._replace("direct_live", []) + self._replace("requests", []))
 
     def quarantine(self) -> None:
         # Изменение наборов запросом в полёте уже не восстановит правила accept.
