@@ -10,208 +10,229 @@ skinparam packageStyle rectangle
 skinparam classAttributeIconSize 0
 skinparam defaultFontName Arial
 skinparam nodesep 32
-skinparam ranksep 48
+skinparam ranksep 55
+skinparam packageTitleAlignment center
 title Приложение администратора и переносная система
 
 package "Внешние участники" {
   ' роль из § 2.1 ВКР
   class "Администратор" as Admin <<роль>> {
-    + подтверждение получателя()
-    + оформление назначения()
+    + подтвердитьПолучателя()
+    + оформитьНазначение()
   }
   ' роль из § 2.1 ВКР
   class "Сотрудник" as Staff <<роль>> {
-    + подтверждение входа()
-    + выбор ресурса()
+    + подтвердитьВход()
+    + выбратьРесурс()
   }
 }
 
-package "Приложение · открытие и сеанс" {
-  ' gui/screens/release_wizard.py; media_access.py; recovery.py; configs_list.py
-  class "Экраны администратора" as Screens <<интерфейс>> {
-    - открытый сеанс
-    + выбор операции()
-    + передача параметров службе()
+package "Приложение администратора" {
+  package "До создания сеанса" {
+    ' gui/screens/startup.py · StartupFrame; gui/app.py · open_session
+    class "Вход администратора" as Start <<интерфейс>> {
+      + выбратьКонтейнер()
+      + открытьСеанс()
+    }
+    ' container/manager.py · ContainerManager.create/open/save
+    class "Менеджер контейнера" as Mgr <<служба>> {
+      - параметры защиты
+      + создатьКонтейнер()
+      + открытьКонтейнерЛокально()
+      + зашифроватьИСохранитьКонтейнер()
+    }
   }
-  ' container/manager.py · ContainerManager.create/open/save
-  class "Менеджер контейнера" as Mgr <<служба>> {
-    - параметры защиты
-    + создание()
-    + локальное открытие()
-    + шифрование и сохранение()
-  }
-  ' session.py · AdminSession.require_open/close
-  class "Сеанс администратора" as Session <<сеанс>> {
-    - открытый контейнер
-    - начало сеанса
-    + проверка открытого сеанса()
-    + закрытие и очистка ключа()
-  }
-  ' container/manager.py · AdminContainer; container/models.py · AdminContainerData
-  class "Открытый контейнер" as OpenVault <<объект в памяти>> {
-    - ключ сеанса
-    - данные администратора
-    + поиск носителя()
-    + добавление записи()
-    + очистка данных()
-  }
-  ' container/models.py · AdminContainerData
-  class "Данные контейнера" as VaultData <<данные>> {
-    - носители и конфигурации
-    - записи восстановления и журнал
-  }
-  ' container/models.py · MediaRecord
-  class "Карточка выданного носителя" as Card <<данные>> {
-    - идентичность и получатель
-    - профиль, ключ получателя, статус
-  }
-  ' container/models.py · RecoveryRecord
-  class "Запись восстановления" as Rec <<данные>> {
-    - идентичность носителя
-    - номер слота и состояние
-  }
-}
-
-package "Приложение · операции открытого сеанса" {
-  ' config/manager.py · ConfigManager.save/validate
-  class "Менеджер конфигураций" as Config <<служба>> {
-    - средство проверки
-    + сохранение конфигурации()
-    + проверка конфигурации()
-  }
-  ' config/schema.py · InstallConfig
-  class "Конфигурация установки" as Plan <<данные>> {
-    - состав среды и параметры диска
-    - обязательный профиль доступа
-  }
-  ' recovery/request.py · RecoveryRequest.encode/parse
-  class "Запрос восстановления" as Request <<данные>> {
-    - идентичность, слот, вид
-    + кодирование()
-    + разбор и проверка()
-  }
-  ' admin/media_release.py · MediaReleaseService
-  class "Служба выпуска" as Release <<служба>> {
-    - сеанс администратора
-    - текущий установщик
-    + сборка выпуска()
-    + развёртывание выпуска()
-  }
-  ' install/installer.py · OSInstaller; InstallResult
-  class "Установщик среды" as Install <<исполнитель>> {
-    - выбранное устройство
-    - утверждённая конфигурация
-    + проверка устройства()
-    + запись выпуска()
-    + формирование записи выдачи()
-  }
-  ' recovery/service.py · RecoveryService.issue_code; recovery/request.py · RecoveryRequest
-  class "Сервис восстановления" as Recover <<служба>> {
-    - сеанс администратора
-    + проверка запроса и полномочий()
-    + выдача ответа для носителя()
-  }
-  ' admin/media_actions.py · MediaActions; admin/logs.py · LogViewer; admin/exchange.py · ExchangeManager
-  class "Обслуживание носителя" as Tools <<группа служб>> {
-    - выбранная карточка носителя
-    + проверка целостности()
-    + чтение журнала()
-    + обслуживание раздела обмена()
+  package "Во время сеанса администратора" {
+    ' session.py · AdminSession.require_open/close
+    class "Сеанс администратора" as Session <<сеанс>> {
+      - открытый контейнер
+      - начало сеанса
+      + проверитьАктивностьСеанса()
+      + закрытьСеансИОчиститьКлюч()
+    }
+    ' gui/screens/release_wizard.py; media_access.py; recovery.py; configs_list.py
+    class "Экраны администратора" as Screens <<интерфейс>> {
+      - открытый сеанс
+      + выбратьОперацию()
+      + передатьПараметрыСлужбе()
+    }
+    ' config/manager.py · ConfigManager.save/validate
+    class "Менеджер конфигураций" as Config <<служба>> {
+      - средство проверки
+      + сохранитьКонфигурацию()
+      + проверитьКонфигурацию()
+    }
+    ' config/schema.py · InstallConfig
+    class "Конфигурация установки" as Plan <<данные>> {
+      - состав среды и параметры диска
+      - обязательный профиль доступа
+    }
+    ' admin/media_release.py · MediaReleaseService
+    class "Служба выпуска" as Release <<служба>> {
+      - сеанс администратора
+      - текущий установщик
+      + собратьВыпуск()
+      + развернутьВыпуск()
+    }
+    ' install/installer.py · OSInstaller; InstallResult
+    class "Установщик среды" as Install <<исполнитель>> {
+      - выбранное устройство
+      - утверждённая конфигурация
+      + проверитьУстройство()
+      + записатьВыпуск()
+      + сформироватьЗаписьВыдачи()
+    }
+    ' recovery/service.py · RecoveryService.issue_code; recovery/request.py · RecoveryRequest
+    class "Сервис восстановления" as Recover <<служба>> {
+      - сеанс администратора
+      + проверитьЗапросИПолномочия()
+      + выдатьОтветДляНосителя()
+    }
+    ' recovery/request.py · RecoveryRequest.encode/parse
+    class "Запрос восстановления" as Request <<данные>> {
+      - идентичность, слот, вид
+      + закодироватьЗапрос()
+      + разобратьИПроверитьЗапрос()
+    }
+    ' admin/media_actions.py · MediaActions; admin/logs.py · LogViewer; admin/exchange.py · ExchangeManager
+    class "Обслуживание носителя" as Tools <<группа служб>> {
+      - выбранная карточка носителя
+      + проверитьЦелостностьНосителя()
+      + прочитатьЖурнал()
+      + открытьРазделОбмена()
+    }
+    ' container/manager.py · AdminContainer; container/models.py · AdminContainerData
+    class "Открытый контейнер" as OpenVault <<объект в памяти>> {
+      - ключ сеанса
+      - данные администратора
+      + найтиНоситель()
+      + добавитьЗапись()
+      + очиститьДанные()
+    }
+    ' container/models.py · AdminContainerData
+    class "Данные контейнера" as VaultData <<данные>> {
+      - носители и конфигурации
+      - записи восстановления и журнал
+    }
+    ' container/models.py · MediaRecord
+    class "Карточка выданного носителя" as Card <<данные>> {
+      - идентичность и получатель
+      - профиль, ключ получателя, статус
+    }
+    ' container/models.py · RecoveryRecord
+    class "Запись восстановления" as Rec <<данные>> {
+      - идентичность носителя
+      - номер слота и состояние
+    }
   }
   ' admin/access_client.py · AccessClient; admin/access_actions.py; admin/revocation_client.py
   class "Клиент администратора" as ApiA <<клиент сервера>> {
     - адрес службы
     - рабочий ключ администратора
-    + публикация назначения()
-    + публикация выпуска()
-    + получение журнала()
+    + опубликоватьНазначение()
+    + опубликоватьВыпуск()
+    + получитьЖурнал()
   }
 }
 
-package "Персональный носитель · запуск и работа" {
-  ' install/medium_initrd.py; install/verity.py; install/access/runtime/poa_update.py · check_running_slot
-  class "Загрузочная среда" as Boot <<служебные модули>> {
-    - выпуск и эталон
-    - идентичность носителя
-    + проверка запускаемой среды()
-    + открытие защищённого состояния()
+package "Переносная система на носителе" {
+  package "Загрузка и восстановление" {
+    ' install/medium_initrd.py; install/verity.py; install/access/runtime/poa_update.py · check_running_slot
+    class "Загрузочная среда" as Boot <<служебные модули>> {
+      - выпуск и эталон
+      - идентичность носителя
+      + проверитьЗапускаемуюСреду()
+      + открытьЗащищённоеСостояние()
+    }
+    ' recovery/recovery_module.sh; recovery/request.py
+    class "Модуль восстановления" as Repair <<служебный модуль>> {
+      - одноразовый запрос
+      - индивидуальное состояние
+      + сформироватьЗапрос()
+      + проверитьИПрименитьОтвет()
+    }
   }
-  ' recovery/recovery_module.sh; recovery/request.py
-  class "Модуль восстановления" as Repair <<служебный модуль>> {
-    - одноразовый запрос
-    - индивидуальное состояние
-    + формирование запроса()
-    + проверка и применение ответа()
-  }
-  ' install/access/runtime/poa_connect.py · ConnectWindow
-  class "Окно подключения" as UI <<оболочка>> {
-    + ввод подтверждения()
-    + выбор назначения()
-    + завершение подключения()
-  }
-  ' install/access/runtime/poa_accessd.py · Service.select/maintain/enforce/disconnect
-  class "Служба доступа носителя" as Control <<служба>> {
-    - сеанс, назначение и допуск
-    - поколение выбора и срок
-    + открытие подключения()
-    + продление допуска()
-    + остановка рабочего обмена()
-  }
-  ' install/access/runtime/poa_client.py · Client; Endpoint; AssignmentTrust
-  class "Клиент носителя" as ApiU <<клиент сервера>> {
-    - идентичность и ключ входа
-    - доверенные ключи сервера
-    + привязка и вход()
-    + запрос и продление допуска()
-    + отправка событий()
-  }
-  ' install/access/runtime/poa_client.py · AssignmentTrust.check; poa_assignment.py
-  class "Проверка назначения" as Verify <<класс>> {
-    - ключ владельца и получатель
-    - история версий
-    + проверка подписи и ревизии()
-  }
-  ' install/access/runtime/poa_firewall.py · Firewall
-  class "Сетевой фильтр" as Net <<исполнитель>> {
-    - разрешённые направления
-    - предельный срок
-    + открытие рабочего маршрута()
-    + закрытие действующего потока()
-  }
-  ' install/access/runtime/poa_routes.py; poa_launch.py; poa_rudesktop.py
-  class "Обработчик подключения" as Work <<группа модулей>> {
-    - маршрут и рабочий клиент
-    + проверка готовности маршрута()
-    + запуск и остановка клиента()
-  }
-  ' install/access/runtime/poa_update.py · Updater.verify/apply
-  class "Обновление среды" as Update <<служба>> {
-    - активный слот
-    - допустимая версия
-    + проверка выпуска()
-    + применение обновления()
-  }
-  ' install/access/runtime/poa_events.py · Queue.append/pending/ack
-  class "Очередь событий" as Queue <<хранилище>> {
-    - номер события
-    - неподтверждённые записи
-    + добавление()
-    + выборка и подтверждение доставки()
-  }
-  ' целевой контракт Ф2.4, Ф4.4; частичная опора: poa_accessd.Service, poa_connect.ConnectWindow
-  class "Контроль завершения сеанса" as End <<проект>> {
-    - порог бездействия
-    - результат блокировки ресурса
-    + закрытие доступа при бездействии()
-    + запрос и учёт блокировки стола()
+  package "Работа в служебной среде" {
+    ' install/access/runtime/poa_connect.py · ConnectWindow
+    class "Окно подключения" as UI <<оболочка>> {
+      + принятьПодтверждение()
+      + выбратьНазначение()
+      + завершитьПодключение()
+    }
+    ' install/access/runtime/poa_accessd.py · Service.select/maintain/enforce/disconnect
+    class "Служба доступа носителя" as Control <<служба>> {
+      - сеанс, назначение и допуск
+      - поколение выбора и срок
+      + открытьПодключение()
+      + продлитьДопуск()
+      + прекратитьРабочийОбмен()
+    }
+    ' install/access/runtime/poa_client.py · Client; Endpoint; AssignmentTrust
+    class "Клиент носителя" as ApiU <<клиент сервера>> {
+      - идентичность и ключ входа
+      - доверенные ключи сервера
+      + привязатьСредствоВхода()
+      + подтвердитьВход()
+      + запроситьДопуск()
+      + продлитьДопуск()
+      + отправитьСобытия()
+    }
+    ' install/access/runtime/poa_firewall.py · Firewall
+    class "Сетевой фильтр" as Net <<исполнитель>> {
+      - разрешённые направления
+      - предельный срок
+      + открытьРабочийМаршрут()
+      + перекрытьДействующийПоток()
+    }
+    ' install/access/runtime/poa_client.py · AssignmentTrust.check; poa_assignment.py
+    class "Проверка назначения" as Verify <<класс>> {
+      - ключ владельца и получатель
+      - история версий
+      + проверитьПодписьИВерсию()
+    }
+    ' целевой контракт Ф2.4, Ф4.4; частичная опора: poa_accessd.Service, poa_connect.ConnectWindow
+    class "Контроль завершения сеанса" as End <<проект>> {
+      - порог бездействия
+      - результат блокировки ресурса
+      + закрытьДоступПриБездействии()
+      + запроситьБлокировкуСтола()
+      + зафиксироватьОтветРесурса()
+    }
+    ' install/access/runtime/poa_routes.py; poa_launch.py; poa_rudesktop.py
+    class "Обработчик подключения" as Work <<группа модулей>> {
+      - маршрут и рабочий клиент
+      + проверитьГотовностьМаршрута()
+      + запуститьКлиент()
+      + остановитьКлиент()
+    }
+    ' install/access/runtime/poa_events.py · Queue.append/pending/ack
+    class "Очередь событий" as Queue <<хранилище>> {
+      - номер события
+      - неподтверждённые записи
+      + добавитьСобытие()
+      + выбратьСобытия()
+      + подтвердитьДоставку()
+    }
+    ' install/access/runtime/poa_update.py · Updater.verify/apply
+    class "Обновление среды" as Update <<служба>> {
+      - активный слот
+      - допустимая версия
+      + проверитьВыпуск()
+      + применитьОбновление()
+    }
   }
 }
 
+package "Внешняя система" {
   ' внутреннее устройство — на листе 2
   class "Сервер доступа" as Srv <<внешняя сторона>> {
   }
+}
+
+Admin ..> Start
 Admin ..> Screens
-Screens ..> Mgr
+Start ..> Mgr
+Start ..> Session : создание сеанса
 Screens ..> Session
 Screens ..> Release
 Screens ..> Recover
