@@ -92,6 +92,7 @@ class Service:
             self.assignment = poa_client.AssignmentTrust(config["assignment_owner"], config["assignment_key"],
                                                          config["state"] + ".assignment")
         self.lock = threading.Lock()
+        self._idle_lock = threading.Lock()
         self.catalog: dict | None = None
         self.entry: dict | None = None
         self.grant: dict | None = None
@@ -280,9 +281,11 @@ class Service:
         if not data.get("activated"):
             self.state.save({**data, "activated": True})
         self._fix_clock(catalog.get("server_time"))
-        self.catalog = catalog
-        self.input_deadline = poa_client.boottime() + self.config.get("idle_seconds", 900)
-        self.window_deadline = poa_client.boottime() + 15
+        with self._idle_lock:
+            self.catalog = catalog
+            now = poa_client.boottime()
+            self.input_deadline = now + self.config.get("idle_seconds", 900)
+            self.window_deadline = now + 15
         self.generation = 0
         self.flush_events()
         self.refresh_descriptor()
@@ -380,11 +383,17 @@ class Service:
         self.next_renew = poa_client.boottime() + min(30, self.config.get("renew_seconds", 30))
 
     def observe_idle(self, milliseconds):
-        if self.catalog and type(milliseconds) is int and milliseconds >= 0:
+        # Опрос приходит от проверенного процесса киоска до ожидания общей
+        # блокировки. Время проверки подписи не превращается во время ввода.
+        if type(milliseconds) is not int or not 0 <= milliseconds <= 0xffffffff:
+            return
+        with self._idle_lock:
             now = poa_client.boottime()
+            if not self.catalog or (self.window_deadline and now >= min(
+                    self.window_deadline, self.input_deadline)):
+                return
             self.window_deadline = now + 15
             self.input_deadline = now + self.config.get("idle_seconds", 900) - milliseconds / 1000
-            self.enforce()
 
     def _event(self, code, **fields):
         try:
@@ -412,8 +421,10 @@ class Service:
         return {"local": True, "confirmed": confirmed}
 
     def enforce(self) -> None:
-        if self.catalog and self.config.get("idle_seconds") and poa_client.boottime() >= min(
-                self.window_deadline, self.input_deadline):
+        with self._idle_lock:
+            expired = self.catalog and self.config.get("idle_seconds") and poa_client.boottime() >= min(
+                self.window_deadline, self.input_deadline)
+        if expired:
             self.logout("idle")
             return
         if self.catalog and self._revoked():
@@ -949,6 +960,8 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
                     answer = {"error": "wifi_failed"}
                 conn.sendall(json.dumps(answer).encode() + b"\n")
                 return
+            if command == "status":
+                service.observe_idle(request.get("idle_ms"))
             with service.lock:
                 if command in ("login", "select"):
                     service.debug(command)
@@ -969,7 +982,6 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
                     if network != getattr(service, "_last_network", ""):
                         service.debug(network)
                         service._last_network = network
-                    service.observe_idle(request.get("idle_ms"))
                     answer = service.status()
                 elif command == "logout":
                     answer = service.logout()

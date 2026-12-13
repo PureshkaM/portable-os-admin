@@ -339,7 +339,7 @@ class ConnectWindow(Gtk.Window):
                 self.working or self.stack.get_visible_child_name() in ("targets", "again", "rudesktop")):
             self.working = False
             self.show_all()
-            self.totp_error.set_text("Доступ закрыт из-за бездействия. Войдите снова.")
+            self.totp_error.set_text(poa_launch.explain({"error": "idle"}))
             self.stack.set_visible_child_name("totp")
         if self.working and status.get("working") is False:
             self.working = False

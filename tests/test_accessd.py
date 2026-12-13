@@ -350,8 +350,13 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
             # ввод. Он выходит за пределы ожидаемой cgroup.
             outsider = real_popen([sys.executable, "-c",
                 "import os,socket,sys; os.setuid(500); s=socket.socket(socket.AF_UNIX); "
-                "s.connect(chr(0)+sys.argv[1]); assert not s.recv(4096)", argv[3]])
+                "s.connect(chr(0)+sys.argv[1]); print('ready', flush=True); assert not s.recv(4096)",
+                argv[3]], stdout=subprocess.PIPE)
             launched.append(outsider)
+            # Убедиться, что проверяемый процесс успел подключиться первым,
+            # пока клиент ещё не забрал одноразовый канал.
+            with outsider.stdout:
+                assert outsider.stdout.readline() == b"ready\n"
             journal_path.write_text("ERRCONNECT_LOGON_FAILURE")
             consumer = [sys.executable, "-c",
                         "import hashlib,sys; assert hashlib.sha256(sys.stdin.buffer.read()).hexdigest()==sys.argv[1]; "
@@ -371,6 +376,8 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
         with service.lock:
             assert service.start_work(1, ":0", password) == {"started": True}
         assert finished.wait(5), "служба не завершила сеанс после завершения клиента"
+        if not launcher_failed:
+            assert launched[0].wait(timeout=2) == 0
     finally:
         for process in launched:
             if process.poll() is None:
@@ -385,8 +392,6 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
     assert ["systemctl", "stop", work_unit] in runner.calls
     assert ["systemctl", "stop", f"poa-vpn@{session_id}.service"] in runner.calls
     assert not vpn_config.exists()
-    if not launcher_failed:
-        assert launched[0].wait(timeout=2) == 0
 
 
 def test_vpn_is_up_only_once_the_route_to_the_target_goes_through_the_tunnel(world):
@@ -672,4 +677,40 @@ def test_idle_is_measured_from_input_and_logout_closes_locally_on_failure(tmp_pa
     service.enforce()
     assert service.catalog
     service.observe_idle(900000)
+    service.enforce()
     assert service.catalog is None and service.last_error == "idle"
+
+
+def test_idle_observation_is_received_even_during_long_slot_verification(tmp_path, monkeypatch):
+    """Медленная проверка загрузки держит основную блокировку дольше 15 секунд."""
+    import time
+    service = accessd.Service({"state": str(tmp_path / "s"), "events_dir": str(tmp_path / "events"),
+                               "idle_seconds": 900}, firewall=FirewallLog())
+    now = [100.]
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: now[0])
+    service.catalog = {"session": "a"*32, "targets": []}
+    service.observe_idle(0)
+    left, right = socket.socketpair()
+    with left:
+        with service.lock:
+            now[0] = 110.
+            worker = threading.Thread(target=accessd.handle, args=(service, right, None), daemon=True)
+            worker.start()
+            left.sendall(b'{"cmd":"status","idle_ms":10000}\n')
+            for _ in range(100):
+                if service.window_deadline == 125:
+                    break
+                time.sleep(.005)
+            now[0] = 119.
+            service.enforce()
+            alive = service.catalog is not None
+            deadline = service.input_deadline
+        left.settimeout(3)
+        left.recv(65536)
+        worker.join(2)
+    assert alive and deadline == 1000
+    assert service.input_deadline == 1000 and service.window_deadline == 125
+    now[0] = 126.
+    service.observe_idle(0)  # запоздалый отчёт не возобновляет доступ
+    service.enforce()
+    assert service.last_error == "idle" and not service.catalog
