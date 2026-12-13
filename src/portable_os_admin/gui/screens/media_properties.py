@@ -498,7 +498,7 @@ class MediaPropertiesWindow(PropertiesWindow):
         self.device_var.trace_add("write", self._sync_erase_button)
 
         ttk.Separator(page).pack(fill="x", pady=theme.SPACE_MD)
-        ttk.Label(page, text="Что происходило с этой записью", font=theme.FONT_SECTION,
+        ttk.Label(page, text="История отзыва", font=theme.FONT_SECTION,
                   style="Card.TLabel").pack(anchor="w")
         self.journal_table, self.journal_placeholder = data_table(
             page,
@@ -510,7 +510,7 @@ class MediaPropertiesWindow(PropertiesWindow):
             height=5,
             expand=False,
             pady=(theme.SPACE_SM, 0),
-            empty_text="Отзыв этого носителя пока не трогали.",
+            empty_text="Событий отзыва нет",
         )
 
         self._refresh_revoke()

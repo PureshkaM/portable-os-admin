@@ -54,30 +54,13 @@ class MaintenanceFrame(ttk.Frame):
         # Подписи вкладок короткие: пять полных не помещались в окно 1040 точек,
         # и Tk обрезал каждую («Корень организаци», снимок 03.10.2026).
         notebook.add(password_page, text="Пароль")
-        ttk.Label(
-            password_page,
-            text="Контейнер хранит ключи всех выданных носителей: сменить пароль стоит "
-            "тогда же, когда меняют любой другой ключ от хранилища.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
+        theme.switcher(password_page, app)
         ttk.Button(password_page, text="Сменить пароль…", command=self._open_password).pack(
             anchor="w"
         )
 
         leftovers_page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
-        notebook.add(leftovers_page, text="Следы установок")
-        ttk.Label(
-            leftovers_page,
-            # Подпись объясняет не кнопку, а то, чего без неё не увидеть:
-            # прерванная установка оставляет систему в состоянии, которое
-            # снаружи ничем себя не выдаёт.
-            text="Установка, которую прервали, оставляет носитель смонтированным, его "
-            "том открытым, а процесс сборки — работающим. Сама программа об этом "
-            "потом не узнает, поэтому смотреть сюда.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
+        notebook.add(leftovers_page, text="Прерванные установки")
         ttk.Button(
             leftovers_page, text="Проверить состояние", command=self._check_leftovers
         ).pack(anchor="w")
@@ -182,7 +165,7 @@ class MaintenanceFrame(ttk.Frame):
     def _show_revocation_state(self) -> None:
         data = self.app.session.container.data
         if data.revocation_public_key_pem.strip():
-            self.revocation_state.config(text=f"Подключён: {data.revocation_server_url}")
+            self.revocation_state.config(text=f"Адрес сохранён. Связь не проверена. {data.revocation_server_url}")
         else:
             self.revocation_state.config(
                 text="Не подключён. Носители, выпущенные без ресурса отзыва, "

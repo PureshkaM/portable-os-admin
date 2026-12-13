@@ -39,7 +39,6 @@ from __future__ import annotations
 from .ui import tk
 from .ui import ttk
 
-from .. import ADMIN_APP_NAME, SYSTEM_NAME
 from . import theme
 
 #: Разделы в порядке работы, а не по алфавиту: сначала то, ради чего программу
@@ -71,13 +70,19 @@ class NavigationShell(ttk.Frame):
 
         ttk.Label(
             sidebar,
-            text=f"{ADMIN_APP_NAME} · {SYSTEM_NAME}",
+            text="Управление",
             style="SidebarTitle.TLabel",
         ).pack(anchor="w", padx=theme.SPACE_MD, pady=(0, theme.SPACE_MD))
 
         for key, title, hint in SECTIONS:
             item = ttk.Label(sidebar, text=title, style="SidebarItem.TLabel", padding=(theme.SPACE_MD, theme.SPACE_SM))
-            item.pack(fill="x")
+            item.pack(fill="x", padx=8, pady=3)
+            from .ui import using_gtk
+            if using_gtk():
+                item.widget.set_can_focus(True)
+            else:
+                item.configure(takefocus=True)
+            item.bind("<Return>", lambda _event, k=key: self.app.show_section(k))
             # Курсор и щелчок на подписи, а не кнопка: кнопка в списке разделов
             # выглядит как действие, которое что-то запустит, а здесь она лишь
             # переводит взгляд.

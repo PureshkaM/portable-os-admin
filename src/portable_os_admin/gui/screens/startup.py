@@ -29,7 +29,6 @@ from ..ui import tk
 from pathlib import Path
 from ..ui import filedialog, ttk
 
-from ... import ADMIN_APP_NAME
 from .. import theme
 from ..elevate import invoking_user_home
 from ..widgets import MessageBar, add_field, error_guard
@@ -72,6 +71,9 @@ class StartupFrame(ttk.Frame):
 
         self.card = ttk.Frame(self, style="Card.TFrame", padding=theme.SPACE_XL)
         self.card.pack(padx=theme.SPACE_XL)
+        from ..ui import using_gtk
+        if using_gtk():
+            self.card.widget.get_style_context().add_class("login-card")
 
         self.message_bar = MessageBar(self.card, on_card=True)
         self._render()
@@ -91,7 +93,7 @@ class StartupFrame(ttk.Frame):
         self.message_bar.pack(fill="x", pady=(theme.SPACE_MD, 0))
 
     def _render_choice(self) -> None:
-        ttk.Label(self.card, text=f"{ADMIN_APP_NAME} — контейнер администратора", style="Title.TLabel").pack(
+        ttk.Label(self.card, text="Контейнер администратора", style="Title.TLabel").pack(
             anchor="w", pady=(0, theme.SPACE_LG)
         )
 
@@ -102,10 +104,11 @@ class StartupFrame(ttk.Frame):
         # зависит от того, первый это запуск или сотый, и программе это
         # неизвестно. Прежде акцент стоял на «Открыть», то есть ровно на том,
         # что невозможно на чистой машине.
-        self.open_btn = ttk.Button(buttons, text="Открыть…", command=self._choose_open)
+        self.open_btn = ttk.Button(buttons, text="Открыть…", style="Accent.TButton", command=self._choose_open)
         self.open_btn.pack(side="left")
         self.create_btn = ttk.Button(buttons, text="Создать…", command=self._choose_create)
         self.create_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
+        theme.switcher(self.card, self.app)
 
     def _render_password(self) -> None:
         creating = self.mode == MODE_CREATE

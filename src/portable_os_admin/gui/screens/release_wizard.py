@@ -1033,8 +1033,9 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             justify="left",
         ).pack(anchor="w", padx=10, pady=(8, 2))
 
-        if device and (device.wwn or device.serial):
-            ttk.Label(warning, text=f"Идентификатор диска: {device.wwn or device.serial}").pack(anchor="w", padx=10)
+        if device:
+            identity = device.wwn or device.serial or f"номер подключения {device.diskseq}"
+            ttk.Label(warning, text=f"Идентификатор диска: {identity}").pack(anchor="w", padx=10)
         if device and device.partitions:
             ttk.Label(
                 warning,
@@ -1382,13 +1383,22 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
     def _write_done(self, result) -> None:
         self._stop_progress()
+        steps = []
         for entry in result.plan.results:
-            line = " ".join(entry.argv)
-            if entry.executed:
-                line += f"  [rc={entry.returncode}]"
-                if entry.stderr.strip():
-                    line += f" stderr: {entry.stderr.strip()}"
-            self._log(line)
+            if not entry.argv:
+                continue
+            name = Path(entry.argv[0]).name
+            if name == "wipefs" and all(arg in ("--all", "--force") or arg.startswith("/dev/")
+                                        for arg in entry.argv[1:]):
+                name = " ".join([name, *entry.argv[1:]])
+            steps.append(f"{name}  ·  {entry.returncode if entry.executed else 'план'}")
+        self._log("Запись завершена. Проверки устройства и состава пройдены.")
+        def details():
+            self._log(f"Носитель {result.media_record.media_id}  ·  {self.device_path}")
+            for step in steps:
+                self._log(step)
+            self.start_btn.configure(state="disabled")
+        self.start_btn.configure(text="Подробности", state="normal", command=details)
         self.app.save_container()
         # Предупреждения -- перед словами об успехе, а не после: носитель,
         # собранный под эмуляцией, надо проверить на целевой архитектуре, и это
@@ -1399,9 +1409,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         # администратора в момент, когда пользователь позвонит, и до тех пор не
         # существует нигде -- ни на экране, ни в контейнере.
         self.message_bar.success(
-            f"Носитель готов. media_id={result.media_record.media_id}. "
-            "Код восстановления выдаётся по запросу пользователя, на экране "
-            "«Восстановление»."
+            "Носитель готов. Проверьте регистрацию на сервере и подтвердите выдачу на вкладке «Доступ»."
             + ("  " + " ".join(result.warnings) if getattr(result, "warnings", ()) else "")
         )
         # Носитель заводится на ресурсе отзыва сразу при выпуске: иначе первый
@@ -1476,12 +1484,21 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             self.trial_btn = ttk.Button(self.trial_frame, text="Проверить образ", style="Accent.TButton",
                                         command=lambda: self._trial(result.directory))
             self.trial_btn.pack(side="left")
+            self.write_trial_btn = ttk.Button(self.trial_frame, text="Записать на носитель",
+                command=lambda: self._write_verified(result.directory))
+            self.write_trial_btn.pack(side="right")
             ttk.Checkbutton(self.trial_frame, text="Отладка", variable=self.debug_mode).pack(side="left")
         if widget_alive(self.start_btn):
             self.start_btn.configure(state="disabled")
         for button in (self.back_btn, self.cancel_btn, self.next_btn):
             if widget_alive(button):
                 button.configure(state="normal")
+
+    def _write_verified(self, directory):
+        if not self._running and self._accept_distribution(str(directory)):
+            self.source_path = str(directory)
+            self.step_index = 1
+            self._render_step()
 
     def _trial(self, directory):
         from ...admin.image_trial import Trial
@@ -1495,6 +1512,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         debug = self.debug_mode.get()
         for button in (self.back_btn, self.cancel_btn, self.next_btn):
             button.configure(state="disabled")
+        self.write_trial_btn.configure(state="disabled")
         self.trial_btn.configure(text="Остановить проверку")
         for widget in getattr(self, "_trial_widgets", []):
             widget.destroy()
@@ -1531,6 +1549,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             self._running = False
             self.stage_var.set("")
             self.trial_btn.configure(text="Проверить образ")
+            self.write_trial_btn.configure(state="normal")
             for button in (self.back_btn, self.cancel_btn, self.next_btn):
                 button.configure(state="normal")
             if error:

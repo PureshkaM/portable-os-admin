@@ -37,37 +37,17 @@ from .ui import using_gtk
 # ----------------------------------------------------------------------
 # Palette
 # ----------------------------------------------------------------------
-#: Window background: the area *around* the content.
-BACKGROUND = "#eceef1"
-#: Content background: the card the current step is drawn on.
-SURFACE = "#ffffff"
-#: A slightly recessed surface, for grouped sub-sections inside a card.
-SURFACE_SUNKEN = "#f5f6f8"
-#: Hairlines. Light enough to separate without becoming a grid of boxes.
-BORDER = "#d3d7dd"
+from ..install.access.runtime import poa_palette
+from . import preferences
 
-TEXT = "#1b1f24"
-#: Secondary text: hints, units, explanations. Grey enough to recede, dark
-#: enough to read comfortably against both surfaces above.
-TEXT_MUTED = "#5b6470"
-#: Text on the accent colour.
-TEXT_ON_ACCENT = "#ffffff"
-#: Disabled controls.
-TEXT_DISABLED = "#9aa1ab"
+MODES = {"Как в системе": "system", "Светлая": "light", "Тёмная": "dark"}
+globals().update(vars(poa_palette.colours("light")))
 
-#: Боковая навигация: своя поверхность, чуть темнее содержимого.
-SIDEBAR = "#e2e5ea"
-#: Раздел, в котором администратор сейчас находится.
-SIDEBAR_ACTIVE = "#2c5fb8"
 
-#: Used on exactly one control per screen: the one that continues the work.
-ACCENT = "#2c5fb8"
-ACCENT_ACTIVE = "#24509d"
+def select(root, option):
+    preferences.set_value("theme", MODES[option])
+    apply(root)
 
-DANGER = "#b42318"
-SUCCESS = "#1a7f37"
-WARNING = "#8a5a00"
-INFO = "#2b5fad"
 
 # ----------------------------------------------------------------------
 # Spacing, on a 4px step
@@ -105,6 +85,14 @@ FONT_MONO = ("TkFixedFont", 10)
 
 def apply(root: tk.Misc):
     """Apply the desktop theme for the selected interface."""
+    mode = preferences.get("theme", "system")
+    if mode not in ("light", "dark"):
+        if using_gtk():
+            from gi.repository import Gtk
+            mode = poa_palette.system_mode(Gtk.Settings.get_default())
+        else:
+            mode = "light"
+    globals().update(vars(poa_palette.colours(mode)))
     if using_gtk():
         from .gtk3 import theme as gtk_theme
 
@@ -154,7 +142,7 @@ def apply(root: tk.Misc):
     style.configure(
         "SidebarItemActive.TLabel",
         background=SIDEBAR_ACTIVE,
-        foreground=TEXT_ON_ACCENT,
+        foreground=SELECTED_TEXT,
         font=FONT_BODY,
     )
     style.configure(
@@ -331,3 +319,14 @@ def fixed_font(size: int = 10):
     font = tkfont.nametofont("TkFixedFont").copy()
     font.configure(size=size)
     return font
+
+
+def switcher(parent, root):
+    current = preferences.get("theme", "system")
+    row = ttk.Frame(parent, style="Card.TFrame")
+    row.pack(anchor="w", pady=SPACE_MD)
+    ttk.Label(row, text="Тема", style="Card.TLabel").pack(side="left", padx=(0, SPACE_SM))
+    var = tk.StringVar(value=next((k for k, v in MODES.items() if v == current), "Как в системе"))
+    combo = ttk.Combobox(row, textvariable=var, state="readonly", values=list(MODES), width=18)
+    combo.pack(side="left")
+    combo.bind("<<ComboboxSelected>>", lambda _: select(root, var.get()))

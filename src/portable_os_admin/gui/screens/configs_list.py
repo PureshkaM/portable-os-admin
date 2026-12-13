@@ -33,7 +33,7 @@ class ConfigsListFrame(ttk.Frame):
         section_header(
             self,
             "Конфигурации",
-            "Из чего собирается система. Собирать можно только из проверенной.",
+            "Для сборки конфигурация должна пройти проверку.",
         )
 
         card = section_card(self)
@@ -129,7 +129,9 @@ class ConfigsListFrame(ttk.Frame):
                     config.release,
                     # По-русски, как и в свойствах: `valid` в одном месте и
                     # «проверена» в соседнем -- это два словаря на одну вещь.
-                    VALIDATION_TEXT.get(config.validation_status, config.validation_status),
+                    VALIDATION_TEXT.get(config.validation_status, "Требуется проверка")
+                    if config.validation_status == "valid" else
+                    ("Ошибка проверки" if config.validation_errors else "Сборка после проверки"),
                 ),
             )
 

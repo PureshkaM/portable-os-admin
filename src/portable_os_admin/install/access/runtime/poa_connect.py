@@ -23,11 +23,13 @@ import time
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poa_launch  # noqa: E402
 import poa_qr  # noqa: E402
+import poa_palette  # noqa: E402
 
 POLL_SECONDS = 2
 
@@ -44,7 +46,15 @@ class ConnectWindow(Gtk.Window):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.update_label, False, False, 0)
         outer.pack_start(self.stack, True, True, 0)
-        self.controls = Gtk.Box(spacing=10, margin=12)
+        self.controls = Gtk.Box(spacing=10)
+        self.controls.get_style_context().add_class("access-footer")
+        self.theme_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.theme_provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.theme_button = Gtk.Button()
+        self.controls.pack_end(self.theme_button, False, False, 0)
+        self._theme(poa_palette.system_mode(Gtk.Settings.get_default()))
+        self.theme_button.connect("clicked", lambda *_: self._theme("light" if self.dark else "dark"))
         self.exit_button = Gtk.Button(label="Выйти")
         self.exit_button.connect("clicked", self._logout)
         self.controls.pack_end(self.exit_button, False, False, 0)
@@ -67,10 +77,20 @@ class ConnectWindow(Gtk.Window):
         self._poll()
 
     # -- экраны -------------------------------------------------------------
+    def _theme(self, mode):
+        self.dark = mode == "dark"
+        self.theme_button.set_label("Светлая тема" if self.dark else "Тёмная тема")
+        self.theme_provider.load_from_data(poa_palette.css(poa_palette.colours(mode)).encode())
+
     def _page(self, name: str, *widgets) -> None:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=32,
                       halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        box.set_size_request(440, -1)
+        box.set_size_request(460, -1)
+        box.get_style_context().add_class("access-card")
+        if name == "totp":
+            caption = self._label("Подключение к рабочему месту")
+            caption.get_style_context().add_class("access-caption")
+            box.pack_start(caption, False, False, 0)
         for widget in widgets:
             box.pack_start(widget, False, False, 0)
         self.stack.add_named(box, name)
@@ -78,7 +98,7 @@ class ConnectWindow(Gtk.Window):
     def _label(self, text: str = "", big: bool = False) -> Gtk.Label:
         label = Gtk.Label(label=text, wrap=True, xalign=0)
         if big:
-            label.set_markup(f"<big>{GLib.markup_escape_text(text)}</big>")
+            label.get_style_context().add_class("access-heading")
         return label
 
     def _build(self) -> None:
@@ -123,8 +143,12 @@ class ConnectWindow(Gtk.Window):
         self.totp_entry = Gtk.Entry(placeholder_text="123456", max_length=6)
         self.totp_entry.connect("activate", self._on_login)
         login_button = Gtk.Button(label="Войти")
+        login_button.get_style_context().add_class("suggested-action")
+        activate_button.get_style_context().add_class("suggested-action")
         login_button.connect("clicked", self._on_login)
         self.totp_error = self._label()
+        self.totp_error.get_style_context().add_class("access-error")
+        self.activate_error.get_style_context().add_class("access-error")
         self._page("totp", self._label("Код из приложения-аутентификатора", big=True),
                    self.totp_entry, login_button, self.totp_error)
 

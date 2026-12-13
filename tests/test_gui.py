@@ -806,6 +806,8 @@ def test_install_wizard_passes_the_real_device_not_the_form_fields(gui_app, tmp_
     _pump(app, lambda: not wizard._running)
 
     assert _StubInstaller.last_device.size_bytes == 32_000_000_000
+    assert "wipefs" not in wizard.log_text.get("1.0", "end")
+    wizard.start_btn.invoke()
     log = wizard.log_text.get("1.0", "end")
     # the old partition's own signatures must go before the table is replaced
     assert "wipefs --all --force /dev/sdb1" in log

@@ -7,10 +7,8 @@ _provider = None
 def apply(root, colours):
     global _provider
     root.widget.get_style_context().add_class("poa-window")
-    if _provider is not None:
-        return _provider
-
-    css = f"""
+    from ...install.access.runtime import poa_palette
+    css = poa_palette.css(colours) + f"""
     .poa-window, .Window-TFrame, .Window-TLabel {{
         background-color: {colours.BACKGROUND};
     }}
@@ -26,20 +24,18 @@ def apply(root, colours):
     .SidebarTitle-TLabel, .Section-TLabel, .SectionSunken-TLabel {{
         font-weight: bold;
     }}
-    .SidebarItemActive-TLabel, button.Accent-TButton {{
-        background-color: {colours.ACCENT};
-        background-image: none;
-        color: {colours.TEXT_ON_ACCENT};
+    .SidebarItem-TLabel, .SidebarItemActive-TLabel, .SidebarDanger-TLabel {{
+        padding: 11px 14px;
+        border-radius: 7px;
     }}
-    button.Accent-TButton:hover {{
-        background-color: {colours.ACCENT_ACTIVE};
+    .SidebarItem-TLabel:focus, .SidebarItemActive-TLabel:focus {{
+        outline: 2px solid {colours.FOCUS}; outline-offset: -2px;
     }}
-    button.Accent-TButton:disabled {{
-        background-color: {colours.BORDER};
-        color: {colours.TEXT_MUTED};
-    }}
-    button.Accent-TButton:focus {{
-        outline-color: {colours.TEXT_ON_ACCENT};
+    .SidebarTitle-TLabel {{ font-size: 13pt; padding: 6px 0; }}
+    treeview header button {{ border-radius: 0; padding: 7px 5px; border-width: 0 0 1px; }}
+    .SidebarItemActive-TLabel {{
+        background-color: {colours.SIDEBAR_ACTIVE};
+        color: {colours.SELECTED_TEXT};
     }}
     .Hint-TLabel, .HintSunken-TLabel, .Muted-TLabel, .SidebarQuiet-TLabel {{
         color: {colours.TEXT_MUTED};
@@ -55,6 +51,9 @@ def apply(root, colours):
         font-weight: bold;
     }}
     """
+    if _provider is not None:
+        _provider.load_from_data(css.encode())
+        return _provider
     provider = Gtk.CssProvider()
     provider.load_from_data(css.encode())
     Gtk.StyleContext.add_provider_for_screen(
