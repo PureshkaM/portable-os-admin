@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import theme
-from .ui import ttk, using_gtk
+from .ui import ttk
 from .hints import HINTS
 
 SECTIONS = tuple((key, title, HINTS[title]) for key, title in (
@@ -24,8 +24,8 @@ class NavigationShell(ttk.Frame):
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
         sidebar.configure(width=228)
-        ttk.Label(sidebar, text="Управление", style="SidebarTitle.TLabel").pack(
-            anchor="w", padx=theme.SPACE_MD, pady=(0, theme.SPACE_MD))
+        self.heading = ttk.Label(sidebar, text="Управление", style="SidebarTitle.TLabel", anchor="center")
+        self.heading.pack(fill="x", padx=theme.SPACE_MD, pady=(0, theme.SPACE_MD))
 
         actions = ttk.Frame(sidebar, style="Sidebar.TFrame")
         actions.pack(side="bottom", fill="x", padx=theme.SPACE_SM)
@@ -34,8 +34,6 @@ class NavigationShell(ttk.Frame):
             item = ttk.Button(target, text=title, style="SidebarItem.TButton",
                               command=lambda k=key: app.show_section(k))
             item.pack(fill="x", padx=0 if target is actions else theme.SPACE_SM, pady=3)
-            if using_gtk() and key != "settings":
-                item.widget.get_child().set_xalign(0)
             self._buttons[key] = item
         self.theme_btn = theme.toggle_button(actions, app)
         self.theme_btn.pack(fill="x", pady=(theme.SPACE_SM, theme.SPACE_SM))

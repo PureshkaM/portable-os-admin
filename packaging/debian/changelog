@@ -1,3 +1,10 @@
+portable-os-admin (1.2.0-7) unstable; urgency=medium
+
+  * Обновлён выбор контейнера, центрированы разделы и вкладки.
+  * Мастер показывает шаги после проверки выбранного источника.
+
+ -- Project maintainers <maintainers@localhost>  Mon, 14 Dec 2026 03:59:00 +0500
+
 portable-os-admin (1.2.0-6) unstable; urgency=medium
 
   * Центрирование заголовков, сообщений, полей кодов и QR-кода.

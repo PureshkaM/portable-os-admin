@@ -33,6 +33,10 @@ def _titles(source_kind: str, target: str = TARGET_MEDIUM) -> "list[str]":
     return [title for _key, title, _hint in ReleaseWizardFrame._plan(state)]
 
 
+def test_before_source_validation_only_the_source_exists():
+    assert _keys("") == ["source"]
+
+
 def test_an_image_written_straight_to_a_medium():
     assert _keys(SOURCE_IMAGE) == ["source", "config", "device", "passphrase", "confirm"]
 
@@ -101,9 +105,9 @@ def test_the_step_titles_tests_rely_on_are_kept():
     assert "Конфигурация" in _titles(SOURCE_IMAGE)
     assert "Носитель" in _titles(SOURCE_IMAGE)
     assert "Подтверждение и запись" in _titles(SOURCE_IMAGE)
-    assert "Кому и что" in _titles(SOURCE_DISTRIBUTION)
-    assert "Свои пакеты" in _titles(SOURCE_IMAGE, TARGET_DISTRIBUTION)
-    assert "Куда сохранить" in _titles(SOURCE_IMAGE, TARGET_DISTRIBUTION)
+    assert "Владелец и файлы" in _titles(SOURCE_DISTRIBUTION)
+    assert "Пакеты организации" in _titles(SOURCE_IMAGE, TARGET_DISTRIBUTION)
+    assert "Каталог выпуска" in _titles(SOURCE_IMAGE, TARGET_DISTRIBUTION)
     assert "Сборка" in _titles(SOURCE_IMAGE, TARGET_DISTRIBUTION)
 
 

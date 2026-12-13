@@ -20,7 +20,7 @@
   только записать на носитель, -- и лишний шаг с единственным вариантом это
   вопрос, на который ответ уже известен;
 * имя и владелец спрашиваются на шаге пароля там, где раздела обмена в работе
-  нет, и отдельным шагом «Кому и что» там, где вместе с ними кладутся файлы.
+  нет, и отдельным шагом «Владелец и файлы» там, где вместе с ними кладутся файлы.
 
 Ветви и их шаги:
 
@@ -31,7 +31,7 @@
 | дистрибутив | носитель | источник, носитель, пароль, кому и что, подтверждение |
 
 Шаги адресуются ключом, а не номером: у трёх ветвей номера столкнулись бы, и
-шаг «Носитель» одной оказался бы шагом «Свои пакеты» другой -- молча, потому
+шаг «Носитель» одной оказался бы шагом «Пакеты организации» другой -- молча, потому
 что рисуются они одинаково. На этом проект уже обжигался.
 """
 from __future__ import annotations
@@ -148,23 +148,13 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         """
         source = ("source", "Источник", "")
         if not self.source_kind:
-            # Источник ещё не прочитан -- обещать шаги нечем.
-            #
-            # Рельс слева существует затем, чтобы ответить «что впереди и
-            # сколько осталось». Показать до выбора «Носитель» и «Пароль»
-            # значит пообещать ветвь, которую администратор, может быть, и не
-            # выберет: он вправе собирать дистрибутив, где носителя нет вовсе.
-            # Честный ответ здесь -- назвать причину, а не выдумать путь.
-            return [
-                source,
-                ("unknown", "Дальше — по источнику", ""),
-            ]
+            return [source]
         if self.source_kind == SOURCE_DISTRIBUTION:
             return [
                 source,
                 ("device", "Носитель", ""),
                 ("passphrase", "Пароль", ""),
-                ("handover", "Кому и что", "Владелец обязателен."),
+                ("handover", "Владелец и файлы", "Владелец обязателен."),
                 ("confirm", "Подтверждение и запись", ""),
             ]
         if self.source_kind == SOURCE_IMAGE and self.target == TARGET_DISTRIBUTION:
@@ -173,14 +163,14 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                 ("config", "Конфигурация", ""),
                 (
                     "packages",
-                    "Свои пакеты",
+                    "Пакеты организации",
                     # Единственная подсказка ветви, и она несёт неочевидное:
                     # почему это делается здесь, а не на собранном носителе.
                     "Ставятся при сборке, поэтому зависимости разрешаются по образу "
                     "один раз, и каждый носитель из этого дистрибутива получает "
                     "одно и то же.",
                 ),
-                ("destination", "Куда сохранить", ""),
+                ("destination", "Каталог выпуска", ""),
                 ("run", "Сборка", ""),
             ]
         return [
@@ -198,6 +188,16 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         """Ключ шага по его номеру -- из плана, а не из запомненного списка."""
         return self._plan()[index][0]
 
+    def _render_step(self) -> None:
+        # При выборе другого источника прежняя последовательность уже не подходит.
+        if self.step_index == 0:
+            self._rail.pack_forget()
+        elif not self._rail.winfo_manager():
+            self._rail.pack(side="left", fill="y", padx=(0, theme.SPACE_LG), before=self._step_card)
+        super()._render_step()
+        if self.step_index == 0:
+            self.next_btn.configure(text="Далее")
+
     def build_step(self, index: int, body: ttk.Frame) -> None:
         getattr(self, f"_build_step_{self._key(index)}")(body)
 
@@ -213,18 +213,20 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
     # -- шаг: источник -----------------------------------------------------
     def _build_step_source(self, body: ttk.Frame) -> None:
 
-        form = ttk.Frame(body)
-        form.pack(anchor="w", fill="x", pady=(theme.SPACE_SM, 0))
+        content = ttk.Frame(body)
+        content.pack(anchor="center", pady=(theme.SPACE_LG, 0))
+        form = ttk.Frame(content)
+        form.pack(fill="x")
         self.source_var = tk.StringVar(value=self.source_path)
         add_field(
             form,
             0,
-            "Что берём за основу:",
+            "Путь:",
             self.source_var,
             width=52,
         )
-        buttons = ttk.Frame(body)
-        buttons.pack(anchor="w", pady=(theme.SPACE_SM, 0))
+        buttons = ttk.Frame(content)
+        buttons.pack(anchor="center", pady=(theme.SPACE_SM, 0))
         ttk.Button(buttons, text="Выбрать образ…", command=self._choose_image).pack(side="left")
         ttk.Button(buttons, text="Выбрать дистрибутив…", command=self._choose_distribution).pack(
             side="left", padx=(theme.SPACE_SM, 0)
@@ -232,10 +234,10 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
         self.source_status_var = tk.StringVar(value=self._describe_source())
         self.source_status = ttk.Label(
-            body, textvariable=self.source_status_var, wraplength=theme.TEXT_WRAP, justify="left"
+            content, textvariable=self.source_status_var, wraplength=theme.TEXT_WRAP, justify="center", anchor="center"
         )
-        self.source_status.pack(anchor="w", pady=(theme.SPACE_SM, 0))
-        self.source_progress = ttk.Progressbar(body, mode="indeterminate", length=260)
+        self.source_status.pack(fill="x", pady=(theme.SPACE_SM, 0))
+        self.source_progress = ttk.Progressbar(content, mode="indeterminate", length=260)
 
         # Что делать с образом -- здесь же, а не отдельным шагом.
         #
@@ -243,22 +245,22 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         # вопроса, который умещается в две строки. У готового дистрибутива
         # выбора нет вовсе -- его можно только записать, -- поэтому переключатель
         # виден только когда речь об образе.
-        self._target_box = ttk.LabelFrame(body, text=" Что сделать ", padding=theme.SPACE_SM)
+        self._target_box = ttk.LabelFrame(content, text=" Действие ", padding=theme.SPACE_MD)
         self.target_var = tk.StringVar(value=self.target)
         ttk.Radiobutton(
             self._target_box,
-            text="Записать носитель сразу",
+            text="Записать на носитель",
             value=TARGET_MEDIUM,
             variable=self.target_var,
         ).pack(anchor="w")
         ttk.Radiobutton(
             self._target_box,
-            text="Собрать дистрибутив для тиража",
+            text="Собрать дистрибутив",
             value=TARGET_DISTRIBUTION,
             variable=self.target_var,
         ).pack(anchor="w")
         self._sync_target_box()
-        self.source_var.trace_add("write", lambda *_a: self._sync_target_box())
+        self.source_var.trace_add("write", self._sync_target_box)
 
     def _sync_target_box(self, *_args) -> None:
         """Переключатель «что сделать» -- только для образа."""
@@ -266,6 +268,10 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         if box is None or not widget_alive(box):
             return
         chosen = self.source_var.get().strip()
+        self.source_progress.stop()
+        self.source_progress.pack_forget()
+        self.source_status_var.set(self._describe_source())
+        self.source_status.configure(foreground="")
         if chosen and os.path.isdir(chosen):
             box.pack_forget()
         else:
@@ -291,7 +297,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         )
         if chosen:
             self.source_var.set(chosen)
-            self._sync_target_box()
 
     def _initial_dir(self) -> str:
         current = self.source_var.get().strip()
@@ -309,13 +314,19 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.image_info = None
         self.source_status_var.set("Читаю образ…")
         self.source_status.configure(foreground="")
-        self.source_progress.pack(anchor="w", pady=(theme.SPACE_XS, 0))
+        self.source_progress.pack(anchor="center", pady=(theme.SPACE_XS, 0))
         self.source_progress.start(12)
+        progress = self.source_progress
+
+        def current():
+            return (progress is self.source_progress and widget_alive(progress)
+                    and path == self.source_var.get().strip())
+
         run_in_background(
             self,
             lambda: image_source.probe(path),
-            on_success=self._on_image_examined,
-            on_error=self._on_image_error,
+            on_success=lambda info: self._on_image_examined(info) if current() else None,
+            on_error=lambda exc: self._on_image_error(exc) if current() else None,
         )
 
     def _on_image_examined(self, info) -> None:
@@ -338,8 +349,11 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
     def _describe_source(self) -> str:
         info = self.image_info
-        if info is None:
+        path = self.source_var.get().strip()
+        if not path:
             return "Источник не выбран."
+        if info is None or info.path != path:
+            return ""
         if not info.complete:
             return f"{info.label}\n{info.incomplete_reason}"
         return (
@@ -459,22 +473,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         reason = verdict.reason or "требуется проверяемая подпись открытого контейнера"
         self.message_bar.error(f"Дистрибутив отклонён: {reason}. Соберите его заново.")
         return False
-
-    def _build_step_unknown(self, body: ttk.Frame) -> None:
-        """Шаг-заглушка: до него не доходят, но нарисовать его должно быть чем.
-
-        План пересобирается проверкой первого шага, а номер увеличивается уже
-        после неё, поэтому администратор сюда не попадает. Строитель всё равно
-        нужен: раздача ищет метод по имени ключа, и ключ без метода -- это
-        падение в середине выпуска вместо честного шага.
-        """
-        ttk.Label(
-            body,
-            text="Источник не выбран.",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-            foreground=theme.TEXT_MUTED,
-        ).pack(anchor="w")
 
     # -- шаг: конфигурация -------------------------------------------------
     def _build_step_config(self, body: ttk.Frame) -> None:
@@ -725,7 +723,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             ("Образ:", Path(self.image_path).name if self.image_path else "сетевой репозиторий"),
             ("Конфигурация:", self.selected_config_name),
             ("Режим:", "киоск" if config.kiosk.enabled else "консольная система"),
-            ("Свои пакеты:", ", ".join(Path(p).name for p in self.extra_packages) or "нет"),
+            ("Пакеты организации:", ", ".join(Path(p).name for p in self.extra_packages) or "нет"),
             ("Куда:", self.destination),
         ):
             row = ttk.Frame(summary)
@@ -749,7 +747,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.log_text = tk.Text(body, height=10, width=90, state="disabled")
         self.log_text.pack(fill="both", expand=True)
 
-    # -- шаг: пароль (и владелец, когда шага «Кому и что» нет) -------------
+    # -- шаг: пароль (и владелец, когда шага «Владелец и файлы» нет) -------------
     def _build_step_passphrase(self, body: ttk.Frame) -> None:
         from ...crypto import generate_passphrase
 

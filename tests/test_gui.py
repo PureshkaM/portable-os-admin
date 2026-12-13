@@ -280,7 +280,7 @@ def test_the_handover_step_refuses_a_medium_without_an_owner(gui_app, tmp_path):
     assert wizard.validate_step(0) is True, wizard.message_bar.var.get()
 
     # Дальше шаг открывается напрямую: проверяется он сам, а не дорога к нему.
-    wizard.step_index = wizard.step_titles.index("Кому и что")
+    wizard.step_index = wizard.step_titles.index("Владелец и файлы")
     wizard._render_step()
     app.update()
 
@@ -318,6 +318,7 @@ def test_a_mistyped_new_password_is_refused_before_the_container_is_made(gui_app
     assert app.session is None, "контейнер создан с неподтверждённым паролем"
     assert not target.exists()
     assert "не совпадают" in startup.message_bar.var.get()
+    assert startup.message_bar.winfo_manager() == "pack"
 
     startup.confirm_var.set("CorrectHorse123")
     startup._confirm()
@@ -1287,7 +1288,9 @@ def test_deploy_wizard_reads_the_distribution_before_asking_for_a_medium(gui_app
     # Проверяется именно здесь, до выбора: после того как дистрибутив принят,
     # носитель в плане появляется законно, и та же проверка ниже отрицала бы
     # правильное поведение.
-    assert wizard.step_titles[0] == "Источник"
+    assert wizard.step_titles == ["Источник"]
+    assert not wizard._rail.winfo_manager()
+    assert wizard.next_btn.cget("text") == "Далее"
     assert "носитель" not in " ".join(wizard.step_titles).lower()
     assert wizard.metadata is None
 
@@ -1296,6 +1299,8 @@ def test_deploy_wizard_reads_the_distribution_before_asking_for_a_medium(gui_app
     wizard.save_step(0)
     assert wizard.validate_step(0) is False
     assert wizard.metadata is None
+    assert wizard.source_status_var.get() != "Источник не выбран."
+    assert wizard.next_btn.cget("text") == "Далее"
 
     _write_distribution(tmp_path / "dist", secret=app.container.admin_secret)
     wizard.source_var.set(str(tmp_path / "dist"))
@@ -1326,7 +1331,7 @@ def test_deploy_wizard_shows_what_it_is_about_to_write(gui_app, tmp_path):
     wizard.validate_step(0)
     wizard.device_path = "/dev/sdz"
     wizard.passphrase = "CorrectHorse123"
-    # По названию, а не по номеру: шаг «Кому и что» вставлен между паролем и
+    # По названию, а не по номеру: шаг «Владелец и файлы» вставлен между паролем и
     # подтверждением, и `step_index = 3` с тех пор открывал не тот шаг --
     # молча, потому что рисуется он так же.
     wizard.step_index = wizard.step_titles.index("Подтверждение и запись")
@@ -1359,7 +1364,7 @@ def test_deploy_refuses_when_the_device_confirmation_does_not_match(gui_app, tmp
     wizard.validate_step(0)
     wizard.device_path = "/dev/sdz"
     wizard.passphrase = "CorrectHorse123"
-    # По названию, а не по номеру: шаг «Кому и что» вставлен между паролем и
+    # По названию, а не по номеру: шаг «Владелец и файлы» вставлен между паролем и
     # подтверждением, и `step_index = 3` с тех пор открывал не тот шаг --
     # молча, потому что рисуется он так же.
     wizard.step_index = wizard.step_titles.index("Подтверждение и запись")
@@ -1436,7 +1441,7 @@ def test_a_long_write_can_be_aborted_from_the_interface(gui_app, tmp_path, monke
     wizard.validate_step(0)
     wizard.device_path = "/dev/sdz"
     wizard.passphrase = "CorrectHorse123"
-    # По названию, а не по номеру: шаг «Кому и что» вставлен между паролем и
+    # По названию, а не по номеру: шаг «Владелец и файлы» вставлен между паролем и
     # подтверждением, и `step_index = 3` с тех пор открывал не тот шаг --
     # молча, потому что рисуется он так же.
     wizard.step_index = wizard.step_titles.index("Подтверждение и запись")
@@ -1481,7 +1486,7 @@ def test_an_abort_is_reported_as_a_decision_not_a_failure(gui_app, tmp_path):
     wizard.validate_step(0)
     wizard.device_path = "/dev/sdz"
     wizard.passphrase = "CorrectHorse123"
-    # По названию, а не по номеру: шаг «Кому и что» вставлен между паролем и
+    # По названию, а не по номеру: шаг «Владелец и файлы» вставлен между паролем и
     # подтверждением, и `step_index = 3` с тех пор открывал не тот шаг --
     # молча, потому что рисуется он так же.
     wizard.step_index = wizard.step_titles.index("Подтверждение и запись")
@@ -1545,7 +1550,7 @@ def test_an_empty_hostname_does_not_produce_a_nameless_system(gui_app, tmp_path)
 
 
 # ----------------------------------------------------------------------
-# Свои пакеты администратора: путь от кнопки до сборки
+# Пакеты организации: путь от кнопки до сборки
 # ----------------------------------------------------------------------
 def _build_wizard_with_config(app, tmp_path, target_os="redos"):
     """Единый мастер в ветви тиража, с уже выбранной проверенной конфигурацией.
@@ -1588,7 +1593,7 @@ def test_the_wizard_has_a_step_for_the_administrators_own_packages(gui_app, tmp_
     app = gui_app
     _open_container(app, tmp_path)
     frame = _build_wizard_with_config(app, tmp_path)
-    assert "Свои пакеты" in frame.step_titles
+    assert "Пакеты организации" in frame.step_titles
 
 
 def test_a_package_for_the_wrong_family_is_refused_at_once(gui_app, tmp_path):
@@ -1602,7 +1607,7 @@ def test_a_package_for_the_wrong_family_is_refused_at_once(gui_app, tmp_path):
     app = gui_app
     _open_container(app, tmp_path)
     frame = _build_wizard_with_config(app, tmp_path)
-    frame.step_index = frame.step_titles.index("Свои пакеты")
+    frame.step_index = frame.step_titles.index("Пакеты организации")
     frame._render_step()
     app.update()
 
@@ -1690,7 +1695,7 @@ def test_a_successful_choice_takes_down_the_previous_refusal(gui_app, tmp_path):
     app = gui_app
     _open_container(app, tmp_path)
     frame = _build_wizard_with_config(app, tmp_path)
-    frame.step_index = frame.step_titles.index("Свои пакеты")
+    frame.step_index = frame.step_titles.index("Пакеты организации")
     frame._render_step()
     app.update()
 
@@ -2697,7 +2702,7 @@ def test_configurations_travel_between_administrators_through_the_screen(gui_app
 
 
 def test_the_build_wizard_offers_a_place_to_put_the_distribution(gui_app, tmp_path):
-    """Шаг «Куда сохранить» предлагает каталог, который существует.
+    """Шаг «Каталог выпуска» предлагает каталог, который существует.
 
     Умолчанием был `configs/` рядом с контейнером — каталог, которого после
     переезда конфигураций внутрь контейнера может не быть вовсе. Мастер тогда
@@ -2722,7 +2727,7 @@ def test_the_build_wizard_offers_a_place_to_put_the_distribution(gui_app, tmp_pa
     wizard.config_table.selection_set(wizard.config_table.get_children()[0])
     wizard._go_next()
     app.update()
-    while wizard.step_titles[wizard.step_index] != "Куда сохранить":
+    while wizard.step_titles[wizard.step_index] != "Каталог выпуска":
         wizard._go_next()
         app.update()
 
@@ -3136,6 +3141,15 @@ def test_desktop_navigation_theme_and_exit(gui_app, tmp_path, monkeypatch):
     settings = app._current_frame
     assert isinstance(settings, MaintenanceFrame) and not hasattr(settings, "releases_tab")
     assert len(settings.notebook.tabs()) == 4
+    assert str(shell.heading.cget("anchor")) == "center"
+    if using_gtk():
+        tabs = settings.notebook.widget
+        for index in range(tabs.get_n_pages()):
+            page = tabs.get_nth_page(index)
+            assert tabs.child_get_property(page, "tab-expand")
+            assert tabs.get_tab_label(page).get_xalign() == .5
+        for key in ("media", "configs", "releases", "recovery"):
+            assert shell._buttons[key].widget.get_child().get_xalign() == .5
     settings.revocation_url.set("https://example.test")
     settings.notebook.select(1)
     shell.theme_btn.invoke()
@@ -3252,3 +3266,26 @@ def test_permissions_and_resource_id_are_bound_to_selection(gui_app, tmp_path, m
     reopen = TargetDialog(app, saved[0], saved.append, allow_openvpn=True)
     assert str(reopen.resource_id.cget("state")) == "readonly"
     reopen.destroy()
+
+
+def test_release_wizard_rebuilds_visible_steps_after_going_back(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame, TARGET_DISTRIBUTION
+    from portable_os_admin.gui import preferences
+    monkeypatch.setattr(preferences, "_path", lambda: tmp_path/"prefs.json")
+    _open_container(gui_app, tmp_path)
+    gui_app.show_frame(ReleaseWizardFrame)
+    wizard = gui_app._current_frame
+    wizard.source_var.set("")
+    wizard.next_btn.invoke()
+    gui_app.update()
+    assert wizard._rail.winfo_manager() == "pack"
+    assert wizard.step_keys == ["source", "config", "device", "passphrase", "confirm"]
+    wizard.back_btn.invoke()
+    gui_app.update()
+    assert wizard.step_index == 0 and not wizard._rail.winfo_manager()
+    assert wizard.next_btn.cget("text") == "Далее"
+    wizard.target_var.set(TARGET_DISTRIBUTION)
+    wizard.next_btn.invoke()
+    gui_app.update()
+    assert wizard.step_keys == ["source", "config", "packages", "destination", "run"]
+    assert wizard._rail.winfo_manager() == "pack"

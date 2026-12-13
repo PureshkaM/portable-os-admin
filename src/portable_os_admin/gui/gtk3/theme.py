@@ -31,7 +31,26 @@ def apply(root, colours):
     button.SidebarItem-TButton:hover, button.SidebarItemActive-TButton {{
         background: {colours.SIDEBAR_ACTIVE}; color: {colours.SELECTED_TEXT};
     }}
-    notebook > header > tabs > tab {{ padding: 8px 10px; }}
+    .login-card {{
+        border: 1px solid {colours.SURFACE_SUNKEN};
+        border-radius: 20px;
+        box-shadow: 0 8px 24px alpha({colours.BORDER}, .12);
+    }}
+    .login-card .login-emblem {{
+        background: {colours.SIDEBAR_ACTIVE}; color: {colours.SELECTED_TEXT};
+        border-radius: 20px; padding: 16px;
+    }}
+    .login-card button {{ padding: 10px 16px; border-radius: 9px; }}
+    .login-card button.login-secondary {{
+        background: {colours.SURFACE_SUNKEN}; color: {colours.TEXT};
+        border-color: {colours.SURFACE_SUNKEN};
+    }}
+    .login-card button.login-secondary:hover {{
+        background: {colours.SIDEBAR_ACTIVE}; color: {colours.SELECTED_TEXT};
+    }}
+    .login-card button image {{ color: inherit; }}
+    notebook > header {{ padding: 3px; }}
+    notebook > header > tabs > tab {{ padding: 8px 10px; margin: 0; }}
     notebook > header > tabs > tab:checked {{ box-shadow: inset 0 -3px {colours.FOCUS}; }}
     notebook > header > tabs > tab:checked label {{ color: {colours.SELECTED_TEXT}; font-weight: bold; }}
     .SidebarTitle-TLabel {{ font-size: 13pt; padding: 6px 0; }}

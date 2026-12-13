@@ -1,33 +1,9 @@
-"""UC-1 "Открытие контейнера и создание сеанса" / UC-2 "Создание контейнера
-администратора".
-
-Экран идёт двумя шагами: сперва действие, потом пароль. До 11.09.2026 он был
-формой -- поле пути, поле пароля и две кнопки, -- и у такой формы два изъяна,
-оба найдены первым же взглядом на чистую машину.
-
-**Акцент стоял не на том.** Кнопка «Открыть существующий» была главной, а
-«Создать новый» -- второстепенной. Но на машине, где программу запустили
-впервые, контейнера нет по определению: единственное возможное действие было
-оформлено как запасное.
-
-**Пустое поле пути означало неизвестно что.** Подсказка говорила «по умолчанию:
-admin.container», не говоря где: путь относительный, то есть файл ложился в
-текущий каталог процесса, а процесс запущен через polkit от root. Администратор
-создавал контейнер и не знал, где он.
-
-Оба изъяна снимает один и тот же порядок: кнопка спрашивает, что сделать, файл
-выбирается диалогом, и только потом спрашивается пароль -- к уже названному
-файлу. Пути «по умолчанию» не существует, и знать его неоткуда не нужно.
-
-Программный вход при этом прежний: `path_var`, `password_var` и методы `_open`
-/ `_create` работают как раньше. На них опираются тесты, которым диалог выбора
-файла показать некому, и ломать их ради переделки внешнего вида незачем.
-"""
+"""Вход администратора. Пароль запрашивается только после выбора файла."""
 from __future__ import annotations
 
-from ..ui import tk
 from pathlib import Path
-from ..ui import filedialog, ttk
+
+from ..ui import filedialog, tk, ttk, using_gtk
 
 from .. import theme
 from ..elevate import invoking_user_home
@@ -64,50 +40,73 @@ class StartupFrame(ttk.Frame):
         self.stage = STAGE_CHOICE
         self.mode = MODE_OPEN
 
-        # Пустые рамки сверху и снизу, обе растягиваются: карточка между ними
-        # оказывается по центру по вертикали и остаётся там при любом размере.
-        ttk.Frame(self, style="Window.TFrame").pack(side="top", fill="both", expand=True)
-        ttk.Frame(self, style="Window.TFrame").pack(side="bottom", fill="both", expand=True)
-
+        self.theme_btn = theme.toggle_button(self, self.app)
+        self.theme_btn.pack(anchor="e", padx=theme.SPACE_LG, pady=theme.SPACE_MD)
         self.card = ttk.Frame(self, style="Card.TFrame", padding=theme.SPACE_XL)
-        self.card.pack(padx=theme.SPACE_XL)
-        from ..ui import using_gtk
+        self.card.pack(expand=True, padx=theme.SPACE_LG, pady=(0, 64))
         if using_gtk():
             self.card.widget.get_style_context().add_class("login-card")
 
         self.message_bar = MessageBar(self.card, on_card=True)
+        self.message_bar.var.trace_add("write", self._show_message)
         self._render()
 
-    # -- отрисовка ----------------------------------------------------------
+    def _show_message(self, *_):
+        if self.message_bar.var.get():
+            self.message_bar.pack(fill="x", pady=(theme.SPACE_MD, 0))
+        else:
+            self.message_bar.pack_forget()
+
     def _render(self) -> None:
         for child in self.card.winfo_children():
             if child is not self.message_bar:
                 child.destroy()
-        self.message_bar.pack_forget()
+        if using_gtk():
+            from gi.repository import Gtk
+            from ..gtk3.base import Widget
+            icon = "changes-prevent-symbolic"
+            if Gtk.IconTheme.get_default().has_icon(icon):
+                mark = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
+                mark.set_pixel_size(36)
+                mark.get_style_context().add_class("login-emblem")
+                Widget(self.card, mark).pack(anchor="center", pady=(0, theme.SPACE_MD))
 
         if self.stage == STAGE_CHOICE:
             self._render_choice()
         else:
             self._render_password()
 
-        self.theme_btn = theme.toggle_button(self.card, self.app)
-        self.theme_btn.pack(anchor="center", pady=(theme.SPACE_MD, 0))
-        self.message_bar.pack(fill="x", pady=(theme.SPACE_MD, 0))
-
     def _render_choice(self) -> None:
+        from .vault import VaultDialog
+
         ttk.Label(self.card, text="Контейнер администратора", style="Title.TLabel", anchor="center").pack(
             fill="x", pady=(0, theme.SPACE_LG)
         )
-
-        buttons = ttk.Frame(self.card)
-        buttons.pack(anchor="center")
-        self.open_btn = ttk.Button(buttons, text="Открыть…", style="Accent.TButton", command=self._choose_open)
-        self.open_btn.pack(side="left")
-        self.create_btn = ttk.Button(buttons, text="Создать…", command=self._choose_create)
-        self.create_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
-        from .vault import VaultDialog
-        self.vault_btn = ttk.Button(buttons, text="С сервера…", command=lambda: VaultDialog(self, self.app))
-        self.vault_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
+        self.open_btn = ttk.Button(self.card, text="Открыть файл…", style="Accent.TButton", command=self._choose_open)
+        self.open_btn.pack(fill="x")
+        alternatives = ttk.Frame(self.card, style="Card.TFrame")
+        alternatives.pack(fill="x", pady=(12, 0))
+        self.create_btn = ttk.Button(alternatives, text="Создать…", command=self._choose_create)
+        self.vault_btn = ttk.Button(alternatives, text="С сервера…", command=lambda: VaultDialog(self, self.app))
+        self.create_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self.vault_btn.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        if using_gtk():
+            from gi.repository import Gtk
+            group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+            for button, icon in ((self.open_btn, "document-open-symbolic"), (self.create_btn, "list-add-symbolic"),
+                                 (self.vault_btn, "network-server-symbolic")):
+                if button is not self.open_btn:
+                    group.add_widget(button.widget)
+                    button.widget.get_style_context().add_class("login-secondary")
+                if Gtk.IconTheme.get_default().has_icon(icon):
+                    image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+                    image.set_margin_end(6)
+                    button.widget.set_image(image)
+                    button.widget.set_always_show_image(True)
+        else:
+            for button in (self.create_btn, self.vault_btn):
+                button.configure(width=16)
+        self.open_btn.focus_set()
 
     def _render_password(self) -> None:
         creating = self.mode == MODE_CREATE

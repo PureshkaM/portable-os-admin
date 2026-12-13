@@ -931,7 +931,7 @@ class WizardFrame(ttk.Frame):
         self._rail = _StepRail(columns, step_titles)
         self._rail.pack(side="left", fill="y", padx=(0, theme.SPACE_LG))
 
-        card = ttk.Frame(columns, style="Card.TFrame")
+        self._step_card = card = ttk.Frame(columns, style="Card.TFrame")
         card.pack(side="left", fill="both", expand=True)
 
         header = ttk.Frame(card, style="Card.TFrame")

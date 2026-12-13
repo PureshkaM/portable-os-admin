@@ -1241,7 +1241,7 @@ class ConfigWizardFrame(WizardFrame):
         buttons = ttk.Frame(body)
         buttons.pack(anchor="w", pady=(8, 0))
         ttk.Button(buttons, text="Применить правки", command=self._apply_edits).pack(side="left")
-        ttk.Button(buttons, text="Вернуть как было", command=self._reset_edits).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="Сбросить правки", command=self._reset_edits).pack(side="left", padx=(6, 0))
         ttk.Button(buttons, text="Проверить конфигурацию", command=self._run_validation).pack(side="left", padx=(6, 0))
 
         status = "не проверена"

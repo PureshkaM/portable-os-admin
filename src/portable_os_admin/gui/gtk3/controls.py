@@ -437,8 +437,10 @@ class Notebook(Widget):
         super().__init__(master, Gtk.Notebook(scrollable=True), **options)
 
     def add(self, child, *, text):
-        label = Gtk.Label(label=text)
+        label = Gtk.Label(label=text, xalign=.5, justify=Gtk.Justification.CENTER)
         self.widget.append_page(child.widget, label)
+        self.widget.child_set_property(child.widget, "tab-expand", True)
+        self.widget.child_set_property(child.widget, "tab-fill", True)
         label.show()
         child.widget.show()
 

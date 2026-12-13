@@ -195,7 +195,7 @@ def apply(root: tk.Misc, mode=None):
     )
     for style_name, bg, fg in (("SidebarItem.TButton", p.SIDEBAR, p.TEXT),
                                ("SidebarItemActive.TButton", p.SIDEBAR_ACTIVE, p.SELECTED_TEXT)):
-        style.configure(style_name, anchor="w", background=bg, bordercolor=bg, lightcolor=bg,
+        style.configure(style_name, anchor="center", background=bg, bordercolor=bg, lightcolor=bg,
                         darkcolor=bg, foreground=fg, padding=(SPACE_MD, SPACE_SM))
         style.map(style_name, background=[("active", p.SIDEBAR_ACTIVE)], foreground=[("active", p.SELECTED_TEXT)])
     style.configure("Danger.TButton", background=p.EXIT_BG, foreground=p.TEXT_ON_ACCENT,
@@ -211,7 +211,7 @@ def apply(root: tk.Misc, mode=None):
     # Заведены вместе с окном свойств (17.09.2026). Без своего стиля «clam»
     # рисует вкладки в собственных серо-клетчатых тонах поверх нашей темы --
     # окно выглядело бы вставленным из другой программы.
-    style.configure("TNotebook", background=p.BACKGROUND, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    style.configure("TNotebook", tabposition="n", background=p.BACKGROUND, borderwidth=0, tabmargins=(0, 0, 0, 0))
     style.configure(
         "TNotebook.Tab",
         background=p.BACKGROUND,

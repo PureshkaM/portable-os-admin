@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-10
+- Restyle the container chooser, center navigation, show only actual wizard steps.
+
 * Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-9
 - Center desktop headings and activation codes, including wrapped messages.
 

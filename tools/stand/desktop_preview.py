@@ -36,6 +36,11 @@ def capture(window, label):
 app = PortableOSAdminGUI()
 capture(app.widget, "admin")
 if phase.startswith("after"):
+    from portable_os_admin.gui.screens.startup import MODE_CREATE, MODE_OPEN
+    for stage, name in ((MODE_OPEN, "password"), (MODE_CREATE, "new")):
+        app._current_frame._chosen("/home/admin/office.container", stage)
+        capture(app.widget, name)
+        app._current_frame._back()
     from portable_os_admin.container import ContainerManager
     from portable_os_admin.gui.screens.program_editor import ProgramEditor
     from portable_os_admin.config.schema import InstallConfig
@@ -76,7 +81,14 @@ app.widget.hide()
 employee = poa_connect.ConnectWindow()
 capture(employee, "employee")
 assert not employee.exit_button.get_sensitive()
-employee.targets = [dict(id="office", name="Рабочее место")]
+poa_connect.poa_launch.ask = lambda *a, **k: dict(authorized=False)
+employee.stack.set_visible_child_name("wait")
+employee._poll()
+capture(employee, "wait")
+assert employee.stack.get_visible_child_name() == "wait"
+assert employee.wait_label.get_text() == "Ожидаем ответ сервера"
+poa_connect.poa_launch.ask = lambda *a, **k: dict(authorized=True, activated=True, authenticated=True)
+employee.targets = [dict(id="office", name="Офисный ПК")]
 employee._show_targets()
 assert employee.exit_button.get_sensitive()
 capture(employee, "targets")
