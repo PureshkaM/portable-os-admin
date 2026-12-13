@@ -212,7 +212,8 @@ def test_medium_persists_revocation_without_touching_its_key(server, device, tmp
     boot_id.write_text("test-boot")
     env = dict(os.environ, PATH=f"{programs}:{os.environ['PATH']}", CALLS=str(tmp_path / "calls"))
     for name, body in {
-        "ip": "echo default", "sync": "exit 0", "notify-send": "exit 0", "ps": "exit 0",
+        # Сервер доступен в локальной сети без шлюза по умолчанию.
+        "ip": "exit 1", "sync": "exit 0", "notify-send": "exit 0", "ps": "exit 0",
         "quarantine": 'echo "firewall" >> "$CALLS"',
         "systemctl": 'echo "$*" >> "$CALLS"',
     }.items():
