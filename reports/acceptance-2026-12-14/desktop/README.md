@@ -1,12 +1,13 @@
 # Названия и оформление действий
 
-РЕД ОС 8, 1440×960. Приложение из RPM 1.2.0-11 запускалось без установки на отдельном экране X11 с сетевой изоляцией. Для снимков сценарий desktop_preview.py использовал контейнер в памяти и тестовые ответы службы. Снимки сетевого опыта и отладки гостя ведутся отдельно.
+РЕД ОС 8, 1440×960. Приложение из RPM 1.2.0-12 запускалось без установки на отдельном экране X11 с сетевой изоляцией. Для снимков сценарий desktop_preview.py использовал контейнер в памяти и тестовые ответы службы. Снимки сетевого опыта и отладки гостя ведутся отдельно.
 
 | Экран | Светлая | Тёмная | Светлая 150 % | Тёмная 150 % |
 |---|---|---|---|---|
 | Ожидание сервера | [Снимок](after-wait-light.png) | [Снимок](after-wait-dark.png) | [Снимок](after150-wait-light.png) | [Снимок](after150-wait-dark.png) |
 | Вход сотрудника | [Снимок](after-employee-light.png) | [Снимок](after-employee-dark.png) | [Снимок](after150-employee-light.png) | [Снимок](after150-employee-dark.png) |
 | Рабочие места | [Снимок](after-targets-light.png) | [Снимок](after-targets-dark.png) | [Снимок](after150-targets-light.png) | [Снимок](after150-targets-dark.png) |
+| Завершение сеанса | [Снимок](after-logout-light.png) | [Снимок](after-logout-dark.png) | [Снимок](after150-logout-light.png) | [Снимок](after150-logout-dark.png) |
 | Вход администратора | [Снимок](after-admin-light.png) | [Снимок](after-admin-dark.png) | [Снимок](after150-admin-light.png) | [Снимок](after150-admin-dark.png) |
 | Выбранный ключ | [Снимок](after-password-light.png) | [Снимок](after-password-dark.png) | [Снимок](after150-password-light.png) | [Снимок](after150-password-dark.png) |
 | Создание контейнера | [Снимок](after-new-light.png) | [Снимок](after-new-dark.png) | [Снимок](after150-new-light.png) | [Снимок](after150-new-dark.png) |

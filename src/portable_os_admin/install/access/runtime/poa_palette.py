@@ -85,5 +85,6 @@ def css(p):
     .compact button {{ padding: 5px 7px; }}
     .access-caption {{ color: {p.TEXT_MUTED}; }}
     .access-error {{ color: {p.DANGER}; }}
+    .access-success {{ color: {p.SUCCESS}; }}
     .access-footer {{ background: {p.SURFACE}; padding: 12px 20px; }}
     """

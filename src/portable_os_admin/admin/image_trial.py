@@ -125,7 +125,7 @@ class Trial:
             with image.open("xb") as out:
                 out.truncate(mib << 20)
             identity = (image.stat().st_dev, image.stat().st_ino)
-            session = AdminSession(ContainerManager().create(root / "test.container", "Aa1!" + secrets.token_hex(24)))
+            session = AdminSession(ContainerManager().create_in_memory("Aa1!" + secrets.token_hex(24)))
             try:
                 for attr in ("org_roots_json", "revocation_public_key_pem", "revoked_keys_json"):
                     setattr(session.container.data, attr, getattr(self.origin.container.data, attr))

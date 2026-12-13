@@ -101,6 +101,10 @@ employee.targets = [dict(id="office", name="Офисный ПК")]
 employee._show_targets()
 assert employee.exit_button.get_sensitive()
 capture(employee, "targets")
+poa_connect.poa_launch.ask = lambda *a, **k: dict(authorized=True, activated=True, local=True, confirmed=True)
+employee.exit_button.clicked()
+capture(employee, "logout")
+assert employee.totp_error.get_style_context().has_class("access-success")
 initial = employee.dark
 employee.theme_button.clicked()
 employee.stack.set_visible_child_name("wifi")

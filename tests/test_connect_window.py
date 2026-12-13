@@ -309,6 +309,11 @@ def test_end_session_never_powers_off_and_shutdown_waits_for_local_ack(monkeypat
         window.exit_button.clicked()
         assert window.stack.get_visible_child_name() == "totp"
         assert not calls and not window.exit_button.get_sensitive()
+        style = window.totp_error.get_style_context()
+        assert style.has_class("access-success") == local
+        assert style.has_class("access-error") != local
+        window._login_message("Ошибка входа")
+        assert style.has_class("access-error") and not style.has_class("access-success")
         window.power_button.clicked()
         assert commands == [{"cmd": "logout"}] * 2
         assert calls == ([["/usr/bin/systemctl", "poweroff"]] if local else [])

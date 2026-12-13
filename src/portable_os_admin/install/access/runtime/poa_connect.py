@@ -295,6 +295,12 @@ class ConnectWindow(Gtk.Window):
                 self.wifi_error.set_text("Не удалось подключиться. Проверьте сеть и пароль.")
         self._background({"cmd": "join_wifi", "id": network, "password": password}, done)
 
+    def _login_message(self, text, *, confirmed=False):
+        context = self.totp_error.get_style_context()
+        context.remove_class("access-error" if confirmed else "access-success")
+        context.add_class("access-success" if confirmed else "access-error")
+        self.totp_error.set_text(text)
+
     def _logout(self, *_, poweroff=False):
         if not self.power_button.get_sensitive():
             return
@@ -320,9 +326,12 @@ class ConnectWindow(Gtk.Window):
                         pass
                 self.stack.set_visible_child_name("power_error")
                 return
-            self.totp_error.set_text("Выход подтверждён." if reply.get("confirmed") else
-                                     "Локальный доступ закрыт. Сервер не подтвердил выход." if reply.get("local")
-                                     else "Служба не подтвердила закрытие. Выключите компьютер.")
+            if reply.get("confirmed") and reply.get("local"):
+                self._login_message("Выход подтверждён.", confirmed=True)
+            elif reply.get("local"):
+                self._login_message("Локальный доступ закрыт. Сервер не подтвердил выход.")
+            else:
+                self._login_message("Служба не подтвердила закрытие. Выключите компьютер.")
             self.stack.set_visible_child_name("totp")
         self._background({"cmd": "logout"}, done)
 
@@ -339,7 +348,7 @@ class ConnectWindow(Gtk.Window):
                 self.working or self.stack.get_visible_child_name() in ("targets", "again", "rudesktop")):
             self.working = False
             self.show_all()
-            self.totp_error.set_text(poa_launch.explain({"error": "idle"}))
+            self._login_message(poa_launch.explain({"error": "idle"}))
             self.stack.set_visible_child_name("totp")
         if self.working and status.get("working") is False:
             self.working = False
@@ -380,11 +389,12 @@ class ConnectWindow(Gtk.Window):
             return
         self.totp_entry.set_text("")
         self.qr_modules = None
+        self.busy_label.set_text("Проверяем код…")
         self.stack.set_visible_child_name("busy")
 
         def done(answer):
             if answer.get("error"):
-                self.totp_error.set_text(poa_launch.explain(answer))
+                self._login_message(poa_launch.explain(answer))
                 self.stack.set_visible_child_name("totp")
                 return
             self.targets = answer.get("targets", [])
@@ -392,11 +402,12 @@ class ConnectWindow(Gtk.Window):
         self._background({"cmd": "login", "totp": code}, done)
 
     def _refresh_targets(self) -> None:
+        self.busy_label.set_text("Получаем список рабочих мест…")
         self.stack.set_visible_child_name("busy")
 
         def done(answer):
             if answer.get("error"):
-                self.totp_error.set_text(poa_launch.explain(answer))
+                self._login_message(poa_launch.explain(answer))
                 self.stack.set_visible_child_name("totp")
                 return
             self.targets = answer["targets"]
@@ -427,7 +438,7 @@ class ConnectWindow(Gtk.Window):
                 self._refresh_targets()
                 return
             if answer.get("error"):
-                self.totp_error.set_text(poa_launch.explain(answer))
+                self._login_message(poa_launch.explain(answer))
                 self.stack.set_visible_child_name("totp")
                 return
             self.generation = answer["generation"]

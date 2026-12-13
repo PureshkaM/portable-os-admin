@@ -1,3 +1,9 @@
+portable-os-admin (1.2.0-9) unstable; urgency=medium
+
+  * Подтверждённый выход выделен цветом успеха, уточнён статус повторного входа.
+
+ -- Project maintainers <maintainers@localhost>  Mon, 14 Dec 2026 04:32:00 +0500
+
 portable-os-admin (1.2.0-8) unstable; urgency=medium
 
   * Серверный вход по личному ключу и паролю без файла контейнера на ПК.

@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-12
+- Mark confirmed logout as success and refresh the pending action on the next login.
+
 * Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-11
 - Open and save the personal vault only on the server with an encrypted login key.
 - Receive idle observations independently of slow integrity verification.

@@ -18,7 +18,7 @@ from portable_os_admin.install.installer import _directory_size, _pick_compresso
 from portable_os_admin.session import AdminSession
 
 BASE = "0cbbd2e632f0f7183f3045d822ba0d73eb4938ef5f3df48337ddc29283a6d1e0"
-CHANGES = {"poa_accessd.py", "poa_launch.py", "poa_connect.py"}
+CHANGES = {"poa_accessd.py", "poa_launch.py", "poa_connect.py", "poa_palette.py"}
 
 
 @contextmanager
