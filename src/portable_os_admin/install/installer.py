@@ -229,6 +229,7 @@ class _DeployedImage:
 
 
 class OSInstaller:
+    trial = None
     def __init__(
         self,
         session: AdminSession,
@@ -299,7 +300,8 @@ class OSInstaller:
             + config.disk.log_partition_mb
             + MIN_IMAGES_PARTITION_MB
         )
-        check_install_eligible(device, required_mb * MIB, require_unmounted=require_unmounted)
+        check_install_eligible(device, required_mb * MIB, require_unmounted=require_unmounted,
+                               trial_file=self.trial[0] if self.trial else None)
 
     def _new_identity(self, device: BlockDevice, config: InstallConfig) -> MediaIdentity:
         """Заводит удостоверение носителя -- одинаково для обоих путей записи.
@@ -773,8 +775,11 @@ class OSInstaller:
         if _metadata is not None and not dry_run:
             raise InstallError("Для записи требуется подписанное описание выпуска на диске.")
         metadata = _metadata or distribution.read_metadata(directory)
-        verdict = (distribution.verify_distribution(directory, self.session.container.admin_secret, expected=metadata)
-                   if _metadata is None else None)
+        if self.trial:
+            verdict = self.trial[1](metadata)
+        else:
+            verdict = (distribution.verify_distribution(directory, self.session.container.admin_secret, expected=metadata)
+                       if _metadata is None else None)
         if verdict is not None and verdict.status != distribution.SIGNED_BY_THIS_CONTAINER:
             raise InstallError(f"подпись дистрибутива не подтверждена ключом контейнера: {verdict.reason or verdict.status}")
         if accepted_signature is not None and verdict is not None and verdict != accepted_signature:
@@ -1121,7 +1126,7 @@ class OSInstaller:
             return
         layout = identity.layout
         pins: tuple[str, ...] = ()
-        if config.revocation.url.startswith("https://") and not dry_run:
+        if config.revocation.url.startswith("https://") and not dry_run and not self.trial:
             from ..admin.access_client import fetch_tls_spki
             pins = (fetch_tls_spki(config.revocation.url),)
         private_key, identity.assignment_public_key_b64 = access_files.new_assignment_key()
@@ -1138,7 +1143,7 @@ class OSInstaller:
             f"{layout.mount_root}/{access_files.CONFIG_PATH}",
             access_files.medium_config(config, identity.media_id, key_pem, pins,
                                        org_root.anchors(self.session.container),
-                                       assignment_owner=owner_key),
+                                       assignment_owner=owner_key, trial_debug=bool(self.trial and self.trial[2])),
             plan, dry_run, confirm_device, mode=0o600,
         )
         if pins:

@@ -229,6 +229,13 @@ class PortableOSAdminGUI(tk.Tk):
         молча -- носитель оставался непригодным, и человек узнавал об этом от
         флешки, а не от программы.
         """
+        from ..admin.image_trial import Trial
+        frame = getattr(self, "_current_frame", None)
+        trial = getattr(frame, "_release", None)
+        if isinstance(trial, Trial) and getattr(frame, "_running", False):
+            trial.abort()
+            frame.message_bar.info("Проверка останавливается. Дождитесь отключения временного диска.")
+            return False
         if not self.install_in_progress():
             return True
         return bool(

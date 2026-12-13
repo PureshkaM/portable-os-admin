@@ -246,7 +246,7 @@ def new_assignment_key() -> tuple[str, str]:
 
 def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
                   tls_spki: tuple[str, ...] = (), roots: list | None = None,
-                  *, assignment_owner: str = "") -> str:
+                  *, assignment_owner: str = "", trial_debug=False) -> str:
     """`/etc/poa/access.json` этого носителя."""
     from cryptography.hazmat.primitives import serialization
 
@@ -269,6 +269,8 @@ def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
         # загрузчик попробовать новый слот.
         "grub_editenv": "grub2-editenv" if config.target_os == "redos" else "grub-editenv",
     }
+    if trial_debug:
+        settings["trial_debug"] = True
     if assignment_owner:
         settings["assignment_owner"] = assignment_owner
         settings["assignment_key"] = f"/{ASSIGNMENT_KEY_PATH}"

@@ -762,6 +762,8 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.progress = ttk.Progressbar(body, maximum=10)
         self.progress.pack(fill="x", pady=(theme.SPACE_XS, theme.SPACE_SM))
 
+        self.trial_frame = ttk.Frame(body)
+        self.trial_frame.pack(fill="x")
         self.log_text = tk.Text(body, height=10, width=90, state="disabled")
         self.log_text.pack(fill="both", expand=True)
 
@@ -1452,26 +1454,91 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         # подменяется вместе с архивом.
         try:
             distribution.sign_distribution(result.directory, self.app.container.admin_secret)
+            if distribution.verify_distribution(result.directory, self.app.container.admin_secret,
+                                                 expected=meta).status != distribution.SIGNED_BY_THIS_CONTAINER:
+                raise ValueError("Подпись не прошла проверку")
         except (OSError, ValueError) as exc:
-            self.message_bar.error(
-                f"Дистрибутив собран, но не подписан: {exc}. При развёртывании "
-                "его придётся подтверждать вручную."
-            )
+            self.message_bar.error(f"Ошибка подписи. {exc}")
+            self.start_btn.configure(text="Повторить подписание", state="normal",
+                                     command=lambda: self._build_done(result))
+            self.cancel_btn.configure(state="normal")
+            return
         else:
             # Секрет создаётся при первом обращении у контейнеров, где его ещё
             # не было; несохранённый, он дал бы подпись, которую этот же
             # контейнер после перезапуска не признает.
             self.app.save_container()
             self._log(f"Подпись: {meta.archive}.sig")
-            self.message_bar.success(
-                f"Дистрибутив собран и подписан: {meta.archive}, сумма записана "
-                f"в {meta.archive}.sha256."
-            )
+            self.message_bar.success("Дистрибутив собран и подписан")
+            self.next_btn.configure(text="Готово")
+            self.start_btn.pack_forget()
+            self.debug_mode = tk.BooleanVar(value=False)
+            self.trial_btn = ttk.Button(self.trial_frame, text="Проверить образ", style="Accent.TButton",
+                                        command=lambda: self._trial(result.directory))
+            self.trial_btn.pack(side="left")
+            ttk.Checkbutton(self.trial_frame, text="Отладка", variable=self.debug_mode).pack(side="left")
         if widget_alive(self.start_btn):
             self.start_btn.configure(state="disabled")
         for button in (self.back_btn, self.cancel_btn, self.next_btn):
             if widget_alive(button):
                 button.configure(state="normal")
+
+    def _trial(self, directory):
+        from ...admin.image_trial import Trial
+        from collections import deque
+        import time
+
+        if self._running:
+            self._release.abort()
+            return
+        self._running = True
+        debug = self.debug_mode.get()
+        for button in (self.back_btn, self.cancel_btn, self.next_btn):
+            button.configure(state="disabled")
+        self.trial_btn.configure(text="Остановить проверку")
+        for widget in getattr(self, "_trial_widgets", []):
+            widget.destroy()
+        self._trial_widgets = []
+        lines = deque(maxlen=200)
+
+        def display(source, text):
+            if box.dropped:
+                lines.append(f"Пропущено сообщений: {box.dropped}")
+                box.dropped = 0
+            lines.append(f"{time.strftime('%H:%M:%S')}  {source}  И  {text}")
+            output.configure(state="normal")
+            output.delete("1.0", "end")
+            output.insert("end", "\n".join(lines))
+            output.configure(state="disabled")
+            output.see("end")
+
+        if debug:
+            parent = self.log_text.master
+            title = ttk.Label(parent, text="События виртуальной машины")
+            output = tk.Text(parent, height=6, width=75, state="disabled")
+            title.pack(anchor="w")
+            output.pack(fill="both", expand=True)
+            self._trial_widgets = [title, output]
+            box = UiMailbox(self, display, poll_ms=250, limit=32)
+            box.start()
+        self._release = Trial(self.app.session, directory, box.post if debug else None)
+        self.stage_var.set("Временная фраза для виртуальной машины   " + self._release.phrase)
+
+        def finish(error=None):
+            if debug:
+                box.stop()
+                box._drain()
+            self._running = False
+            self.stage_var.set("")
+            self.trial_btn.configure(text="Проверить образ")
+            for button in (self.back_btn, self.cancel_btn, self.next_btn):
+                button.configure(state="normal")
+            if error:
+                self.message_bar.error(str(error) if isinstance(error, InstallError) else
+                                       "Ошибка проверки. Проверьте QEMU, прошивку и временные тома.")
+            else:
+                self.message_bar.info("Проверка остановлена. Выпуск сохранён.")
+        run_in_background(self, self._release.run, on_success=lambda _: finish(), on_error=finish)
 
     def _build_failed(self, exc: BaseException) -> None:
         self._running = False

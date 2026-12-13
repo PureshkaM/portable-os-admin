@@ -628,16 +628,20 @@ class UiMailbox:
     the main thread is the same pattern `run_in_background` already uses.
     """
 
-    def __init__(self, widget: tk.Widget, deliver: Callable[..., None], poll_ms: int = 100):
+    def __init__(self, widget: tk.Widget, deliver: Callable[..., None], poll_ms: int = 100, limit=0):
         self._widget = widget
         self._deliver = deliver
         self._poll_ms = poll_ms
-        self._queue: "queue.Queue[tuple]" = queue.Queue()
+        self._queue: "queue.Queue[tuple]" = queue.Queue(maxsize=limit)
+        self.dropped = 0
         self._running = False
 
     def post(self, *args) -> None:
         """Safe to call from any thread."""
-        self._queue.put(args)
+        try:
+            self._queue.put_nowait(args)
+        except queue.Full:
+            self.dropped += 1
 
     def start(self) -> None:
         if not self._running:
@@ -651,7 +655,7 @@ class UiMailbox:
         if not widget_alive(self._widget):
             self._running = False
             return
-        while True:
+        for _ in range(self._queue.maxsize or 1000):
             try:
                 args = self._queue.get_nowait()
             except queue.Empty:

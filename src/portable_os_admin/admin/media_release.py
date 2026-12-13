@@ -115,9 +115,12 @@ class MediaReleaseService:
         media_owner: str = "",
         exchange_files: "list[str] | tuple[str, ...]" = (),
         accepted_signature=None,
+        trial=None,
     ):
         """Записать уже собранный дистрибутив на устройство."""
         installer = self._new_installer()
+        if trial:
+            installer.trial = trial
         return installer.deploy_distribution(
             device,
             directory,

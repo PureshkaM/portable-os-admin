@@ -405,7 +405,7 @@ ALLOW_NON_REMOVABLE = "POA_ALLOW_NON_REMOVABLE"
 
 
 def check_install_eligible(
-    device: BlockDevice, required_bytes: int, *, require_unmounted: bool = True
+    device: BlockDevice, required_bytes: int, *, require_unmounted: bool = True, trial_file=None
 ) -> None:
     """Implements "Установка.Проверка.Носитель" / "Установка.Проверка.ДоИзменения":
     a read-only sanity check performed before any data on the device changes.
@@ -413,6 +413,10 @@ def check_install_eligible(
     stand_image = (
         device.kind == "loop" and device.loop_file is not None and os.environ.get(ALLOW_NON_REMOVABLE) == "1"
     )
+    if trial_file is not None:
+        if device.kind != "loop" or device.loop_file != trial_file:
+            raise DeviceNotEligibleError("Запись допускается только на временный файл проверки.")
+        stand_image = True
     if not device.removable and not stand_image:
         raise DeviceNotEligibleError(f"устройство {device.path} не является съёмным")
     if require_unmounted and device.is_mounted:

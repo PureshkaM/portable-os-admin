@@ -108,6 +108,18 @@ class Service:
         self.portal: dict = {"state": "unknown", "url": ""}
 
     # -- клиент -----------------------------------------------------------
+    def debug(self, event):
+        if not self.config.get("trial_debug"):
+            return
+        try:
+            fd = os.open("/dev/virtio-ports/org.access.events", os.O_WRONLY | os.O_NONBLOCK)
+            try:
+                os.write(fd, (json.dumps({"event": event}) + "\n").encode())
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+
     def server(self) -> dict:
         """Где сервер и как его узнать: из принятого описателя, иначе из access.json."""
         descriptor = self.descriptor()
@@ -313,6 +325,7 @@ class Service:
             self.entry, self.grant = entry, grant
             self.catalog["targets"] = grant["targets"]
             self._apply_grant(grant, token)
+            self.debug("granted")
             route.start(self, config)
             self._may_work()
             if poa_client.boottime() >= grant["_deadline"]:
@@ -523,6 +536,7 @@ class Service:
                 channel.close()
             raise
         self.work_process = proc
+        self.debug("started")
         self._event("W01")
 
         def finish():
@@ -605,6 +619,7 @@ class Service:
         self._close_local()
         if active:
             self._event("W02", resource=active["id"], reason=reason)
+            self.debug("closed")
 
     def disconnect(self) -> dict:
         active = self.entry
@@ -845,7 +860,16 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
             request = json.loads(raw)
             command = request.get("cmd")
             with service.lock:
+                if command in ("login", "select"):
+                    service.debug(command)
                 if command == "status":
+                    if not getattr(service, "_window_seen", False):
+                        service.debug("window")
+                        service._window_seen = True
+                    network = service.portal.get("state")
+                    if network != getattr(service, "_last_network", ""):
+                        service.debug(network)
+                        service._last_network = network
                     service.observe_idle(request.get("idle_ms"))
                     answer = service.status()
                 elif command == "logout":
@@ -868,6 +892,7 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
                 else:
                     answer = {"error": "unknown_command"}
         except poa_client.AccessError as exc:
+            service.debug("failure")
             answer = {"error": exc.reason, "code": exc.code, "detail": exc.body}
         except Exception as exc:  # noqa: BLE001 -- окно должно получить ответ, а не обрыв
             answer = {"error": "internal", "detail": str(exc)[:200]}
@@ -898,6 +923,7 @@ def main() -> int:
     firewall = poa_firewall.Firewall()
     threading.Thread(target=keep_server_open, args=(firewall, config["endpoint"]), daemon=True).start()
     service = Service(config, firewall=firewall)
+    service.debug("ready")
     firewall.close_session()
     firewall.bind_client(uid)
     threading.Thread(target=service.watch_session, daemon=True).start()
