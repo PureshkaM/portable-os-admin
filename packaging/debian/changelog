@@ -1,3 +1,10 @@
+portable-os-admin (1.2.0-2) unstable; urgency=medium
+
+  * Проверка выдачи, версий назначений и прав на журнал.
+  * Настройка программ, ручная проверка выпуска и две темы оформления.
+
+ -- Project maintainers <maintainers@localhost>  Mon, 14 Dec 2026 01:50:00 +0500
+
 portable-os-admin (1.2.0-1) unstable; urgency=low
 
   * Выпуск носителя -- один мастер вместо трёх: первый шаг спрашивает источник

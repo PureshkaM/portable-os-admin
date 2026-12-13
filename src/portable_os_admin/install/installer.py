@@ -339,7 +339,7 @@ class OSInstaller:
         from .access.runtime.poa_program import reference
         media_record = MediaRecord(
             program_refs=[reference(p) for p in config.programs],
-            installed_clients=list(config.packages),
+            installed_clients=list(getattr(self, "_verified_clients", ())),
             media_id=identity.media_id,
             luks_uuid=identity.layout.luks_uuid,
             label=device.model or device.path,
@@ -650,6 +650,8 @@ class OSInstaller:
         if not dry_run:
             _, digest = distribution.write_checksum(archive)
             metadata.sha256 = digest
+            if os.access(os.path.join(root, "usr/bin/rudesktop"), os.X_OK):
+                metadata.installed_clients.append("rudesktop")
             if generic_initramfs:
                 self._write_release(destination, root, metadata)
                 metadata.release_sha256 = distribution.sha256_of(os.path.join(destination, distribution.RELEASE_NAME))
@@ -790,6 +792,7 @@ class OSInstaller:
                 "подпись дистрибутива изменилась после того, как запись была "
                 "подтверждена.\nНоситель не изменён."
             )
+        self._verified_clients = tuple(metadata.installed_clients)
         config = InstallConfig.from_dict(metadata.config)
         from .access.files import is_enabled as access_enabled
         from .access.runtime.poa_trust import EMPLOYEE_PROFILE

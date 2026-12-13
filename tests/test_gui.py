@@ -3071,3 +3071,28 @@ def test_rudesktop_profile_can_open_account_window(gui_app):
     assert reopened.client_name.get() == "RuDesktop" and reopened.route.get() == "Без VPN"
     assert reopened.server.get() == "office.example.org:443"
     reopened.destroy()
+
+
+def test_program_editor_embeds_actions_without_executing_them(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens.program_editor import ProgramEditor
+    from portable_os_admin.install.access.runtime import poa_program
+    config = InstallConfig.create_default("demo", "redos")
+    config.packages = ["customer-client"]
+    saved = []
+    editor = ProgramEditor(gui_app, config, lambda: saved.append(True))
+    source = tmp_path / "prepare.py"
+    source.write_text("raise RuntimeError('must never be run at import')")
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(source))
+    for k, v in dict(package="customer-client", binary="customer-client", name="office").items():
+        editor.variables[k].set(v)
+    editor._add()
+    editor._save()
+    assert saved and config.validation_status == "unchecked"
+    old = poa_program.reference(config.programs[0])
+    source.write_text("changed")
+    assert old == poa_program.reference(config.programs[0])
+    again = ProgramEditor(gui_app, InstallConfig.from_dict(config.to_dict()), lambda: None)
+    again.current.set("office")
+    again._load()
+    assert again.actions[0]["python"].startswith("raise RuntimeError")
+    again.destroy()

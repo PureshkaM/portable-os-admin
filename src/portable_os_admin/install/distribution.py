@@ -219,6 +219,7 @@ class DistributionMetadata:
     #: Старые образы без этого поля не распознают зашифрованные назначения.
     assignment_protocol: int = 0
     release_sha256: str = ""
+    installed_clients: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

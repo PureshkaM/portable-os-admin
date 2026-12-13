@@ -304,3 +304,12 @@ def test_lost_reply_is_resolved_without_reapplying(setup):
     client.opener = lost
     client.allow_vm("root", True)
     assert paths == ["policy", "result"]
+
+
+def test_old_graphical_assignments_never_leave_without_encryption():
+    requests = []
+    client = access_client.AccessClient("https://access.example", secrets.token_bytes(32))
+    client.command = lambda *a, **k: requests.append(k) or {}
+    with pytest.raises(access_client.AccessServerError):
+        client.set_targets(harness.MEDIA, [dict(type="rdp", host="private.example")])
+    assert not requests

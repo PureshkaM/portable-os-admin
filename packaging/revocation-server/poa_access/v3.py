@@ -983,6 +983,8 @@ def _cmd_get_targets(h, db, obj):
         evidence = _evidence(h, db, Store.media(db, obj["media"]))
         signature = db.execute("SELECT signature FROM issuance WHERE media_id=?", (obj["media"],)).fetchone()[0]
         return {"assignment": _assignment_bundle(db, obj["media"]), "evidence": evidence, "signature": signature}
+    if not getattr(h, "legacy_lab", False):
+        raise Refused(403, {"error": "reissue_required"})
     return {"targets": [target for target in _targets(db, obj["media"]) if target.get("type") in TARGET_TYPES]}
 
 

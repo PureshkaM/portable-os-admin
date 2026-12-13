@@ -48,17 +48,38 @@ def test_real_qemu_accepts_offline_usb_and_private_channel(debug):
                 user = pwd.getpwnam("nobody")
                 for path in (tmp, variables, image):
                     os.chown(path, user.pw_uid, user.pw_gid)
-                argv[argv.index("gtk")] = "none"
+                argv = ["/usr/bin/xvfb-run", "-a", *argv]
                 options = dict(user=user.pw_uid, group=user.pw_gid, extra_groups=[])
             else:
                 options = {}
+            import signal
             with subprocess.Popen(argv, pass_fds=(fd,) if debug else (), stderr=subprocess.PIPE,
+                                  start_new_session=True,
                                   cwd=tmp, **options) as proc:
                 try:
                     with pytest.raises(subprocess.TimeoutExpired):
                         proc.wait(timeout=1)
                 finally:
-                    proc.terminate()
+                    if proc.poll() is None:
+                        os.killpg(proc.pid, signal.SIGTERM)
                     _, err = proc.communicate(timeout=5)
-                    if proc.returncode not in (-15, 0):
+                    if proc.returncode not in (-15, 0, 143):
                         pytest.fail(err.decode())
+
+
+def test_guest_debug_source_filters_and_closes_without_reader(tmp_path, monkeypatch):
+    from portable_os_admin.install.access.runtime import poa_accessd
+    service = poa_accessd.Service(dict(state=str(tmp_path/"data"), trial_debug=True))
+    read, write = os.pipe()
+    try:
+        monkeypatch.setattr(poa_accessd.os, "open", lambda *a: os.dup(write))
+        service.debug("ready")
+        assert trial.decode_event(os.read(read, 256)) == trial.EVENTS["ready"]
+        service.config.pop("trial_debug")
+        service.debug("window")
+        os.set_blocking(read, False)
+        with pytest.raises(BlockingIOError):
+            os.read(read, 256)
+    finally:
+        os.close(write)
+        os.close(read)
