@@ -1,0 +1,224 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram name="Инфраструктура организации" id="yakor-1">
+    <mxGraphModel grid="0" page="1" pageScale="1" pageWidth="1600" pageHeight="900" background="#FFFFFF" math="0" shadow="0" fold="0" connect="1" guides="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="canvas" vertex="1" parent="1" value="" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=23;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=#FFFFFF;connectable=0;movable=0;resizable=0;locked=1;">
+          <mxGeometry x="0" y="0" width="1600" height="900" as="geometry" />
+        </mxCell>
+        <mxCell id="title" vertex="1" parent="1" value="Физическая архитектура «Якоря». Инфраструктура организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=35;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;fontStyle=1;">
+          <mxGeometry x="24" y="12" width="1552" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="org" vertex="1" parent="1" value="Внутренняя сеть организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=26;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=52;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="26" y="91" width="1548" height="714" as="geometry" />
+        </mxCell>
+        <mxCell id="pc" vertex="1" parent="org" value="АРМ администратора" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=24;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=48;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="29" y="85" width="383" height="374" as="geometry" />
+        </mxCell>
+        <mxCell id="app" vertex="1" parent="pc" value="&lt;b&gt;Приложение администратора&lt;/b&gt;&lt;br&gt;Подготовка выпусков&lt;br&gt;и назначений" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="25" y="81" width="333" height="102" as="geometry" />
+        </mxCell>
+        <mxCell id="working" vertex="1" parent="pc" value="&lt;b&gt;Оперативная память&lt;/b&gt;&lt;br&gt;Открытый контейнер&lt;br&gt;на время сеанса" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="25" y="249" width="333" height="93" as="geometry" />
+        </mxCell>
+        <mxCell id="media" vertex="1" parent="org" value="&lt;b&gt;Персональный носитель&lt;/b&gt;&lt;br&gt;Загрузочный образ, ключи&lt;br&gt;и данные выдачи" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=22;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="29" y="556" width="383" height="122" as="geometry" />
+        </mxCell>
+        <mxCell id="server" vertex="1" parent="org" value="Сервер доступа" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=25;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=48;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="621" y="85" width="526" height="593" as="geometry" />
+        </mxCell>
+        <mxCell id="internal" vertex="1" parent="server" value="&lt;b&gt;Внутренний&lt;br&gt;интерфейс&lt;/b&gt;&lt;br&gt;Администрирование" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="28" y="81" width="222" height="102" as="geometry" />
+        </mxCell>
+        <mxCell id="external" vertex="1" parent="server" value="&lt;b&gt;Внешний&lt;br&gt;интерфейс&lt;/b&gt;&lt;br&gt;Связь с носителями" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="276" y="81" width="222" height="102" as="geometry" />
+        </mxCell>
+        <mxCell id="svc" vertex="1" parent="server" value="&lt;b&gt;Служба доступа&lt;/b&gt;&lt;br&gt;Проверка входа и управление допусками" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="28" y="250" width="470" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="db" vertex="1" parent="server" value="&lt;b&gt;База данных&lt;/b&gt;&lt;br&gt;Реестр носителей,&lt;br&gt;назначения, сеансы,&lt;br&gt;события" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="28" y="423" width="222" height="139" as="geometry" />
+        </mxCell>
+        <mxCell id="storage" vertex="1" parent="server" value="&lt;b&gt;Файлы сервера&lt;/b&gt;&lt;br&gt;Выпуски, пакеты&lt;br&gt;и зашифрованные&lt;br&gt;контейнеры" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="276" y="423" width="222" height="139" as="geometry" />
+        </mxCell>
+        <mxCell id="aux" vertex="1" parent="org" value="Средства организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=48;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="1266" y="85" width="254" height="593" as="geometry" />
+        </mxCell>
+        <mxCell id="collector" vertex="1" parent="aux" value="&lt;b&gt;Сборщик&lt;br&gt;событий&lt;/b&gt;&lt;br&gt;При наличии&lt;br&gt;в организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="18" y="227" width="218" height="138" as="geometry" />
+        </mxCell>
+        <mxCell id="copy" vertex="1" parent="aux" value="&lt;b&gt;Хранилище&lt;br&gt;резервных копий&lt;/b&gt;&lt;br&gt;Реестр, настройки&lt;br&gt;и файлы" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="18" y="423" width="218" height="139" as="geometry" />
+        </mxCell>
+        <mxCell id="backupkey" vertex="1" parent="aux" value="&lt;b&gt;Отдельное хранилище&lt;/b&gt;&lt;br&gt;Ключи для доступа&lt;br&gt;к копиям" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="18" y="81" width="218" height="101" as="geometry" />
+        </mxCell>
+        <mxCell id="pc_net" edge="1" source="app" target="internal" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="org">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="local" edge="1" source="app" target="working" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="pc">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="write" edge="1" source="pc" target="media" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;dashed=1;dashPattern=6 5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="org">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="admin_port" edge="1" source="internal" target="svc" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.5;exitY=1;entryX=0.23617021276595745;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="server">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="external_port" edge="1" source="external" target="svc" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.5;exitY=1;entryX=0.7638297872340426;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="server">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="db_conn" edge="1" source="svc" target="db" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.23617021276595745;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="server">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="files_conn" edge="1" source="svc" target="storage" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.7638297872340426;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="server">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="event_conn" edge="1" source="svc" target="collector" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=none;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="org">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="backup_conn" edge="1" source="server" target="copy" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=none;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.8305227655986509;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="org">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="label1" vertex="1" parent="org" value="Назначения, отзыв,&lt;br&gt;контейнеры" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="415" y="138" width="203" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="label2" vertex="1" parent="org" value="Локальное подключение" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;strokeColor=none;spacing=0;">
+          <mxGeometry x="72" y="487" width="297" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="label3" vertex="1" parent="org" value="События" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="1149" y="321" width="115" height="53" as="geometry" />
+        </mxCell>
+        <mxCell id="label4" vertex="1" parent="org" value="Копии" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="1150" y="521" width="114" height="49" as="geometry" />
+        </mxCell>
+        <mxCell id="note" vertex="1" parent="1" value="Целевая схема с одним сервером доступа. Пунктиром показано подключение носителя к рабочей станции администратора." style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="29" y="819" width="1542" height="61" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="Удалённое подключение" id="yakor-2">
+    <mxGraphModel grid="0" page="1" pageScale="1" pageWidth="1600" pageHeight="900" background="#FFFFFF" math="0" shadow="0" fold="0" connect="1" guides="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="canvas" vertex="1" parent="1" value="" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=23;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=#FFFFFF;connectable=0;movable=0;resizable=0;locked=1;">
+          <mxGeometry x="0" y="0" width="1600" height="900" as="geometry" />
+        </mxCell>
+        <mxCell id="title" vertex="1" parent="1" value="Физическая архитектура «Якоря». Удалённое подключение" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=35;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;fontStyle=1;">
+          <mxGeometry x="24" y="12" width="1552" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="user" vertex="1" parent="1" value="Сторона сотрудника" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=25;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=52;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="26" y="91" width="493" height="704" as="geometry" />
+        </mxCell>
+        <mxCell id="media" vertex="1" parent="user" value="&lt;b&gt;Персональный&lt;br&gt;носитель&lt;/b&gt;&lt;br&gt;Служебная среда" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="24" y="77" width="230" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="factor" vertex="1" parent="user" value="&lt;b&gt;Средство второго&lt;br&gt;фактора&lt;/b&gt;&lt;br&gt;Код входа" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="282" y="77" width="187" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="pc" vertex="1" parent="user" value="Личный компьютер сотрудника" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=23;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=48;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="24" y="258" width="445" height="415" as="geometry" />
+        </mxCell>
+        <mxCell id="control" vertex="1" parent="pc" value="&lt;b&gt;Служба доступа носителя&lt;/b&gt;&lt;br&gt;Проверка допуска и срока" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=22;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="26" y="77" width="393" height="97" as="geometry" />
+        </mxCell>
+        <mxCell id="work" vertex="1" parent="pc" value="&lt;b&gt;Рабочий клиент&lt;/b&gt;&lt;br&gt;Ввод и изображение" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=22;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="26" y="271" width="393" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="internet" vertex="1" parent="1" value="Интернет" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=25;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=52;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="545" y="91" width="284" height="704" as="geometry" />
+        </mxCell>
+        <mxCell id="org" vertex="1" parent="1" value="Инфраструктура организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=25;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=52;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="855" y="91" width="719" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="srv" vertex="1" parent="org" value="Сервер доступа" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=23;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=43;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="26" y="73" width="667" height="161" as="geometry" />
+        </mxCell>
+        <mxCell id="port" vertex="1" parent="srv" value="&lt;b&gt;Внешний интерфейс&lt;/b&gt;&lt;br&gt;Связь с носителями" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="23" y="61" width="279" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="access" vertex="1" parent="srv" value="&lt;b&gt;Служба доступа&lt;/b&gt;&lt;br&gt;Управление допусками" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="377" y="61" width="268" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway" vertex="1" parent="org" value="&lt;b&gt;Корпоративный шлюз&lt;/b&gt;&lt;br&gt;Защищённое соединение" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="26" y="306" width="268" height="113" as="geometry" />
+        </mxCell>
+        <mxCell id="desktop" vertex="1" parent="org" value="&lt;b&gt;Рабочее место&lt;/b&gt;&lt;br&gt;Корпоративные&lt;br&gt;приложения" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="421" y="306" width="272" height="113" as="geometry" />
+        </mxCell>
+        <mxCell id="ext" vertex="1" parent="1" value="Доступ через внешний сервис" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=24;align=center;verticalAlign=middle;spacing=4;shape=swimlane;horizontal=1;startSize=46;fontStyle=1;container=1;collapsible=0;swimlaneFillColor=#FFFFFF;strokeWidth=2;">
+          <mxGeometry x="855" y="598" width="719" height="197" as="geometry" />
+        </mxCell>
+        <mxCell id="relay" vertex="1" parent="ext" value="&lt;b&gt;Ретранслятор сервиса&lt;/b&gt;&lt;br&gt;Рабочий обмен" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="26" y="67" width="268" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="device" vertex="1" parent="ext" value="&lt;b&gt;Удалённое устройство&lt;/b&gt;&lt;br&gt;Под управлением&lt;br&gt;организации" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;">
+          <mxGeometry x="421" y="67" width="272" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="usb" edge="1" source="media" target="pc" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=none;startArrow=none;startFill=1;endFill=1;startSize=9;endSize=9;dashed=1;dashPattern=6 5;exitX=0.5;exitY=1;entryX=0.25842696629213485;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="user">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="otp" edge="1" source="factor" target="pc" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=none;startFill=1;endFill=1;startSize=9;endSize=9;dashed=1;dashPattern=6 5;exitX=0.5;exitY=1;entryX=0.7898876404494382;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="user">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="control_path" edge="1" source="control" target="port" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.38;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="571" y="462.86" />
+              <mxPoint x="571" y="264" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="port_path" edge="1" source="port" target="access" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="srv">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="launch" edge="1" source="control" target="work" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=none;startFill=1;endFill=1;startSize=9;endSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" parent="pc">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="work_path" edge="1" source="work" target="gateway" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.23;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="1">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="609" y="643.92" />
+              <mxPoint x="609" y="453.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="desk" edge="1" source="gateway" target="desktop" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="org">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="external_path" edge="1" source="work" target="relay" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.9326923076923077;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="external_desk" edge="1" source="relay" target="device" style="edgeStyle=none;rounded=0;orthogonalLoop=1;html=1;strokeWidth=2.1;strokeColor=#101010;endArrow=classic;startArrow=classic;startFill=1;endFill=1;startSize=9;endSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" parent="ext">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="usb_l" vertex="1" parent="user" value="Загрузка с носителя" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;strokeColor=none;spacing=0;">
+          <mxGeometry x="26" y="207" width="225" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="otp_l" vertex="1" parent="user" value="Ввод сотрудником" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=18;align=center;verticalAlign=middle;spacing=4;strokeColor=none;spacing=0;">
+          <mxGeometry x="263" y="207" width="208" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="controls_l" vertex="1" parent="internet" value="Служебная связь&lt;br&gt;Вход, допуск, события" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="29" y="182" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="work_l" vertex="1" parent="internet" value="Рабочая связь&lt;br&gt;через шлюз" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="70" y="367" width="210" height="94" as="geometry" />
+        </mxCell>
+        <mxCell id="other_l" vertex="1" parent="internet" value="Рабочая связь&lt;br&gt;через ретранслятор" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=20;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="8" y="560" width="271" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="client_l" vertex="1" parent="pc" value="Управление&lt;br&gt;подключением" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=19;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="233" y="190" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="note" vertex="1" parent="1" value="Для рабочего обмена используется один из двух путей. На нижней ветви показан вариант с ретрансляцией.&lt;br&gt;Права на устройства внутри сервиса определяет его администратор." style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#101010;strokeWidth=1.7;fillColor=#FFFFFF;fontColor=#101010;fontFamily=Arial;fontSize=21;align=center;verticalAlign=middle;spacing=4;strokeColor=none;fillColor=none;spacing=0;">
+          <mxGeometry x="30" y="805" width="1540" height="80" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
