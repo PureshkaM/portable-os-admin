@@ -12,13 +12,13 @@ SCHEMA = (
 )
 ROLES = {
     "vault": {"vault_read", "vault_save"},
-    "chief": {"permissions", "retire_signers"},
+    "chief": {"permissions", "get_permissions", "retire_signers"},
     "system": {"vpn", "descriptor", "restore", "backup"},
-    "media": {"update_allowed", "register", "query", "activation", "replace_factor", "unblock", "media_group",
+    "media": {"prepare_release", "update_allowed", "register", "query", "activation", "replace_factor", "unblock", "media_group",
               "dst", "recovery", "issue", "overview", "group", "assign", "policy",
               "distribution", "release", "upload"},
-    "assign": {"targets", "get_targets", "decision", "approve"},
-    "reader": {"log"},
+    "assign": {"decision_status", "targets", "get_targets", "decision", "approve"},
+    "reader": {"log", "read_device"},
 }
 KEY = re.compile("[0-9a-f]{16}")
 OBJECT = re.compile("[a-zA-Z0-9_.-]{1,128}")
@@ -33,10 +33,10 @@ def allows(db, key, action, media=None):
     rights = policy(db, key)
     if not any(action in ROLES.get(role, ()) for role in rights.get("roles", [])):
         return False
-    scope = rights.get("read" if action == "log" else "objects", [])
+    scope = rights.get("read" if action in ("log", "read_device") else "objects", [])
     if action in ("vault_read", "vault_save"):
         return key in scope or "*" in scope
-    if action in ("retire_signers", "permissions", "restore", "backup", "vpn", "descriptor"):
+    if action in ("get_permissions", "retire_signers", "permissions", "restore", "backup", "vpn", "descriptor"):
         return "*" in scope
     if (action == "log" and media is None) or action == "overview":
         return bool(scope)

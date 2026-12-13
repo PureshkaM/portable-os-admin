@@ -35,3 +35,10 @@ def test_cli_writes_params(tmp_path, monkeypatch):
     monkeypatch.setattr(events.Queue.__init__, "__defaults__", (str(tmp_path),))
     assert events.main(["D01", "vid=1234", "pid=abcd"]) == 0
     assert events.Queue(str(tmp_path)).pending()[0]["p"] == {"vid": "1234", "pid": "abcd"}
+
+
+def test_local_event_schema_discards_secrets_before_storage(tmp_path):
+    queue = events.Queue(str(tmp_path))
+    queue.append("W01", {"password": "do-not-store", "reason": "token=do-not-store", "generation": 2})
+    assert queue.pending()[0]["p"] == {"generation": 2}
+    assert "do-not-store" not in pathlib.Path(queue.path).read_text()

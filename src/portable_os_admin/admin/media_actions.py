@@ -177,5 +177,9 @@ class MediaActions:
         случае: пользователь переносной системы не должен уметь править
         журналы, и инструмент администратора не должен открывать их на запись.
         """
+        if getattr(record, "device_public_key_b64", ""):
+            from .access_actions import client
+            if client(self.container).command("read_device", media=record.media_id).get("authorized") is not True:
+                raise PortableOSAdminError("Не подтверждено право чтения журнала.")
         with open_logs(record) as volume:
             return LogViewer().read_logs(volume.mountpoint, filter_substring=filter_text)

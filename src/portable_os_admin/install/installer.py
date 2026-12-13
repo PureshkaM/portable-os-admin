@@ -230,6 +230,8 @@ class _DeployedImage:
 
 class OSInstaller:
     trial = None
+    image_file = None
+
     def __init__(
         self,
         session: AdminSession,
@@ -301,7 +303,7 @@ class OSInstaller:
             + MIN_IMAGES_PARTITION_MB
         )
         check_install_eligible(device, required_mb * MIB, require_unmounted=require_unmounted,
-                               trial_file=self.trial[0] if self.trial else None)
+                               trial_file=self.trial[0] if self.trial else self.image_file)
 
     def _new_identity(self, device: BlockDevice, config: InstallConfig) -> MediaIdentity:
         """Заводит удостоверение носителя -- одинаково для обоих путей записи.
@@ -864,6 +866,14 @@ class OSInstaller:
             )
 
         self.check_possible(device, config)
+        if not dry_run and access_enabled(config) and not self.trial:
+            from ..admin.access_actions import client
+            owner = self.session.container
+            if config.revocation.url.rstrip("/") != owner.data.revocation_server_url.rstrip("/"):
+                raise InstallError("Адрес службы выпуска изменился. Требуется сверка.")
+            reply = client(owner).command("prepare_release", signer=document["signer"]["cert"]["key"])
+            if reply.get("authorized") is not True:
+                raise InstallError("Полномочие на выпуск не подтверждено.")
 
         identity = self._new_identity(device, config)
         layout = identity.layout

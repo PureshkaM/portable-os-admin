@@ -336,7 +336,7 @@ def test_login_returns_a_signed_catalog_and_selection_grants_one_workplace(serve
     assert all("host" not in entry for entry in catalog["targets"])
     params, selected = device.choose(catalog)
     assert selected["target"]["id"] == "alpha"
-    assert 0 < selected["not_after"] - selected["server_time"] <= 300
+    assert 0 < selected["not_after"] - selected["server_time"] <= 296
     cert = x509.load_pem_x509_certificate(selected["vpn"]["cert"].encode())
     assert cert.subject.rfc4514_string() == f"CN={MEDIA}"
     status, renewed = device.post("/v3/session/renew", {**params, "nonce": secrets.token_hex(16)})
@@ -986,3 +986,30 @@ def recovery_destination(tmp_path):
     finally:
         if drop:
             drop()
+
+
+def test_release_authority_and_independent_log_access(server, device):
+    key = canon.b64(secrets.token_bytes(32))
+    assert server.admin_cmd("prepare_release", signer=key)[0] == 403
+    assert server.admin_cmd("permissions", key=server.admin_id, roles=["media", "chief"],
+                            objects=["*"], signer=key)[0] == 200
+    assert server.admin_cmd("prepare_release", signer=key)[1]["authorized"]
+    assert server.admin_cmd("read_device", media=MEDIA)[0] == 403
+    assert server.admin_cmd("get_permissions", key=server.admin_id)[1]["signers"] == [key]
+    assert server.admin_cmd("permissions", key=server.admin_id, roles=["reader"], read=[MEDIA])[0] == 200
+    assert server.admin_cmd("read_device", media=MEDIA)[1]["authorized"]
+    assert server.admin_cmd("prepare_release", signer=key)[0] == 403
+    assert server.admin_cmd("get_permissions", key=server.admin_id)[0] == 403
+
+
+def test_device_event_never_saves_free_form_secret_or_foreign_employee(server, device):
+    code = "SECRET-123456"
+    batch = [dict(seq=1, t=1, code="W03", boot=code, p={
+        "employee": "another", "reason": "password="+code, "result":"unsupported", "password":code,
+        "resource":"office", "generation":3})]
+    assert device.post("/v3/events", {"events":batch})[1]["acked"] == 1
+    with server.handler.store.tx() as db:
+        raw = dict(db.execute("SELECT * FROM device_events").fetchone())
+        assert code not in json.dumps(raw)
+        assert "another" not in raw["params"]
+        assert json.loads(raw["params"])["resource"] == "office"

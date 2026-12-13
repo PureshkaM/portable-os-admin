@@ -77,6 +77,10 @@ def css(p):
     treeview, notebook, menu, list, popover {{ background: {p.SURFACE}; color: {p.TEXT}; }}
     .access-card, .login-card {{ background: {p.SURFACE}; border-radius: 14px; padding: 32px; }}
     .access-heading, .Title-TLabel {{ font-size: 16pt; font-weight: bold; }}
+    .compact .access-footer {{ padding: 6px; }}
+    .compact .access-card {{ padding: 14px; }}
+    .compact .access-heading {{ font-size: 13pt; }}
+    .compact button {{ padding: 5px 7px; }}
     .access-caption {{ color: {p.TEXT_MUTED}; }}
     .access-error {{ color: {p.DANGER}; }}
     .access-footer {{ background: {p.SURFACE}; padding: 12px 20px; }}

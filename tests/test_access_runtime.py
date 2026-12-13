@@ -453,3 +453,23 @@ def test_decision_hold_blocks_only_the_unconfirmed_right(world, monkeypatch):
     admin.command("decision", media=media, employee="staff-1", resource="alpha", allowed=False)
     grant = client.select(session["session"], session["targets"][1], 2, None)
     assert grant["target_id"] == "beta"
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_review_does_not_grant_or_reinstate_a_right(world):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media, recipient = client.media, client.assignment.recipient
+    target = dict(id="desk", name="Service", type="rudesktop", peer_id="",
+                  transport=poa_assignment.DIRECT, server="rd.example.test:8443")
+    admin.set_targets(media, [target], recipient_b64=recipient)
+    pair = dict(employee="staff-1", media=media, resource="desk")
+    with pytest.raises(AccessServerError):
+        admin.command("decision_status", **pair)
+    admin.command("decision", **pair, allowed=True)
+    decision = admin.command("decision_status", **pair)
+    admin.command("decision", **pair, allowed=False)
+    with pytest.raises(AccessServerError):
+        admin.command("approve", **pair, version=1, decision=decision["revision"])
+    with pytest.raises(AccessServerError):
+        admin.command("decision_status", **pair)

@@ -1409,7 +1409,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         stuck = tuple(getattr(installer, "unreleased_resources", ()) or ())
         if stuck:
             suffix += (
-                " Не удалось освободить: " + ", ".join(stuck) + ". Уберите в «Обслуживании»."
+                " Не удалось освободить: " + ", ".join(stuck) + ". Откройте «Настройки → Диагностика»."
             )
         if isinstance(exc, InstallAborted):
             # Не ошибка, а решение человека: так и сказать.
@@ -1450,16 +1450,19 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             self.app.save_container()
             self._log(f"Подпись: {meta.archive}.sig")
             self.message_bar.success("Дистрибутив собран и подписан")
-            self.next_btn.configure(text="Готово")
-            self.start_btn.pack_forget()
-            self.debug_mode = tk.BooleanVar(value=False)
-            self.trial_btn = ttk.Button(self.trial_frame, text="Проверить образ", style="Accent.TButton",
-                                        command=lambda: self._trial(result.directory))
-            self.trial_btn.pack(side="left")
-            self.write_trial_btn = ttk.Button(self.trial_frame, text="Записать на носитель",
-                command=lambda: self._write_verified(result.directory))
-            self.write_trial_btn.pack(side="right")
-            ttk.Checkbutton(self.trial_frame, text="Отладка", variable=self.debug_mode).pack(side="left")
+            self._offer_trial(result.directory)
+
+    def _offer_trial(self, directory):
+        self.next_btn.configure(text="Готово")
+        self.start_btn.pack_forget()
+        self.debug_mode = tk.BooleanVar(value=False)
+        self.trial_btn = ttk.Button(self.trial_frame, text="Проверить образ", style="Accent.TButton",
+                                    command=lambda: self._trial(directory))
+        self.trial_btn.pack(side="left")
+        self.write_trial_btn = ttk.Button(self.trial_frame, text="Записать на носитель",
+            command=lambda: self._write_verified(directory))
+        self.write_trial_btn.pack(side="right")
+        ttk.Checkbutton(self.trial_frame, text="Отладка", variable=self.debug_mode).pack(side="left")
         if widget_alive(self.start_btn):
             self.start_btn.configure(state="disabled")
         for button in (self.back_btn, self.cancel_btn, self.next_btn):

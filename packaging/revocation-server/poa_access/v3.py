@@ -26,7 +26,7 @@ import time
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from . import assignment, ca, canon, catalog, tlscrypt, totp
-from . import authority
+from . import authority, event_fields
 from .store import ROOT_GROUP, Store
 
 MEDIA_RE = re.compile(r"\A[0-9a-f]{8}(?:-[0-9a-f]{8})?\Z")
@@ -35,7 +35,11 @@ NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 HEX64_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 NONCE_TTL = 120
 MFA_SECONDS = 8 * 3600
-LEASE_SECONDS = 300
+# Испытательный предел включает закрытие клиента, показ последнего кадра
+# и погрешность наблюдения. Срок разрешения заканчивается до этого предела.
+AUTONOMY_SECONDS = 300
+STOP_RESERVE_SECONDS = 4
+LEASE_SECONDS = AUTONOMY_SECONDS - STOP_RESERVE_SECONDS
 #: Ответ на пробу портала (`GET /v3/probe`); носитель сверяет его побайтно.
 PROBE_BODY = b"poa-probe 1\n"
 #: Неудач TOTP подряд, после которых носитель блокируется до администратора.
@@ -221,7 +225,7 @@ def activate(h) -> None:
             Store.log(db, "activation_unknown_code", media)
             raise Refused(403, FORBIDDEN)
         if row["media_id"] != media:
-            Store.log(db, "activation_foreign_code", media, owner=row["media_id"])
+            Store.log(db, "activation_foreign_code", media)
             raise Refused(403, FORBIDDEN)
         if row["expires"] < time.time():
             raise Refused(410, {"error": "expired"})
@@ -290,7 +294,7 @@ def session(h) -> None:
 
         virt = status.get("virt", "none")
         if virt not in ("none", "", None) and Store.effective(db, record["group_id"], "allow_vm") != 1:
-            Store.log(db, "denied_virtualization", media, virt=str(virt)[:32])
+            Store.log(db, "denied_virtualization", media, **event_fields.safe_fields({"virt":virt}))
             raise Refused(403, {"error": "virtualization"})
 
         secret = h.secrets.unseal("totp", media, access["totp"]).decode("ascii")
@@ -308,7 +312,7 @@ def session(h) -> None:
         release, min_serial = _release_info(db, record)
         serial = status.get("serial")
         if release and min_serial and (not isinstance(serial, int) or serial < min_serial):
-            Store.log(db, "denied_update_required", media, serial=serial, min_serial=min_serial)
+            Store.log(db, "denied_update_required", media, serial=serial if type(serial) is int else None, min_serial=min_serial)
             raise Refused(426, {"error": "update_required", "release": release})
 
         presented = link_hash(obj.get("link"))
@@ -626,7 +630,7 @@ def events(h) -> None:
             if not isinstance(item, dict):
                 continue
             seq, code = item.get("seq"), item.get("code")
-            if not isinstance(seq, int) or seq <= acked or not isinstance(code, str) \
+            if type(seq) is not int or not acked < seq < 2**63 or not isinstance(code, str) \
                     or not re.fullmatch(r"[A-Z][0-9]{2}", code):
                 continue
             good.append(item)
@@ -636,16 +640,15 @@ def events(h) -> None:
             Store.log(db, "events_gap", media, first=acked + 1, last=good[0]["seq"] - 1)
             acked = good[0]["seq"] - 1
         for item in good:
-            raw = item.get("p") if isinstance(item.get("p"), dict) else {}
-            params = {k: v for k, v in raw.items() if k in {
-                "resource", "generation", "employee", "reason", "result", "slot", "serial", "vid",
-                "pid", "addr", "virt", "n", "fails", "version", "provider", "count", "delta"}
-                and type(v) in (str, int) and len(str(v)) <= 128}
+            params = event_fields.safe_fields(item.get("p"))
+            params.pop("employee", None)
+            if h.employee != media:
+                params["employee"] = h.employee
             db.execute("INSERT INTO device_events (media_id, seq, code, t, boot, params,"
                        " received) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                        (media, item["seq"], item["code"],
-                        item.get("t") if isinstance(item.get("t"), int) else None,
-                        str(item.get("boot", ""))[:64] or None,
+                        item.get("t") if type(item.get("t")) is int and 0 <= item["t"] < 2**63 else None,
+                        event_fields.verified_boot(item.get("boot")),
                         json.dumps(params, ensure_ascii=False, sort_keys=True)[:4096], now))
         while db.execute("SELECT 1 FROM device_events WHERE media_id = ? AND seq = ?",
                          (media, acked + 1)).fetchone():
@@ -1204,6 +1207,40 @@ def _cmd_retire(h, db, obj):
     return {"affected": sorted(affected)}
 
 
+def _cmd_get_permissions(h, db, obj):
+    key = obj.get("key")
+    if not isinstance(key, str) or not authority.KEY.fullmatch(key) or key not in h.admins:
+        raise Refused(404, {"error":"unknown_key"})
+    row = db.execute("SELECT revoked FROM permissions WHERE key_id=?", (key,)).fetchone()
+    signers = [r[0] for r in db.execute("SELECT signer FROM release_keys WHERE key_id=?", (key,))]
+    return {"rights":authority.policy(db, key), "revoked":bool(row and row[0]), "signers":signers}
+
+
+def _cmd_prepare_release(h, db, obj):
+    signer = obj.get("signer")
+    if (not isinstance(signer, str) or not db.execute(
+            "SELECT 1 FROM release_keys WHERE key_id=? AND signer=?"
+            " AND NOT EXISTS (SELECT 1 FROM retired_signers WHERE signer=?)",
+            (h.command_key, signer, signer)).fetchone()):
+        raise Refused(403, {"error":"release_key_not_authorized"})
+    return {"authorized": True}
+
+
+def _cmd_read_device(h, db, obj):
+    _require_media(db, obj.get("media"))
+    return {"authorized": True}
+
+
+def _cmd_decision_status(h, db, obj):
+    pair = _pair(h, db, obj)
+    result = db.execute("SELECT revision FROM decisions WHERE employee=? AND resource=? AND allowed=1"
+                        " AND NOT EXISTS (SELECT 1 FROM decision_holds WHERE employee=? AND resource=?)",
+                        (*pair, *pair)).fetchone()
+    if not result:
+        raise Refused(409, {"error":"no_decision"})
+    return {"revision": result[0]}
+
+
 def _cmd_permissions(h, db, obj):
     try:
         signer = obj.get("signer")
@@ -1240,10 +1277,25 @@ def _cmd_log(h, db, obj):
     device = []
     for row in events_rows:
         record = dict(row)
-        params = json.loads(record["params"] or "{}")
+        try:
+            params = event_fields.safe_fields(json.loads(record["params"] or "{}"))
+        except ValueError:
+            params = {}
+        record["params"] = json.dumps(params, sort_keys=True)
+        record["boot"] = event_fields.verified_boot(record["boot"])
+        record["source"] = "device"
+        record["timing"] = ("unknown" if not record["t"] or record["t"] > record["received"] else
+                            "delayed" if record["received"] - record["t"] > 60 else "received")
         record["text"] = catalog.describe(record["media_id"], record["code"], params)
         device.append(record)
-    return {"server": [dict(r) for r in rows], "device": device}
+    server = []
+    for row in rows:
+        item = dict(row)
+        if item["kind"] == "activation_foreign_code":
+            item["detail"] = None
+        item.update(source="service", received=item["t"])
+        server.append(item)
+    return {"server": server, "device": device}
 
 
 def _cmd_overview(h, db, obj):
@@ -1273,6 +1325,8 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
+    "get_permissions": _cmd_get_permissions, "prepare_release": _cmd_prepare_release,
+    "decision_status": _cmd_decision_status, "read_device": _cmd_read_device,
     "update_allowed": _cmd_update_allowed, "retire_signers": _cmd_retire,
     "vault_read": _cmd_vault, "vault_save": _cmd_vault,
     "recovery": _cmd_recovery, "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
@@ -1285,8 +1339,8 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
-MEDIA_ACTIONS = {"update_allowed", "recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
-READ_ONLY = {"update_allowed", "log", "get_targets", "overview"}
+MEDIA_ACTIONS = {"decision_status", "update_allowed", "recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
+READ_ONLY = {"prepare_release", "decision_status", "read_device", "get_permissions", "update_allowed", "log", "get_targets", "overview"}
 
 
 def admin_command(h, name: str) -> None:
@@ -1332,14 +1386,14 @@ def admin_command(h, name: str) -> None:
             media = obj.get("media")
             if name not in COMMANDS or (media is not None and not isinstance(media, str)):
                 raise Refused(400, {"error": "bad_command"})
-            if not authority.allows(db, key_id, name, media if name in MEDIA_ACTIONS or name == "log" else None):
+            if not authority.allows(db, key_id, name, media if name in MEDIA_ACTIONS or name in ("log", "read_device") else None):
                 raise Refused(403, FORBIDDEN)
             if name in MEDIA_ACTIONS:
                 media = obj.get("media")
                 _require_media(db, media)
                 if Store.media(db, media)["owner"] != key_id:
                     raise Refused(403, FORBIDDEN)
-            if name in ("activation", "replace_factor", "issue", "recovery", "targets", "get_targets",
+            if name in ("decision_status", "activation", "replace_factor", "issue", "recovery", "targets", "get_targets",
                         "approve", "decision") and Store.media(db, media)["state"] != "ok":
                 raise Refused(403, FORBIDDEN)
             digest = hashlib.sha256(canon.canonical(obj)).hexdigest()

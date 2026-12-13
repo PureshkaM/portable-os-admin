@@ -22,7 +22,7 @@ from .. import theme
 from ..widgets import Column, data_table, run_in_background
 
 from ...install.access.runtime.poa_assignment import (
-    DIRECT, EXTERNAL_OPENVPN, PUBLIC_RUDESKTOP, AssignmentError, rudesktop_server,
+    DIRECT, EXTERNAL_OPENVPN, PUBLIC_RUDESKTOP, ID, AssignmentError, rudesktop_server,
 )
 
 LEGACY_LABEL = "Ранее настроенный VPN"
@@ -80,7 +80,11 @@ class AccessTab:
         ttk.Button(row, text="Удалить", command=self._remove).pack(side="left")
         ttk.Button(row, text="Сохранить на сервере", command=self._save).pack(side="right")
 
-        ttk.Button(row, text="Сверить право", command=lambda: self._decision(True)).pack(side="left")
+        row = ttk.Frame(places)
+        row.pack(fill="x", pady=theme.SPACE_XS)
+        ttk.Button(row, text="Оформить право", command=lambda: self._decision(True)).pack(side="left")
+        ttk.Button(row, text="Сверить назначение", command=lambda: self._decision(None)).pack(
+            side="left", padx=theme.SPACE_XS)
         ttk.Button(row, text="Отозвать право", command=lambda: self._decision(False)).pack(side="left")
         service = ttk.Frame(page)
         service.pack(fill="x", pady=(theme.SPACE_SM, 0))
@@ -149,8 +153,9 @@ class AccessTab:
         if not version or target not in source.get("targets", []):
             self.window.message_bar.error("Сначала сохраните назначение.")
             return
-        question = ("Подтвердить действующее решение организации и сверку назначения"
-                    if allowed else "Отозвать право на всех носителях сотрудника")
+        question = {True: "Зарегистрировать решение организации о предоставлении права",
+                    False: "Отозвать право на всех носителях сотрудника",
+                    None: "Сверить сотрудника и ресурс с действующим решением"}[allowed]
         if not messagebox.askyesno("Право сотрудника",
                 f"{question}?\n{record.employee_id} · {target['name']} · {resource} · версия {version}",
                 parent=self.window):
@@ -159,13 +164,15 @@ class AccessTab:
         def update():
             api = access_actions.client(self.container)
             pair = dict(media=self.media_id, employee=record.employee_id, resource=resource)
-            decision = api.command("decision", **pair, allowed=allowed)
-            if allowed:
+            if allowed is None:
+                decision = api.command("decision_status", **pair)
                 api.command("approve", **pair, decision=decision["revision"], version=version)
+                return "Назначение сверено."
+            api.command("decision", **pair, allowed=allowed)
+            return "Право оформлено. Сверьте назначение." if allowed else "Право отозвано."
 
-        run_in_background(self.window, update,
-            on_success=lambda _: self.window.message_bar.success("Назначение сверено." if allowed else "Право отозвано."),
-            on_error=lambda exc: self.window.message_bar.error(f"Результат неизвестен. {exc}"))
+        run_in_background(self.window, update, on_success=self.window.message_bar.success,
+                          on_error=lambda exc: self.window.message_bar.error(str(exc)))
 
     def _issue(self, replace=False):
         from datetime import datetime
@@ -325,9 +332,13 @@ class TargetDialog(tk.Toplevel):
             self.openvpn_remove.pack(side="left")
             self._show_openvpn_status()
         self._show_client_fields()
+        ttk.Label(form, text="ID ресурса").grid(row=6, column=0, sticky="w")
+        self.resource_id = ttk.Entry(form, textvariable=self.vars["id"], width=36,
+                                     state="normal" if new_assignment else "readonly")
+        self.resource_id.grid(row=6, column=1, sticky="we")
         self.error = ttk.Label(form, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP)
-        self.error.grid(row=6, column=0, columnspan=2, sticky="w")
-        ttk.Button(form, text="Готово", command=self._ok).grid(row=7, column=1, sticky="e")
+        self.error.grid(row=7, column=0, columnspan=2, sticky="w")
+        ttk.Button(form, text="Готово", command=self._ok).grid(row=8, column=1, sticky="e")
 
     def _select_client(self, _event=None):
         self.vars["type"].set(self.client_name.get().lower())
@@ -412,6 +423,9 @@ class TargetDialog(tk.Toplevel):
     def _ok(self) -> None:
         values = {k: v.get().strip() for k, v in self.vars.items()}
         values["id"] = values["id"] or token_hex(8)
+        if not ID.fullmatch(values["id"]):
+            self.error.configure(text="Недопустимый ID ресурса. Разрешены латиница, цифры, точка, дефис и подчёркивание.")
+            return
         values["name"] = values["name"] or f"Рабочее место {values['id'][-6:]}"
         if values["type"] == "rudesktop":
             peer = self.peer_id.get().strip()

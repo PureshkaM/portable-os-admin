@@ -3170,3 +3170,69 @@ def test_action_hints_are_delayed_without_dialogs(gui_app, tmp_path):
         button.event_generate("<Leave>")
         app.update()
         assert not tips()
+
+
+def test_vault_download_from_start_creates_only_selected_encrypted_file(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens.vault import VaultDialog
+    from portable_os_admin.admin import access_client
+    from portable_os_admin.gui import preferences
+    from portable_os_admin.container import ContainerManager
+    from types import SimpleNamespace
+    app = gui_app
+    manager = ContainerManager()
+    password = "Local-Container-123!"
+    source = manager.create(tmp_path/"local", password)
+    answer = manager.envelope(source, vault=("7"*16, 5))
+    monkeypatch.setattr(preferences, "_path", lambda: tmp_path/"prefs")
+    target = tmp_path / "received.container"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **kw: str(target))
+    monkeypatch.setattr(access_client, "vault_login", lambda *a: SimpleNamespace(
+        identity=lambda: "7"*16, command=lambda action: dict(version=5, envelope=answer)))
+    frame = app._current_frame
+    frame.vault_btn.invoke()
+    dialog = next(c for c in frame.winfo_children() if isinstance(c, VaultDialog))
+    dialog.password.set(password)
+    dialog._submit()
+    _pump(app, lambda: app.session is not None, timeout=6)
+    assert app.container.admin_secret == source.admin_secret
+    assert app.container.path == target and app.container.data.vault_version == 5
+    assert password not in target.read_text() and target.stat().st_mode & 0o077 == 0
+    assert preferences.get("vault."+"7"*16) == 5
+    app.show_section("settings")
+    assert app._current_frame.vault_btn.cget("text") == "На сервер…"
+
+
+def test_permissions_and_resource_id_are_bound_to_selection(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens.permissions import PermissionsDialog
+    from portable_os_admin.gui.screens.media_access import TargetDialog
+    from portable_os_admin.admin import access_actions
+    from types import SimpleNamespace
+    app = gui_app
+    _open_container(app,tmp_path)
+    app.show_section("settings")
+    called = []
+    def command(name, **kwargs):
+        called.append((name, kwargs))
+        return {"revoked":False,"signers":[],"rights":dict(roles=["reader"], read=["12345678"])}
+    monkeypatch.setattr(access_actions, "client", lambda c: SimpleNamespace(command=command, identity=lambda:"f"*16))
+    app._current_frame.rights_btn.invoke()
+    dialog = next(c for c in app._current_frame.winfo_children() if isinstance(c, PermissionsDialog))
+    dialog.identity.set("1"*16)
+    dialog._load()
+    _pump(app,lambda:dialog.loaded == "1"*16)
+    assert dialog.read.get() == "12345678" and dialog.roles["reader"].get()
+    dialog.identity.set("2"*16)
+    dialog._apply(False)
+    assert [name for name, payload in called] == ["get_permissions"]
+    dialog.destroy()
+    saved = []
+    target = TargetDialog(app, None, saved.append, allow_openvpn=True)
+    target.vars["type"].set("rudesktop")
+    target._default_port()
+    target.server.set("desk.example.org:443")
+    target.vars["id"].set("desk.fixed")
+    target._ok()
+    assert saved[0]["id"] == "desk.fixed"
+    reopen = TargetDialog(app, saved[0], saved.append, allow_openvpn=True)
+    assert str(reopen.resource_id.cget("state")) == "readonly"
+    reopen.destroy()

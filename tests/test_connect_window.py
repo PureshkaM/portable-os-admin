@@ -260,3 +260,22 @@ def test_resource_lock_confirmation_is_distinct_from_disconnection(monkeypatch, 
         assert "не подтверждена" in window.again_error.get_text()
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+def test_connection_actions_fit_the_actual_display(monkeypatch, connect_module):
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: dict(authorized=False, portal="offline"))
+    window = connect_module.ConnectWindow()
+    try:
+        display = connect_module.Gdk.Display.get_default()
+        screen = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+        for page in ("wait", "wifi", "totp", "activate", "qr", "targets"):
+            window.stack.set_visible_child_name(page)
+            window.show_all()
+            while connect_module.Gtk.events_pending():
+                connect_module.Gtk.main_iteration_do(False)
+            width, height = window.get_size()
+            assert width <= screen.width and height <= screen.height, (page, width, height, screen)
+            assert window.controls.get_allocation().y + window.controls.get_allocated_height() <= screen.height
+    finally:
+        window.destroy()

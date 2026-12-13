@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import fcntl
 import json
+import re
+import ipaddress
 import os
 import sys
 import time
@@ -35,6 +37,47 @@ RESERVE = 1 << 20
 INFO_CODES = {"E01", "E02", "E05", "B01", "L02", "N01", "N02", "N03", "N06", "N09",
               "C02", "C06", "V01", "V02", "T01", "T05", "T06", "T10", "D04", "U01",
               "U02", "U03", "U07"}
+
+
+def safe_fields(raw):
+    """Только поля схемы. Свободный вывод программ, секреты и коды отбрасываются."""
+    if not isinstance(raw, dict):
+        return {}
+    clean = {}
+    choices = {
+        "reason": {"idle", "logout", "denied", "disconnect", "session_expired", "blocked",
+                   "assignment_changed", "selection_changed", "selection_failed", "tunnel_lost",
+                   "rudesktop_stopped", "forbidden", "program_failed", "program_missing", "untrusted_boot"},
+        "result": {"confirmed", "unconfirmed", "unsupported", "success", "failure"},
+        "provider": {"rdp", "vnc", "rudesktop", "openvpn", "external-openvpn"},
+        "slot": {"A", "B", "a", "b"},
+    }
+    formats = {
+        "vid": "[a-fA-F0-9]{4}", "pid": "[a-fA-F0-9]{4}", "machine": "[a-f0-9]{16}",
+        "virt": "[a-z][a-z0-9_-]{0,20}", "version": "[0-9]{1,5}(?:[.][0-9]{1,5}){1,3}",
+        "resource": "[a-zA-Z0-9_.-]{1,64}", "employee": "[a-zA-Z0-9_.-]{1,128}",
+    }
+    for key, value in raw.items():
+        if type(value) not in (str, int):
+            continue
+        if key in choices and value in choices[key]:
+            clean[key] = value
+        elif key in formats and re.fullmatch(formats[key], str(value)):
+            clean[key] = value
+        elif key in {"n", "generation", "count", "delta", "fails", "serial"} and re.fullmatch(
+                r"-?[0-9]{1,12}", str(value)):
+            clean[key] = value
+        elif key == "addr":
+            try:
+                clean[key] = str(ipaddress.ip_address(value))
+            except ValueError:
+                pass
+    return clean
+
+
+def verified_boot(value):
+    return value if isinstance(value, str) and re.fullmatch(
+        "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", value) else None
 
 
 def _boot_id() -> str:
@@ -81,7 +124,7 @@ class Queue:
                 return None
             seq = self._next_seq()
             record = {"seq": seq, "code": code, "t": int(time.time()), "boot": _boot_id(),
-                      "p": params or {}}
+                      "p": safe_fields(params)}
             with open(self.path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
                 handle.flush()

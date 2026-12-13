@@ -419,8 +419,11 @@ class ContainerManager:
     def save(self, container: AdminContainer) -> None:
         _atomic_write(container.path, self.envelope(container))
 
-    def envelope(self, container: AdminContainer) -> str:
-        plaintext = json.dumps(container.data.to_dict()).encode("utf-8")
+    def envelope(self, container: AdminContainer, *, vault=None) -> str:
+        data = container.data.to_dict()
+        if vault:
+            data["vault_owner"], data["vault_version"] = vault
+        plaintext = json.dumps(data).encode("utf-8")
         nonce, ciphertext = crypto.encrypt(container.key, plaintext)
         envelope = {
             "format": CONTAINER_FORMAT,

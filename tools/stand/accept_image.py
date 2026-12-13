@@ -89,8 +89,11 @@ def build(iso):
     config.account.full_name = "Kiosk"
     config.revocation.enabled = True
     config.revocation.url = URL
-    manager = ConfigManager()
-    manager.validate(config)
+    from portable_os_admin.install.image_source import MountedImage
+    from portable_os_admin.config.validator import NativeToolValidator
+    with MountedImage(str(iso)) as mounted:
+        manager = ConfigManager(native_validator=NativeToolValidator(mounted.mountpoint, "redos", "8.0c"))
+        manager.validate(config)
     if config.validation_status != "valid":
         raise RuntimeError(config.validation_errors)
     print("Проверка конфигурации", manager.native_validation_note or "OK", flush=True)

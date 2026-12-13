@@ -113,7 +113,7 @@ SERVER_EVENTS = {
     "logout": "Служебный сеанс закрыт",
     "activation_repeated": "Повторная активация тем же кодом",
     "activation_unknown_code": "Активация с неизвестным кодом",
-    "activation_foreign_code": "Активация чужим кодом (код носителя {owner})",
+    "activation_foreign_code": "Отклонён код другого носителя",
     "session_granted": "Выдан доступ к VPN ({provider})",
     "totp_failed": "Неверный код TOTP (подряд: {fails})",
     "blocked_totp_limit": "Носитель заблокирован: исчерпаны попытки TOTP",
@@ -121,7 +121,7 @@ SERVER_EVENTS = {
     "link_anomaly": "Звено предъявлено повторно до подтверждения",
     "denied_update_required": "Отказ: выпуск {serial} ниже обязательного {min_serial}",
     "denied_virtualization": "Отказ: вход с виртуальной машины ({virt})",
-    "events_gap": "Пропуск в журнале носителя: события {first}–{last} утеряны",
+    "events_gap": "Пропуск номеров {first}–{last}. Создание записей не подтверждено",
 }
 #: Команды администратора, касающиеся носителя (`admin_<команда>`).
 ADMIN_EVENTS = {

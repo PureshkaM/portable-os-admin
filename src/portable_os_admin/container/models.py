@@ -346,6 +346,8 @@ class AdminContainerData:
     root_updates_json: str = ""
     #: Номер последнего выпущенного описателя сервера: строго растёт.
     descriptor_serial: int = 0
+    vault_owner: str = ""
+    vault_version: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -354,6 +356,8 @@ class AdminContainerData:
             "revoked_keys_json": self.revoked_keys_json,
             "root_updates_json": self.root_updates_json,
             "descriptor_serial": self.descriptor_serial,
+            "vault_owner": self.vault_owner,
+            "vault_version": self.vault_version,
             "media_records": [m.to_dict() for m in self.media_records],
             "recovery_records": [r.to_dict() for r in self.recovery_records],
             "configs": [c.to_dict() for c in self.configs],
@@ -387,4 +391,6 @@ class AdminContainerData:
             revoked_keys_json=data.get("revoked_keys_json", ""),
             root_updates_json=data.get("root_updates_json", ""),
             descriptor_serial=int(data.get("descriptor_serial", 0)),
+            vault_owner=data.get("vault_owner", ""),
+            vault_version=int(data.get("vault_version", 0)),
         )

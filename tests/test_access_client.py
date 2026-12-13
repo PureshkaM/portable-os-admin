@@ -313,3 +313,38 @@ def test_old_graphical_assignments_never_leave_without_encryption():
     with pytest.raises(access_client.AccessServerError):
         client.set_targets(harness.MEDIA, [dict(type="rdp", host="private.example")])
     assert not requests
+
+
+def test_vault_open_with_separate_encrypted_login_and_protected_version(setup, tmp_path, monkeypatch):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from portable_os_admin.container import ContainerManager
+    server, _ = setup
+    key = ed25519.Ed25519PrivateKey.generate()
+    path = tmp_path / "operator.pem"
+    path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.BestAvailableEncryption(b"qa-password")))
+    with pytest.raises(access_client.AccessServerError):
+        access_client.vault_login("http://server", path, "qa-password")
+    with pytest.raises(access_client.AccessServerError):
+        access_client.vault_login("https://server", path, "bad")
+    login = access_client.vault_login("https://server", path, "qa-password")
+    # Только in-process сервер теста, контроль подписи штатный.
+    login.url = f"http://127.0.0.1:{server.port}"
+    server.handler.admins[login.identity()] = key.public_key()
+    with server.handler.store.tx() as db:
+        harness.v3.authority.configure(db, login.identity(), ["vault"], [login.identity()], [])
+    password = "Local-Container-123!"
+    manager = ContainerManager()
+    local = manager.create(tmp_path/"local", password)
+    assert access_client.save_vault(login, local, 0) == 1
+    manager.save(local)
+    copy, v = access_client.load_vault(login, password, tmp_path/"copy", 1)
+    assert v == 1 and copy.admin_secret == local.admin_secret
+    assert access_client.save_vault(login, copy, v) == 2
+    with pytest.raises(access_client.AccessServerError, match="concurrent_change"):
+        access_client.save_vault(login, local, 1)
+    genuine = login.command("vault_read")
+    monkeypatch.setattr(login, "command", lambda *a, **k: {**genuine, "version":3})
+    with pytest.raises(access_client.AccessServerError, match="Владелец"):
+        access_client.load_vault(login, password, tmp_path/"copy", 2)

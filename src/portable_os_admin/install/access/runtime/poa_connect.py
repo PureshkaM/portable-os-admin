@@ -37,16 +37,27 @@ POLL_SECONDS = 2
 class ConnectWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Подключение к рабочему месту")
-        self.set_default_size(900, 600)
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        bounds = monitor.get_geometry()
+        self.compact = bounds.width < 850 or bounds.height < 580
+        self.set_decorated(False)
+        self.move(bounds.x, bounds.y)
+        self.set_default_size(bounds.width, bounds.height)
         self.fullscreen()
-        self.set_position(Gtk.WindowPosition.CENTER)
         self.stack = Gtk.Stack()
+        self.stack.set_homogeneous(False)
+        if self.compact:
+            self.get_style_context().add_class("compact")
         # Строка об обновлении системы (Э9) -- над любым экраном окна.
         self.update_label = Gtk.Label(xalign=0, wrap=True, margin=12)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.update_label, False, False, 0)
-        outer.pack_start(self.stack, True, True, 0)
-        self.controls = Gtk.Box(spacing=10)
+        viewport = Gtk.ScrolledWindow()
+        viewport.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        viewport.add(self.stack)
+        outer.pack_start(viewport, True, True, 0)
+        self.controls = Gtk.Box(spacing=5 if self.compact else 10)
         self.controls.get_style_context().add_class("access-footer")
         self.theme_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.theme_provider,
@@ -88,9 +99,10 @@ class ConnectWindow(Gtk.Window):
         self.theme_provider.load_from_data(poa_palette.css(poa_palette.colours(mode)).encode())
 
     def _page(self, name: str, *widgets) -> None:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=32,
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8 if self.compact else 14,
+                      margin=8 if self.compact else 32,
                       halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        box.set_size_request(460, -1)
+        box.set_size_request(400 if self.compact else 460, -1)
         box.get_style_context().add_class("access-card")
         if name == "totp":
             caption = self._label("Подключение к рабочему месту")
@@ -139,7 +151,8 @@ class ConnectWindow(Gtk.Window):
                    self.code_entry, activate_button, self.activate_error)
 
         self.qr_area = Gtk.DrawingArea()
-        self.qr_area.set_size_request(260, 260)
+        size = 234 if self.compact else 260
+        self.qr_area.set_size_request(size, size)
         self.qr_area.connect("draw", self._draw_qr)
         qr_done = Gtk.Button(label="Отсканировал")
         qr_done.connect("clicked", lambda *_: self.stack.set_visible_child_name("totp"))
@@ -282,7 +295,8 @@ class ConnectWindow(Gtk.Window):
         self._background({"cmd": "logout"}, done)
 
     def _poll_update(self) -> bool:
-        request = {"cmd": "status"}
+        request = {"cmd": "status", "page": self.stack.get_visible_child_name(),
+                   "appearance": "dark" if self.dark else "light"}
         try:
             request["idle_ms"] = int(subprocess.check_output(["/usr/bin/xprintidle"], timeout=1))
         except (OSError, ValueError, subprocess.SubprocessError):

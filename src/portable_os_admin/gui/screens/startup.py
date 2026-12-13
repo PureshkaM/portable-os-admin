@@ -110,6 +110,9 @@ class StartupFrame(ttk.Frame):
         self.open_btn.pack(side="left")
         self.create_btn = ttk.Button(buttons, text="Создать…", command=self._choose_create)
         self.create_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
+        from .vault import VaultDialog
+        self.vault_btn = ttk.Button(buttons, text="С сервера…", command=lambda: VaultDialog(self, self.app))
+        self.vault_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
 
     def _render_password(self) -> None:
         creating = self.mode == MODE_CREATE

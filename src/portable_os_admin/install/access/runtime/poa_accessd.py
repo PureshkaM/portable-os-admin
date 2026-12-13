@@ -103,6 +103,7 @@ class Service:
         self.work_process = None
         self.work_result = ""
         self.lock_status = ""
+        self.decision_received = None
         self.last_error = ""
         self.session_id = ""
         #: Последний результат пробы портала: state -- open/portal/offline.
@@ -243,6 +244,7 @@ class Service:
             "working": self.work_process is not None,
             "result": self.work_result,
             "lock": self.lock_status,
+            "decision_received": self.decision_received,
             "reason": self.last_error,
             "not_after": (self.grant or {}).get("not_after"),
             "targets": (self.catalog or {}).get("targets", []),
@@ -351,6 +353,7 @@ class Service:
             self._invalidate("selection_failed")
             raise
         self.work_result = self.last_error = self.lock_status = ""
+        self.decision_received = None
         visible = {k: grant["target"].get(k, "") for k in ("id", "name", "type", "user", "domain")}
         if "_program" in grant:
             visible["type"] = "program"
@@ -453,6 +456,7 @@ class Service:
             answer = client.renew(catalog["session"], entry, generation)
         except Exception as exc:
             answer = exc
+        received = poa_client.boottime()
         with self.lock:
             self.enforce()
             # Ответ прежнего сеанса не меняет ни допуск, ни список мест.
@@ -465,7 +469,12 @@ class Service:
                 if catalog["targets"] is targets:
                     catalog["targets"] = answer["targets"]
             except Exception as exc:
+                if isinstance(exc, poa_client.AccessError) and 400 <= exc.code < 500:
+                    self.decision_received = received
+                    self.debug("denied")
                 self._renewal_failed(exc)
+                if self.decision_received is not None:
+                    self._event("W08", resource=entry["id"], reason="denied")
 
     def _renewal_failed(self, error: Exception) -> None:
         if isinstance(error, poa_client.AccessError):
@@ -932,6 +941,7 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
             request = json.loads(raw)
             command = request.get("cmd")
             if command in ("wifi", "join_wifi"):
+                service.debug(command)
                 import poa_wifi
                 try:
                     answer = poa_wifi.perform(request)
@@ -943,9 +953,18 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
                 if command in ("login", "select"):
                     service.debug(command)
                 if command == "status":
-                    if not getattr(service, "_window_seen", False):
-                        service.debug("window")
-                        service._window_seen = True
+                    page = request.get("page")
+                    if page in ("wait", "wifi", "activate", "totp", "targets", "again"):
+                        if not getattr(service, "_window_seen", False):
+                            service.debug("window")
+                            service._window_seen = True
+                        if page != getattr(service, "_page", None):
+                            service.debug("page_" + page)
+                            service._page = page
+                        theme = request.get("appearance")
+                        if theme in ("light", "dark") and theme != getattr(service, "_appearance", None):
+                            service.debug(theme)
+                            service._appearance = theme
                     network = service.portal.get("state")
                     if network != getattr(service, "_last_network", ""):
                         service.debug(network)

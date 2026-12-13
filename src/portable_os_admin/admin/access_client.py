@@ -105,11 +105,17 @@ _COUNTER_LOCK = threading.Lock()
 @dataclass
 class AccessClient:
     url: str
-    seed: bytes
+    seed: bytes = field(repr=False)
     opener: object = urllib.request.urlopen
     sources: dict = field(default_factory=dict, repr=False)
     records: dict = field(default_factory=dict, repr=False)
     activation_expires: int = 0
+    login_key: object = field(default=None, repr=False)
+
+    def identity(self):
+        if self.login_key is None:
+            return key_id(self.seed)
+        return hashlib.sha256(poa_assignment.raw_public(self.login_key.public_key())).hexdigest()[:16]
 
     def _counter(self) -> int:
         global _LAST_COUNTER
@@ -118,19 +124,22 @@ class AccessClient:
             return _LAST_COUNTER
 
     def command(self, name: str, **params) -> dict:
+        if self.login_key is not None and name not in ("vault_read", "vault_save", "result"):
+            raise AccessServerError("Ключ входа разрешён только для доступа к контейнеру.")
+        signer = self.login_key or signing_key(self.seed)
         body = _canonical({"cmd": name, "counter": self._counter(), **params})
         request = urllib.request.Request(
             f"{self.url.rstrip('/')}/admin/v3/{name}", data=body, method="POST",
             headers={
                 "Content-Type": "application/json",
-                "X-POA-Key-Id": key_id(self.seed),
-                "X-POA-Signature": base64.b64encode(signing_key(self.seed).sign(body)).decode(),
+                "X-POA-Key-Id": self.identity(),
+                "X-POA-Signature": base64.b64encode(signer.sign(body)).decode(),
             },
         )
         try:
             return self._send(request, TIMEOUT_SECONDS)
         except AccessServerError as exc:
-            if (name not in {"result", "log", "get_targets", "overview", "vault_read", "update_allowed"}
+            if (name not in {"decision_status", "prepare_release", "read_device", "get_permissions", "result", "log", "get_targets", "overview", "vault_read", "update_allowed"}
                     and (not isinstance(exc.__cause__, urllib.error.HTTPError) or exc.__cause__.code >= 500)):
                 try:
                     return self.command("result", request=json.loads(body))
@@ -148,6 +157,12 @@ class AccessClient:
                 detail = json.loads(error.read(4096) or b"{}").get("error", "")
             except (ValueError, OSError):
                 pass
+            if detail == "no_decision":
+                raise AccessServerError("Нет действующего решения организации для этого ресурса.") from error
+            if detail == "release_key_not_authorized":
+                raise AccessServerError("Главный администратор не подтвердил ключ выпуска.") from error
+            if detail == "concurrent_change":
+                raise AccessServerError("Версия на сервере изменилась (concurrent_change).") from error
             reason = _EXPLAIN.get(error.code, f"код {error.code}")
             raise AccessServerError(f"{reason}{f' ({detail})' if detail else ''}") from error
         except OSError as error:
@@ -304,22 +319,58 @@ class AccessClient:
         return self.command("log", since=since, events_since=events_since, media=media)
 
 
+def vault_login(url, key_path, passphrase):
+    """Расшифровать выделенный ключ входа только на время операции."""
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or not parts.hostname or parts.username is not None or
+            parts.query or parts.fragment or not passphrase):
+        raise AccessServerError("Нужны адрес HTTPS и пароль ключа входа.")
+    try:
+        with Path(key_path).open("rb") as handle:
+            key = serialization.load_pem_private_key(handle.read(16384), passphrase.encode())
+        if not isinstance(key, Ed25519PrivateKey):
+            raise ValueError
+    except (OSError, ValueError, TypeError) as exc:
+        raise AccessServerError("Не удалось открыть зашифрованный ключ входа Ed25519.") from exc
+    return AccessClient(url.rstrip("/"), b"", login_key=key)
+
+
 def load_vault(login: AccessClient, password: str, local_path, minimum_version: int):
-    """login использует отдельное средство входа, доступное до открытия контейнера."""
     from ..container import ContainerManager
+    from .. import crypto
     answer = login.command("vault_read")
-    if not answer["version"] or answer["version"] < minimum_version:
+    version = answer.get("version")
+    if type(version) is not int or version < max(1, minimum_version):
         raise AccessServerError("Актуальная версия контейнера не подтверждена.")
+    try:
+        kdf = crypto.KdfParams.from_dict(json.loads(answer["envelope"])["kdf"])
+        if (kdf.algo != "scrypt" or not crypto.SCRYPT_N <= kdf.n <= crypto.SCRYPT_N_CEILING
+                or kdf.n & (kdf.n-1) or kdf.r != crypto.SCRYPT_R or kdf.p != crypto.SCRYPT_P
+                or kdf.length != crypto.KEY_LENGTH or len(kdf.salt) != crypto.SALT_LENGTH):
+            raise ValueError
+    except (ValueError, KeyError, TypeError) as exc:
+        raise AccessServerError("Неверные параметры защиты контейнера.") from exc
     container = ContainerManager().open_envelope(answer["envelope"], password, local_path)
-    if key_id(container.admin_authority_secret) == key_id(login.seed):
+    if (key_id(container.admin_authority_secret) == login.identity()
+            or container.data.vault_owner != login.identity() or container.data.vault_version != version):
         container.scrub()
-        raise AccessServerError("Для получения контейнера нужен отдельный ключ входа.")
-    return container, answer["version"]
+        raise AccessServerError("Владелец или версия контейнера не подтверждены.")
+    return container, version
 
 
 def save_vault(login: AccessClient, container, version: int):
     from ..container import ContainerManager
-    if key_id(container.admin_authority_secret) == key_id(login.seed):
-        raise AccessServerError("Для хранения контейнера нужен отдельный ключ входа.")
-    envelope = ContainerManager().envelope(container)
-    return login.command("vault_save", previous=version, envelope=envelope)["version"]
+    owner = login.identity()
+    if (key_id(container.admin_authority_secret) == owner or container.data.vault_owner not in ("", owner)
+            or version != container.data.vault_version):
+        raise AccessServerError("Проверьте владельца, версию и отдельный ключ входа.")
+    envelope = ContainerManager().envelope(container, vault=(owner, version+1))
+    result = login.command("vault_save", previous=version, envelope=envelope)
+    if result.get("version") != version+1:
+        raise AccessServerError("Сохранение не подтверждено.")
+    container.data.vault_owner, container.data.vault_version = owner, version+1
+    return version+1

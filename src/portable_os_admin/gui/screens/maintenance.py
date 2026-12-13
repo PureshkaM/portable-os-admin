@@ -39,6 +39,12 @@ class MaintenanceFrame(ttk.Frame):
         ttk.Button(buttons, text="Сменить пароль…", command=self._open_password).pack(side="left")
         self.code_btn = ttk.Button(buttons, text="Мой код обмена", command=self._show_my_code)
         self.code_btn.pack(side="left", padx=theme.SPACE_SM)
+        from .vault import VaultDialog
+        self.vault_btn = ttk.Button(buttons, text="На сервер…", command=lambda: VaultDialog(self, app, uploading=True))
+        self.vault_btn.pack(side="left")
+        from .permissions import PermissionsDialog
+        self.rights_btn = ttk.Button(admin, text="Полномочия…", command=lambda: PermissionsDialog(self, app))
+        self.rights_btn.pack(anchor="w", pady=(0, theme.SPACE_SM))
         ttk.Separator(admin).pack(fill="x", pady=theme.SPACE_SM)
         ttk.Label(admin, text="Оформление", style="Section.TLabel").pack(anchor="w")
         theme.switcher(admin, app)
