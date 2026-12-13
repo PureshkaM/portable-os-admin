@@ -33,7 +33,10 @@ def test_image_carries_the_client_units_and_autostart():
         assert content and mode == 0o755
     assert "poa_accessd.py" in files[access_files.SERVICE_PATH][0]
     assert "/run/openvpn/poa/%i/client.conf" in files[access_files.VPN_UNIT_PATH][0]
-    assert "poa_connect.py" in files[access_files.AUTOSTART_PATH][0]
+    assert access_files.AUTOSTART_PATH not in files
+    session = files["usr/lib/poa-access/session"][0]
+    assert session.count("poa_connect.py") == 1 and "marco" in session
+    assert "mate-panel" not in session and "caja" not in session
 
 
 def test_client_files_reach_the_image_through_the_backend():
@@ -89,3 +92,16 @@ def test_bundled_rudesktop_cannot_register_at_vendor_autostart():
         dropin, _ = files[f"etc/systemd/{scope}/{unit}.service.d/poa.conf"]
         assert f"ConditionPathExists=!/{access_files.RUNTIME_DIR}/poa_accessd.py" in dropin
     assert "0700 root root" in files["usr/lib/tmpfiles.d/poa-rudesktop.conf"][0]
+
+
+def test_access_session_excludes_ordinary_desktop_and_old_autostart():
+    from portable_os_admin.install import kiosk
+    config = _config(True)
+    config.kiosk.enabled = True
+    config.profile = "kiosk"
+    config.kiosk.autostart_app = "mate-calc"
+    files = kiosk.config_files(config)
+    name, desktop = kiosk.session_entry(config)
+    assert "Exec=/usr/lib/poa-access/session" in files[name][0]
+    assert "mate-session" not in desktop
+    assert kiosk.AUTOSTART_PATH not in files

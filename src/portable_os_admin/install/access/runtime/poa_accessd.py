@@ -859,6 +859,14 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
         try:
             request = json.loads(raw)
             command = request.get("cmd")
+            if command in ("wifi", "join_wifi"):
+                import poa_wifi
+                try:
+                    answer = poa_wifi.perform(request)
+                except Exception:
+                    answer = {"error": "wifi_failed"}
+                conn.sendall(json.dumps(answer).encode() + b"\n")
+                return
             with service.lock:
                 if command in ("login", "select"):
                     service.debug(command)

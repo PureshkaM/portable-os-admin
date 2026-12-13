@@ -29,7 +29,7 @@ SERVICE_PATH = f"etc/systemd/system/{SERVICE_NAME}"
 VPN_UNIT_PATH = "etc/systemd/system/poa-vpn@.service"
 UPDATE_UNIT_PATH = "etc/systemd/system/poa-image-update.service"
 AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
-RUNTIME_FILES = ("poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
+RUNTIME_FILES = ("poa_wifi.py", "poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
                  "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
                  "poa_assignment.py", "poa_openvpn.py", "poa_routes.py", "poa_rudesktop.py")
@@ -213,7 +213,14 @@ TimeoutStopSec=5
     files["usr/lib/tmpfiles.d/poa-rudesktop.conf"] = (
         "z /root/.config/rudesktop 0700 root root -\n", 0o644)
     files[UPDATE_UNIT_PATH] = (update_unit(), 0o644)
-    files[AUTOSTART_PATH] = (autostart_entry(), 0o644)
+    files["usr/lib/poa-access/session"] = ("""#!/bin/sh
+set -eu
+/usr/bin/setxkbmap -layout us,ru -option grp:alt_shift_toggle
+/usr/bin/marco --no-composite &
+manager=$!
+trap 'kill "$manager" 2>/dev/null || true' EXIT
+/usr/bin/python3 -I /usr/lib/poa-access/poa_connect.py
+""", 0o755)
     files[EVENTS_SERVICE_PATH] = (events_unit(), 0o644)
     files[FIREWALL_SERVICE_PATH] = (firewall_unit(), 0o644)
     # Пользователь окна портала: экран пускает в веб только его (Э14).

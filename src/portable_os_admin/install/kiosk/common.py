@@ -118,6 +118,10 @@ def session_entry(config: InstallConfig) -> tuple[str, str]:
         "DesktopNames=MATE\n"
         "Type=XSession\n"
     )
+    from ..access.files import is_enabled as with_access
+    if with_access(config):
+        content = content.replace("/usr/bin/mate-session", "/usr/lib/poa-access/session")
+        content = content.replace("Portable OS kiosk", "Подключение к рабочему месту")
     return f"usr/share/xsessions/{SESSION_NAME}.desktop", content
 
 

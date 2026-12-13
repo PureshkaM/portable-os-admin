@@ -147,7 +147,8 @@ def config_files(config: InstallConfig, image=None) -> dict[str, tuple[str, int 
 
     files.update(environments.for_config(config, image).files(config))
 
-    if config.kiosk.autostart_app:
+    from ..access.files import is_enabled as with_access
+    if config.kiosk.autostart_app and not with_access(config):
         files[AUTOSTART_PATH] = (autostart_entry(config), 0o644)
     return files
 

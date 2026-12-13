@@ -35,7 +35,8 @@ POLL_SECONDS = 2
 class ConnectWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Подключение к рабочему месту")
-        self.set_default_size(560, 420)
+        self.set_default_size(900, 600)
+        self.fullscreen()
         self.set_position(Gtk.WindowPosition.CENTER)
         self.stack = Gtk.Stack()
         # Строка об обновлении системы (Э9) -- над любым экраном окна.
@@ -53,19 +54,23 @@ class ConnectWindow(Gtk.Window):
         self.working = False
         self.targets: list[dict] = []
         self.qr_modules = None
+        self.connect("delete-event", self._close_window)
         self.connect("destroy", Gtk.main_quit)
         self._build()
         # Gtk.Stack не переключается на страницу, чьё содержимое ещё не
         # показано, а первый опрос идёт до show_all() окна: без этой строки
         # окно открывалось пустым (найдено тестом под Xvfb 01.10.2026).
         self.stack.show_all()
+        self.stack.set_visible_child_name("wait")
         GLib.timeout_add_seconds(POLL_SECONDS, self._poll)
         GLib.timeout_add_seconds(POLL_SECONDS, self._poll_update)
         self._poll()
 
     # -- экраны -------------------------------------------------------------
     def _page(self, name: str, *widgets) -> None:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=32)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=32,
+                      halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        box.set_size_request(440, -1)
         for widget in widgets:
             box.pack_start(widget, False, False, 0)
         self.stack.add_named(box, name)
@@ -77,7 +82,20 @@ class ConnectWindow(Gtk.Window):
         return label
 
     def _build(self) -> None:
-        self.wait_label = self._label("Подключитесь к сети значком в панели.", big=True)
+        self.wait_label = self._label("Ожидаем ответ сервера", big=True)
+        for text, action in (("Wi-Fi", self._wifi), ("РУ / EN", self._layout), ("Выключить", self._power)):
+            button = Gtk.Button(label=text)
+            button.connect("clicked", action)
+            self.controls.pack_start(button, False, False, 0)
+        self.networks = Gtk.ComboBoxText()
+        self.wifi_key = Gtk.Entry(placeholder_text="Пароль Wi-Fi", visibility=False)
+        self.wifi_error = self._label()
+        join = Gtk.Button(label="Подключиться")
+        join.connect("clicked", self._join)
+        cancel = Gtk.Button(label="Отмена")
+        cancel.connect("clicked", self._cancel_wifi)
+        self._page("wifi", self._label("Подключитесь к сети", True), self.networks,
+                   self.wifi_key, self.wifi_error, join, cancel)
         # Только когда проба нашла портал (Э14): гостиничная или аэропортовая
         # сеть пускает в интернет после своей страницы входа.
         self.portal_button = Gtk.Button(label="Открыть страницу входа в сеть")
@@ -145,8 +163,8 @@ class ConnectWindow(Gtk.Window):
         elif not status.get("authorized"):
             portal = status.get("portal") == "portal"
             self.wait_label.set_text(
-                "Сеть просит войти через свою страницу." if portal else
-                "Подключитесь к сети значком в панели. Ждём ответа сервера…")
+                "Войдите в сеть" if portal else "Подключитесь к сети" if status.get("portal") == "offline"
+                else "Ожидаем ответ сервера")
             self.portal_button.set_visible(portal)
         elif status.get("authenticated"):
             self.targets = status["targets"]
@@ -154,6 +172,55 @@ class ConnectWindow(Gtk.Window):
         else:
             self.stack.set_visible_child_name("totp" if status.get("activated") else "activate")
         return True
+
+    def _close_window(self, *_):
+        self._logout()
+        return True
+
+    def _power(self, *_):
+        def done(reply):
+            if reply.get("local"):
+                subprocess.run(["/usr/bin/systemctl", "poweroff"], check=False)
+            self.update_label.set_text("Выключение не подтверждено.")
+        self._background({"cmd": "logout"}, done)
+
+    def _layout(self, button):
+        layout = "ru" if button.get_label() != "РУ" else "us"
+        if subprocess.run(["/usr/bin/setxkbmap", "-layout", layout], check=False).returncode == 0:
+            button.set_label("РУ" if layout == "ru" else "EN")
+
+    def _cancel_wifi(self, *_):
+        self.wifi_key.set_text("")
+        self.stack.set_visible_child_name("wait")
+        self._poll()
+
+    def _wifi(self, *_):
+        if self.working:
+            return
+        self.stack.set_visible_child_name("wifi")
+        self.networks.remove_all()
+        self.wifi_error.set_text("Поиск сетей…")
+
+        def found(reply):
+            for item in reply.get("networks", []):
+                self.networks.append(item["id"], item["name"])
+            self.networks.set_active(0)
+            self.wifi_error.set_text("" if reply.get("networks") else "Нет доступных сетей. Повторите поиск.")
+        self._background({"cmd": "wifi"}, found)
+
+    def _join(self, *_):
+        network = self.networks.get_active_id()
+        if not network:
+            return
+        password = self.wifi_key.get_text()
+        self.wifi_key.set_text("")
+
+        def done(reply):
+            if reply.get("requested"):
+                self._cancel_wifi()
+            else:
+                self.wifi_error.set_text("Не удалось подключиться. Проверьте сеть и пароль.")
+        self._background({"cmd": "join_wifi", "id": network, "password": password}, done)
 
     def _logout(self, *_):
         self.working = False
