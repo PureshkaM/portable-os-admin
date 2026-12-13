@@ -326,6 +326,9 @@ class InstallBackend(ABC):
         """
         return None
 
+    def selected_package_command(self, mount_root, packages):
+        return self.package_install_command(mount_root, packages)
+
     def optional_package_command(self, mount_root: str, packages: list[str]) -> list[str] | None:
         """Installs packages whose absence must not abort the install.
 
@@ -885,7 +888,7 @@ echo "poa-boot: меню слотов A/B написано"
         commands += self.extra_user_commands(mount_root, config)
         commands += self.firewall_commands(mount_root, config)
 
-        pkg_cmd = self.package_install_command(mount_root, config.packages)
+        pkg_cmd = self.selected_package_command(mount_root, config.packages)
         if pkg_cmd is not None:
             commands.append(pkg_cmd)
 

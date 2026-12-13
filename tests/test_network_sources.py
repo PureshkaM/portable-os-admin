@@ -160,3 +160,21 @@ def test_isolated_build_keeps_its_only_kernel():
     backend.bind_install_source("file:///mnt/image", "8.0", arch="x86_64")
     backend.bind_network(_config(target_os="redos", network_packages=False), "/mnt/image", "/target")
     assert backend.old_kernels_command("/target") is None
+
+
+def test_certified_company_repository_only_for_selected_packages(cert_image, tmp_path, monkeypatch):
+    address = "https://repo.corp.example/redos/tools"
+    config = _config(target_os="redos", arch="amd64", release="8.0c", mirror=address, network_packages=True)
+    config.packages = ["customer-client"]
+    backend = get_backend("redos")
+    key = tmp_path / "key.asc"
+    key.write_text("test-only")
+    monkeypatch.setattr(backend, "organization_key", lambda url: str(key), raising=False)
+    backend.prepare_package_sources(config, image_mountpoint="/mnt/image")
+    backend.bind_install_source("file:///mnt/image", "8.0c", arch="x86_64")
+    backend.bind_network(config, "/mnt/image", "/target")
+    assert address not in " ".join(backend.package_install_command("/target", ["gtk3"]))
+    argv = backend.selected_package_command("/target", config.packages)
+    assert "--repofrompath=poa-company," + address in argv
+    assert "--setopt=poa-company.gpgcheck=1" in argv and "--nogpgcheck" not in argv
+    assert "--setopt=poa-company.sslverify=1" in argv

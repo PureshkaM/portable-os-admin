@@ -85,6 +85,18 @@ class RedOSInstallBackend(InstallBackend):
         arch = self.ARCH_NAMES.get(arch or "amd64", "x86_64")
         return f"https://repo1.red-soft.ru/redos/{release}/{arch}/os"
 
+    _company_source = None
+
+    @staticmethod
+    def organization_key(url):
+        import hashlib
+        from pathlib import Path
+        key = Path("/etc/poa/repositories") / (hashlib.sha256(url.encode()).hexdigest() + ".asc")
+        for path in (key, *key.parents):
+            if path.is_symlink() or not path.exists() or path.stat().st_uid or path.stat().st_mode & 0o022:
+                return None
+        return str(key) if key.is_file() and key.stat().st_size else None
+
     def prepare_package_sources(
         self, config: InstallConfig, *, image_mountpoint: str = "", image_release: str = "", network_source: str = ""
     ) -> None:
@@ -92,6 +104,7 @@ class RedOSInstallBackend(InstallBackend):
         arch = self.normalize_arch(config.arch)
         self._image_repos = repo_metadata.discover_repos(image_mountpoint, arch) if image_mountpoint else ()
         self._certified_repos = None
+        self._company_source = None
         prefix = f"/redos/{self.CERTIFIED_RELEASE}/"
         certified = self.CERTIFIED_RELEASE in (config.release, image_release) or any(
             urlsplit(url).path.startswith(prefix)
@@ -115,7 +128,13 @@ class RedOSInstallBackend(InstallBackend):
             mirror = self.default_mirror(self.CERTIFIED_RELEASE, arch)
         allowed_mirrors = {f"https://{host}{base_path}os" for host in self.CERTIFIED_REPO_HOSTS}
         if mirror not in allowed_mirrors:
-            raise InstallError("для РЕД ОС 8 Сертифицированной редакции укажите официальное HTTPS-зеркало 8.0c")
+            parsed = urlsplit(mirror)
+            key = self.organization_key(mirror)
+            if (not key or parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                    or parsed.query or parsed.fragment or any(c in mirror for c in ",$ \r\n\t")):
+                raise InstallError("Выберите официальное HTTPS-зеркало 8.0c или доверенный репозиторий организации.")
+            self._company_source = mirror, key
+            return
 
         repos = []
         for channel in ("os", "updates"):
@@ -699,6 +718,21 @@ class RedOSInstallBackend(InstallBackend):
                 '/usr/lib/modules/"$d" 2>/dev/null) && old="$old $p"; done; '
                 f"if [ -n \"$old\" ]; then dnf --installroot {root} -y --disablerepo='*' remove $old || exit 1; fi; "
                 'for d in *; do [ "$d" = "$latest" ] || rm -rf -- "$d"; done']
+
+    def selected_package_command(self, mount_root, packages):
+        if not packages or not self._company_source:
+            return super().selected_package_command(mount_root, packages)
+        mirror, key = self._company_source
+        if key != self.organization_key(mirror):
+            raise InstallError("Не подтверждён ключ репозитория организации.")
+        return self._dnf(mount_root, f"--repofrompath=poa-company,{mirror}", "--repo=poa-company",
+                         "--setopt=poa-company.gpgcheck=1", "--setopt=poa-company.repo_gpgcheck=1",
+                         f"--setopt=poa-company.gpgkey=file://{key}", "--setopt=poa-company.sslverify=1",
+                         "--setopt=poa-company.skip_if_unavailable=False", "--setopt=poa-company.priority=200",
+                         "--setopt=poa-company.excludepkgs=kernel*,grub*,shim*,gtk*,glib*,python3*,"
+                         "NetworkManager*,libX*,pango*,cairo*,adwaita*,dejavu*,mate*,marco*,systemd*,"
+                         "webkit2gtk*,gvnc*,xprintidle,setxkbmap,gobject-introspection*,freerdp*,openvpn*",
+                         "install", *packages)
 
     def package_install_command(self, mount_root: str, packages: list[str]) -> list[str] | None:
         if not packages:
