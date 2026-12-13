@@ -827,7 +827,9 @@ class OSInstaller:
             payload = document["release"]
             if access_enabled(config):
                 try:
-                    poa_trust.verify_document(org_root.anchors(self.session.container), document, "release")
+                    retired = self.session.container.data.revoked_keys_json
+                    poa_trust.verify_document(org_root.anchors(self.session.container), document, "release",
+                                              json.loads(retired) if retired else None)
                 except poa_trust.TrustError as exc:
                     raise InstallError("Не подтверждена подпись организации.") from exc
             if (payload["serial"] != metadata.release_serial or payload["employee_profile"] != EMPLOYEE_PROFILE

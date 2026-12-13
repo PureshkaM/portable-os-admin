@@ -776,3 +776,70 @@ def test_separate_vault_login_and_conflicting_updates(server, tmp_path):
     assert not opened.path.exists()
     assert server.admin_cmd("permissions", key=server.admin_id, roles=["media"], objects=["*"])[0] == 200
     assert server.admin_cmd("vault_read")[0] == 403
+
+
+def test_release_signer_revocation_blocks_command_key_and_not_other_owner(server, device):
+    old_id = server.admin_id
+    release_key = canon.b64(secrets.token_bytes(32))
+    assert server.admin_cmd("permissions", key=old_id, roles=["media", "assign", "chief"],
+                            objects=["*"], signer=release_key)[0] == 200
+    other = ed25519.Ed25519PrivateKey.generate()
+    other_id = srv.fingerprint(other.public_key())
+    server.handler.admins[other_id] = other.public_key()
+    assert server.admin_cmd("permissions", key=other_id, roles=["chief", "media"], objects=["*"])[0] == 200
+    server.admin, server.admin_id = other, other_id
+    server.register("face0002-12345678", ed25519.Ed25519PrivateKey.generate())
+    assert server.admin_cmd("retire_signers", signers=[release_key])[1]["affected"] == [old_id]
+    assert server.admin_cmd("permissions", key=old_id, roles=["media"], objects=["*"])[0] == 400
+    with server.handler.store.tx() as db:
+        assert Store.media(db, MEDIA)["state"] == "revoked"
+        assert Store.media(db, "face0002-12345678")["state"] == "ok"
+
+
+def test_device_cannot_update_to_unassigned_or_substituted_release(server, device):
+    data = b"release"
+    digest = hashlib.sha256(data).hexdigest()
+    assert server.admin_cmd("distribution", id="d1", family="redos", arch="x86_64", layout=3)[0] == 200
+    assert server.upload_release_file("d1", 1, "release.json", data)[0] == 200
+    assert server.admin_cmd("release", distribution="d1", serial=1, files={"release.json": digest})[0] == 200
+    assert server.admin_cmd("update_allowed", media=MEDIA, serial=1, digest=digest)[0] == 403
+    assert server.admin_cmd("assign", group="root", distribution="d1")[0] == 200
+    assert server.admin_cmd("update_allowed", media=MEDIA, serial=1, digest="a"*64)[0] == 403
+    assert server.admin_cmd("update_allowed", media=MEDIA, serial=1, digest=digest)[0] == 200
+
+
+def test_employee_right_survives_loss_but_revocation_spans_both_media(server):
+    devices = [Device(server, f"fde0000{i}-11111111") for i in range(3)]
+    for dev in devices[:2]:
+        recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+        server.register(dev.media, dev.key, recipient)
+    params = dict(media=devices[0].media, employee="staff-1", resource="alpha")
+    first = server.admin_cmd("decision", **params, allowed=True)[1]["revision"]
+    server.handler.db.put(devices[0].media, server.admin_id, "revoked", 2, None)
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT allowed FROM decisions WHERE employee='staff-1'").fetchone()[0] == 1
+    recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+    server.register(devices[2].media, devices[2].key, recipient)
+    for dev in devices[1:]:
+        assert server.admin_cmd("decision", media=dev.media, employee="staff-2",
+                                resource="alpha", allowed=True)[0] == 403
+        with server.handler.store.tx() as db:
+            db.execute("INSERT INTO approvals VALUES (?, 'alpha', 1, ?)", (dev.media, first))
+            assert v3._approved(db, dev.media, "staff-1", dict(id="alpha", version=1))
+            assert not v3._approved(db, dev.media, "staff-1", dict(id="alpha", version=2))
+    params["media"] = devices[1].media
+    assert server.admin_cmd("decision", **params, allowed=False)[0] == 200
+    with server.handler.store.tx() as db:
+        for dev in devices[1:]:
+            assert not v3._approved(db, dev.media, "staff-1", dict(id="alpha", version=1))
+        assert Store.media(db, devices[0].media)["state"] == "revoked"
+
+
+def test_recovery_reservation_cannot_be_duplicated(server):
+    dev = Device(server)
+    recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+    server.register(dev.media, dev.key, recipient)
+    assert server.admin_cmd("recovery", media=dev.media, request_hash="a"*64, slot=2)[0] == 200
+    assert server.admin_cmd("recovery", media=dev.media, request_hash="b"*64, slot=2)[0] == 409
+    server.handler.db.put(dev.media, server.admin_id, "revoked", 2, None)
+    assert server.admin_cmd("recovery", media=dev.media, request_hash="a"*64, slot=3)[0] == 403

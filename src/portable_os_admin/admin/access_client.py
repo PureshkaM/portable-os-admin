@@ -127,7 +127,16 @@ class AccessClient:
                 "X-POA-Signature": base64.b64encode(signing_key(self.seed).sign(body)).decode(),
             },
         )
-        return self._send(request, TIMEOUT_SECONDS)
+        try:
+            return self._send(request, TIMEOUT_SECONDS)
+        except AccessServerError as exc:
+            if (name not in {"result", "log", "get_targets", "overview", "vault_read", "update_allowed"}
+                    and (not isinstance(exc.__cause__, urllib.error.HTTPError) or exc.__cause__.code >= 500)):
+                try:
+                    return self.command("result", request=json.loads(body))
+                except AccessServerError:
+                    raise AccessServerError("Результат неизвестен. Сверьте операцию со службой.") from exc
+            raise
 
     def _send(self, request, timeout: int) -> dict:
         try:

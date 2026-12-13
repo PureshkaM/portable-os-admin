@@ -149,8 +149,10 @@ class ConnectWindow(Gtk.Window):
         self.totp_error = self._label()
         self.totp_error.get_style_context().add_class("access-error")
         self.activate_error.get_style_context().add_class("access-error")
+        replace = Gtk.Button(label="Ввести код замены от администратора")
+        replace.connect("clicked", lambda *_: self.stack.set_visible_child_name("activate"))
         self._page("totp", self._label("Код из приложения-аутентификатора", big=True),
-                   self.totp_entry, login_button, self.totp_error)
+                   self.totp_entry, login_button, replace, self.totp_error)
 
         self.busy_label = self._label("Получаем доступ…", big=True)
         spinner = Gtk.Spinner(active=True)
@@ -295,6 +297,7 @@ class ConnectWindow(Gtk.Window):
         code = self.code_entry.get_text().strip()
         if not code:
             return
+        self.code_entry.set_text("")
         self.stack.set_visible_child_name("busy")
 
         def done(answer):
@@ -312,6 +315,7 @@ class ConnectWindow(Gtk.Window):
         if len(code) != 6:
             return
         self.totp_entry.set_text("")
+        self.qr_modules = None
         self.stack.set_visible_child_name("busy")
 
         def done(answer):

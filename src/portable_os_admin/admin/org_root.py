@@ -183,6 +183,9 @@ def revoke_working_keys(root, container, keys_b64: list[str]) -> dict:
     serial = (previous["list"]["serial"] + 1) if previous else 1
     document = poa_trust.revocation_list(root, [base64.b64decode(k) for k in keys], serial)
     container.data.revoked_keys_json = json.dumps(document)
+    if container.data.revocation_server_url and keys:
+        from .access_actions import client
+        client(container).command("retire_signers", signers=sorted(keys))
     return document
 
 

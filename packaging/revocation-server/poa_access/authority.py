@@ -12,9 +12,9 @@ SCHEMA = (
 )
 ROLES = {
     "vault": {"vault_read", "vault_save"},
-    "chief": {"permissions"},
+    "chief": {"permissions", "retire_signers"},
     "system": {"vpn", "descriptor", "restore", "backup"},
-    "media": {"register", "query", "activation", "replace_factor", "unblock", "media_group",
+    "media": {"update_allowed", "register", "query", "activation", "replace_factor", "unblock", "media_group",
               "dst", "recovery", "issue", "overview", "group", "assign", "policy",
               "distribution", "release", "upload"},
     "assign": {"targets", "get_targets", "decision", "approve"},
@@ -36,9 +36,9 @@ def allows(db, key, action, media=None):
     scope = rights.get("read" if action == "log" else "objects", [])
     if action in ("vault_read", "vault_save"):
         return key in scope or "*" in scope
-    if action in ("permissions", "restore", "backup", "vpn", "descriptor"):
+    if action in ("retire_signers", "permissions", "restore", "backup", "vpn", "descriptor"):
         return "*" in scope
-    if action == "log" and media is None or action == "overview":
+    if (action == "log" and media is None) or action == "overview":
         return bool(scope)
     return "*" in scope or (media is not None and media in scope)
 

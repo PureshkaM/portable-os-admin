@@ -147,6 +147,13 @@ class MediaActions:
 
         payload = load_release(directory, org_root.anchors(self.container),
                                self.container.admin_secret)
+        from .access_actions import client
+        from ..install import distribution
+        import os
+        if not org_root.anchors(self.container) or record.is_revoked:
+            raise PortableOSAdminError("Не подтверждены корень организации или статус носителя.")
+        client(self.container).command("update_allowed", media=record.media_id, serial=payload["serial"],
+            digest=distribution.sha256_of(os.path.join(directory, distribution.RELEASE_NAME)))
         found = self.connected([record]).get(record.media_id)
         if found is None:
             raise PortableOSAdminError(

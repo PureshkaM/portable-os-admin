@@ -287,3 +287,20 @@ def test_server_events_read_as_words_with_local_time(monkeypatch):
     assert len(lines) == 3
     assert access_actions.server_event_text("totp_failed", None) == "Неверный код TOTP (подряд: ?)"
     assert access_actions.server_event_text("new_kind", '{"x": 1}') == 'new_kind {"x": 1}'
+
+
+def test_lost_reply_is_resolved_without_reapplying(setup):
+    server, client = setup
+    send = client.opener
+    paths = []
+
+    def lost(request, *args, **kwargs):
+        paths.append(request.full_url.split("/")[-1])
+        reply = send(request, *args, **kwargs)
+        if len(paths) == 1:
+            reply.close()
+            raise OSError("reply lost")
+        return reply
+    client.opener = lost
+    client.allow_vm("root", True)
+    assert paths == ["policy", "result"]

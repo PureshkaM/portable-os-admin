@@ -226,7 +226,7 @@ class Service:
         if self.config.get("verify_slot"):
             import poa_update
             if (not os.path.exists(self.config.get("authorized", AUTHORIZED))
-                    or poa_update.check_running_slot(self.anchors())):
+                    or poa_update.check_running_slot(self.anchors(), revoked=self._revocation(self.anchors(), None))):
                 raise poa_client.AccessError(403, "untrusted_boot")
 
     def status(self) -> dict:
@@ -254,7 +254,7 @@ class Service:
         data = self.state.load()
         # Семя TOTP на носителе не хранится: TOTP -- фактор телефона, а копия
         # носителя с семенем перестала бы требовать телефон.
-        self.state.save({**data, "link": grant["link"], "activated": False})
+        self.state.save({**data, "link": grant["link"], "employee": grant["employee"], "activated": False})
         secret = grant["totp"]["secret"]
         label = self.config.get("label", self.config["media"])
         uri = (f"otpauth://totp/POA:{label}?secret={secret}&issuer=POA"
@@ -322,7 +322,6 @@ class Service:
             self._may_work()
             # Параметры из подписанного ответа проверяются до открытия сети.
             self.session_id = os.urandom(6).hex()
-            config = route.prepare(self, grant, key_pem)
             if "program" in grant["target"]:
                 import poa_program
                 try:
@@ -331,6 +330,7 @@ class Service:
                     raise poa_client.AccessError(409, "program_missing") from None
             else:
                 poa_launch.client_command(grant["target"])
+            config = route.prepare(self, grant, key_pem)
             self.entry, self.grant = entry, grant
             self.catalog["targets"] = grant["targets"]
             self._apply_grant(grant, token)
@@ -690,6 +690,7 @@ class Service:
         if active:
             self._event("W03", resource=active["id"], result="unsupported")
             self._event("W02", resource=active["id"], reason="disconnect")
+            self.debug("closed")
         if active and self.catalog:
             try:
                 result = self.client().release(self.catalog["session"], self.generation)

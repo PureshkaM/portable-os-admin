@@ -423,3 +423,33 @@ def test_employee_decision_revoke_and_recipient_substitution(world, monkeypatch)
     monkeypatch.setattr(poa_assignment, "create_bundle", lambda *a, **k: pytest.fail("unverified recipient"))
     with pytest.raises(AccessServerError):
         admin.set_targets(media, [peer], recipient_b64=recipient)
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_decision_hold_blocks_only_the_unconfirmed_right(world, monkeypatch):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media, recipient = client.media, client.assignment.recipient
+    targets = [dict(id=name, name=name, type="rudesktop", peer_id="",
+                    transport=poa_assignment.DIRECT, server="rd.example.test:8443") for name in ("alpha", "beta")]
+    admin.set_targets(media, targets, recipient_b64=recipient)
+    _approve(admin, media)
+    activated = client.activate(admin.issue_activation(media), {"virt": "none"})
+    state.save({"link": activated["link"]})
+    code = harness.totp.code_at(activated["totp"]["secret"], int(server.clock.now // 30))
+    session = client.login(state, code, {})
+    assert len(session["targets"]) == 2
+
+    def refuse(*_):
+        raise harness.v3.Refused(503, {"error": "failed_commit"})
+
+    with monkeypatch.context() as patch:
+        patch.setitem(harness.v3.COMMANDS, "decision", refuse)
+        with pytest.raises(AccessServerError):
+            admin.command("decision", media=media, employee="staff-1", resource="alpha", allowed=False)
+    assert [t["id"] for t in client.catalog(session["session"])["targets"]] == ["beta"]
+    with pytest.raises(rt.AccessError):
+        client.select(session["session"], session["targets"][0], 1, None)
+    admin.command("decision", media=media, employee="staff-1", resource="alpha", allowed=False)
+    grant = client.select(session["session"], session["targets"][1], 2, None)
+    assert grant["target_id"] == "beta"

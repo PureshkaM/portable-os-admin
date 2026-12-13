@@ -81,6 +81,7 @@ class Updater:
                  state: str = STATE, cmdline: str | None = None, *, require_assignments: bool = False) -> None:
         self.endpoint = endpoint
         self.anchors = anchors
+        self.revoked = None
         self.editenv = editenv
         self.run = run
         self.images, self.boot, self.state = images, boot, state
@@ -195,7 +196,7 @@ class Updater:
     def verify(self, document: dict, info: dict) -> dict:
         """Подпись, номер и совместимость -- до того, как скачан хоть байт образа."""
         try:
-            payload = poa_trust.verify_document(self.anchors, document, "release")
+            payload = poa_trust.verify_document(self.anchors, document, "release", self.revoked)
         except poa_trust.TrustError as exc:
             raise UpdateError(f"выпуск не прошёл проверку подписи: {exc}") from exc
         if int(payload.get("serial", 0)) != int(info["serial"]) or int(payload["serial"]) <= self.serial:
@@ -212,7 +213,7 @@ class Updater:
         return payload
 
 
-def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | None = None) -> list[str]:
+def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | None = None, *, revoked=None) -> list[str]:
     """Расхождения работающего слота с его подписанным выпуском (Э5).
 
     `slot.cfg` и файлы слота лежат на незашифрованном разделе: на флешке их
@@ -226,7 +227,7 @@ def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | Non
     directory = os.path.join(boot, f"slot-{slot}")
     try:
         with open(os.path.join(directory, "release.json"), encoding="utf-8") as handle:
-            payload = poa_trust.verify_document(anchors, json.load(handle), "release")
+            payload = poa_trust.verify_document(anchors, json.load(handle), "release", revoked)
     except (OSError, ValueError, poa_trust.TrustError) as exc:
         return [f"выпуск слота {slot} не проверен: {exc}"]
     problems = []
@@ -266,6 +267,7 @@ def main(argv: list[str]) -> int:
     endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
     updater = Updater(endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"),
                       require_assignments=service.assignment is not None)
+    updater.revoked = service._revocation(service.anchors(), None)
     updater.apply(info)
     return 0
 

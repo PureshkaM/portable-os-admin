@@ -122,7 +122,7 @@ class Trial:
             identity = (image.stat().st_dev, image.stat().st_ino)
             session = AdminSession(ContainerManager().create(root / "test.container", "Aa1!" + secrets.token_hex(24)))
             try:
-                for attr in ("org_roots_json", "revocation_public_key_pem"):
+                for attr in ("org_roots_json", "revocation_public_key_pem", "revoked_keys_json"):
                     setattr(session.container.data, attr, getattr(self.origin.container.data, attr))
                 self.writer = MediaReleaseService(session)
                 if self.stop.is_set():

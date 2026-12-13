@@ -365,6 +365,8 @@ def _work_catalog(h, db, media, settings):
                  "tls_crypt": hashlib.sha256(h.secrets.tls_crypt_v2_server).hexdigest()}
     record = Store.media(db, media)
     if record["assignment_key"]:
+        if not authority.allows(db, record["owner"], "targets", media):
+            return [], {}, None
         bundle = _assignment_bundle(db, media)
         if bundle is None:
             return [], {}, None
@@ -438,6 +440,7 @@ def confirm(h) -> None:
         targets, _, bundle = _work_catalog(h, db, media, _vpn_settings(h))
         if not access["activated"]:
             code_hash = _pending(db, media)
+            Store.log(db, "factor_confirmed", media, employee=h.employee)
             db.execute("UPDATE activations SET used_by=? WHERE code_hash=?", (media, code_hash))
             db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
         session_id = secrets.token_hex(16)
@@ -446,6 +449,7 @@ def confirm(h) -> None:
         db.execute("UPDATE access SET link_c = link_p, link_p = NULL, activated = 1"
                    " WHERE media_id = ?", (media,))
         db.execute("UPDATE employee_sessions SET session_id = ? WHERE media_id = ?", (session_id, media))
+        Store.log(db, "login_confirmed", media, employee=h.employee)
         return 200, signed_grant(h, {"purpose": "catalog", "nonce": challenge, "media": media,
                                      "session": session_id, "not_after": pending["mfa_until"],
                                      **_catalog_grant(targets, bundle)})
@@ -565,7 +569,10 @@ def logout(h):
 
     def step(db):
         begin_step(h, db, media, nonce_value)
-        db.execute("DELETE FROM employee_sessions WHERE media_id=? AND session_id=?", (media, session_id))
+        deleted = db.execute("DELETE FROM employee_sessions WHERE media_id=? AND session_id=?",
+                             (media, session_id)).rowcount
+        if deleted:
+            Store.revoke_certs_of(db, media)
         return 200, signed_grant(h, dict(purpose="logout", media=media, session=session_id, nonce=challenge))
 
     run_step(h, step)
@@ -861,7 +868,7 @@ def _pair(h, db, obj):
     return employee, resource
 
 
-def _cmd_decision(h, db, obj):
+def _decision_scope(h, db, obj):
     employee, resource = _pair(h, db, obj)
     if type(obj.get("allowed")) is not bool:
         raise Refused(400, FORBIDDEN)
@@ -869,10 +876,19 @@ def _cmd_decision(h, db, obj):
     if "*" not in scope and any(r[0] not in scope for r in db.execute(
             "SELECT media_id FROM issuance WHERE employee=?", (employee,))):
         raise Refused(403, FORBIDDEN)
+    return employee, resource
+
+
+def _cmd_decision(h, db, obj):
+    employee, resource = _decision_scope(h, db, obj)
+    if obj["allowed"] and db.execute("SELECT 1 FROM decision_holds WHERE employee=? AND resource=?",
+                                    (employee, resource)).fetchone():
+        raise Refused(409, {"error": "revocation_pending"})
     db.execute("INSERT INTO decisions VALUES (?,?,?,1) ON CONFLICT(employee,resource) DO UPDATE"
                " SET allowed=excluded.allowed,revision=decisions.revision+1 WHERE decisions.allowed<>excluded.allowed",
                (employee, resource, int(obj["allowed"])))
     if not obj["allowed"]:
+        db.execute("DELETE FROM decision_holds WHERE employee=? AND resource=?", (employee, resource))
         db.execute("DELETE FROM employee_sessions WHERE target_id=? AND media_id IN"
                    " (SELECT media_id FROM issuance WHERE employee=?)", (resource, employee))
     row = db.execute("SELECT revision FROM decisions WHERE employee=? AND resource=?", (employee, resource)).fetchone()
@@ -895,6 +911,9 @@ def _cmd_approve(h, db, obj):
 
 
 def _approved(db, media, employee, entry):
+    if db.execute("SELECT 1 FROM decision_holds WHERE employee=? AND resource=?",
+                  (employee, entry["id"])).fetchone():
+        return False
     return db.execute("SELECT 1 FROM approvals a JOIN decisions d ON d.resource=a.resource"
                       " AND d.revision=a.decision WHERE a.media_id=? AND d.employee=? AND a.resource=?"
                       " AND a.version=? AND d.allowed=1", (media, employee, entry["id"], entry["version"])).fetchone()
@@ -1140,8 +1159,43 @@ def _cmd_vault(h, db, obj):
     return {"version": version+1}
 
 
+def _cmd_update_allowed(h, db, obj):
+    record = Store.media(db, obj["media"])
+    if record["state"] != "ok" or record["blocked"]:
+        raise Refused(403, FORBIDDEN)
+    info, minimum = _release_info(db, record)
+    if not info or info["serial"] < minimum or info["serial"] != obj.get("serial"):
+        raise Refused(403, {"error": "release_not_assigned"})
+    row = Store.latest_release(db, info["distribution"])
+    if not obj.get("digest") or json.loads(row["files"]).get("release.json") != obj["digest"]:
+        raise Refused(403, {"error": "release_not_assigned"})
+    return {"serial": info["serial"]}
+
+
+def _cmd_retire(h, db, obj):
+    signers = obj.get("signers")
+    if not isinstance(signers, list) or not signers or len(signers) > 256:
+        raise Refused(400, FORBIDDEN)
+    affected = set()
+    for signer in signers:
+        if not isinstance(signer, str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", signer):
+            raise Refused(400, FORBIDDEN)
+        db.execute("INSERT INTO retired_signers VALUES (?) ON CONFLICT DO NOTHING", (signer,))
+        for row in db.execute("SELECT key_id FROM release_keys WHERE signer=?", (signer,)):
+            if authority.policy(db, row[0]):
+                authority.configure(db, row[0], [], [], [], True)
+            affected.add(row[0])
+    return {"affected": sorted(affected)}
+
+
 def _cmd_permissions(h, db, obj):
     try:
+        signer = obj.get("signer")
+        if signer is not None:
+            if (not isinstance(signer, str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", signer)
+                    or db.execute("SELECT 1 FROM retired_signers WHERE signer=?", (signer,)).fetchone()):
+                raise ValueError
+            db.execute("INSERT INTO release_keys VALUES (?,?) ON CONFLICT DO NOTHING", (signer, obj.get("key")))
         authority.configure(db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
                             obj.get("read", []), obj.get("revoke", False))
     except ValueError:
@@ -1203,6 +1257,7 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
+    "update_allowed": _cmd_update_allowed, "retire_signers": _cmd_retire,
     "vault_read": _cmd_vault, "vault_save": _cmd_vault,
     "recovery": _cmd_recovery, "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
     "approve": _cmd_approve, "replace_factor": _cmd_activation,
@@ -1214,8 +1269,8 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
-MEDIA_ACTIONS = {"recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
-READ_ONLY = {"log", "get_targets", "overview"}
+MEDIA_ACTIONS = {"update_allowed", "recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
+READ_ONLY = {"update_allowed", "log", "get_targets", "overview"}
 
 
 def admin_command(h, name: str) -> None:
@@ -1243,6 +1298,20 @@ def admin_command(h, name: str) -> None:
             name = obj["cmd"]
         if obj.get("cmd") != name or type(obj.get("counter")) is not int or not 0 < obj["counter"] < 2**63:
             raise Refused(400, {"error": "bad_command"})
+        if not lookup and name == "decision" and obj.get("allowed") is False:
+            # Отдельная фиксация принятого запрета. Неудача основной записи оставляет запрет.
+            with h.store.tx() as db:
+                media = obj.get("media")
+                if not isinstance(media, str) or not authority.allows(db, key_id, name, media):
+                    raise Refused(403, FORBIDDEN)
+                _require_media(db, media)
+                if Store.media(db, media)["owner"] != key_id:
+                    raise Refused(403, FORBIDDEN)
+                last = db.execute("SELECT counter FROM admin_counters WHERE key_id=?", (key_id,)).fetchone()
+                if last and last[0] >= obj["counter"]:
+                    raise Refused(409, {"error": "stale_counter"})
+                pair = _decision_scope(h, db, obj)
+                db.execute("INSERT INTO decision_holds VALUES (?,?) ON CONFLICT DO NOTHING", pair)
         with h.store.tx() as db:
             media = obj.get("media")
             if name not in COMMANDS or (media is not None and not isinstance(media, str)):
@@ -1254,6 +1323,9 @@ def admin_command(h, name: str) -> None:
                 _require_media(db, media)
                 if Store.media(db, media)["owner"] != key_id:
                     raise Refused(403, FORBIDDEN)
+            if name in ("activation", "replace_factor", "issue", "recovery", "targets", "get_targets",
+                        "approve", "decision") and Store.media(db, media)["state"] != "ok":
+                raise Refused(403, FORBIDDEN)
             digest = hashlib.sha256(canon.canonical(obj)).hexdigest()
             if lookup:
                 row = db.execute("SELECT digest,result FROM receipts WHERE key_id=? AND counter=?",
