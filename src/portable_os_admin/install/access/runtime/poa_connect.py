@@ -50,7 +50,7 @@ class ConnectWindow(Gtk.Window):
         if self.compact:
             self.get_style_context().add_class("compact")
         # Строка об обновлении системы (Э9) -- над любым экраном окна.
-        self.update_label = Gtk.Label(xalign=0, wrap=True, margin=12)
+        self.update_label = Gtk.Label(xalign=.5, justify=Gtk.Justification.CENTER, wrap=True, margin=12)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.update_label, False, False, 0)
         viewport = Gtk.ScrolledWindow()
@@ -129,8 +129,9 @@ class ConnectWindow(Gtk.Window):
             box.pack_start(widget, False, False, 0)
         self.stack.add_named(box, name)
 
-    def _label(self, text: str = "", big: bool = False) -> Gtk.Label:
-        label = Gtk.Label(label=text, wrap=True, xalign=0)
+    def _label(self, text: str = "", big: bool = False, *, centered: bool = True) -> Gtk.Label:
+        label = Gtk.Label(label=text, wrap=True, xalign=.5 if centered else 0,
+                          justify=Gtk.Justification.CENTER if centered else Gtk.Justification.LEFT)
         if big:
             label.get_style_context().add_class("access-heading")
         return label
@@ -160,6 +161,7 @@ class ConnectWindow(Gtk.Window):
         self._page("power_error", self._label("Выключение не подтверждено. Повторите попытку."))
 
         self.code_entry = Gtk.Entry(placeholder_text="XXXXX-XXXXX")
+        self.code_entry.set_alignment(.5)
         self.code_entry.connect("activate", self._on_activate)
         activate_button = Gtk.Button(label="Активировать")
         activate_button.connect("clicked", self._on_activate)
@@ -170,6 +172,7 @@ class ConnectWindow(Gtk.Window):
         self.qr_area = Gtk.DrawingArea()
         size = 234 if self.compact else 260
         self.qr_area.set_size_request(size, size)
+        self.qr_area.set_halign(Gtk.Align.CENTER)
         self.qr_area.connect("draw", self._draw_qr)
         qr_done = Gtk.Button(label="Отсканировал")
         qr_done.connect("clicked", lambda *_: self.stack.set_visible_child_name("totp"))
@@ -178,6 +181,7 @@ class ConnectWindow(Gtk.Window):
                    self.qr_area, qr_done)
 
         self.totp_entry = Gtk.Entry(placeholder_text="123456", max_length=6)
+        self.totp_entry.set_alignment(.5)
         self.totp_entry.connect("activate", self._on_login)
         login_button = Gtk.Button(label="Войти")
         login_button.get_style_context().add_class("suggested-action")
@@ -504,12 +508,13 @@ class ConnectWindow(Gtk.Window):
         who = target.get("user", "")
         if target.get("domain"):
             who = f"{target['domain']}\\{who}"
-        box.add(self._label(f"Пароль рабочего места {who}".strip()))
+        box.add(self._label(f"Пароль рабочего места {who}".strip(), centered=False))
         entry = Gtk.Entry(visibility=False, activates_default=True)
         box.add(entry)
         exit_hint = self._label(
             "Перед отключением заблокируйте сеанс средствами удалённой системы. "
-            "Когда появится экран разблокировки, нажмите × на верхней панели FreeRDP."
+            "Когда появится экран разблокировки, нажмите × на верхней панели FreeRDP.",
+            centered=False,
         )
         exit_hint.set_max_width_chars(45)
         exit_hint.set_margin_top(8)
@@ -524,7 +529,10 @@ class ConnectWindow(Gtk.Window):
         if not self.qr_modules:
             return
         size = len(self.qr_modules) + 8
-        scale = min(area.get_allocated_width(), area.get_allocated_height()) / size
+        width, height = area.get_allocated_width(), area.get_allocated_height()
+        scale = min(width, height) // size
+        # Целые пиксели модулей и одинаковые поля сохраняют читаемость QR.
+        cr.translate((width - scale * size) // 2, (height - scale * size) // 2)
         cr.set_source_rgb(1, 1, 1)
         cr.paint()
         cr.set_source_rgb(0, 0, 0)

@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-9
+- Center desktop headings and activation codes, including wrapped messages.
+
 * Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-8
 - Distinguish session logout and power off, clarify administrator actions.
 - Check admission on directly connected networks without a default gateway.
@@ -165,7 +168,7 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 - Debian: CA certificates on the medium, a working MATE window list and
   notifications that reach the session.
 
-* Sun Sep 14 2026 PureshkaM <xripmax@gmail.com> - 1.0.0-1
+* Mon Sep 14 2026 PureshkaM <xripmax@gmail.com> - 1.0.0-1
 - First complete version. A revoked medium now destroys itself for good: key
   slots of all three volumes, the data itself, the boot part and finally the
   partition table, in that order, so that losing power at any step still

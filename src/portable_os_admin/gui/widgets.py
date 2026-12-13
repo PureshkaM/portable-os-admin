@@ -385,7 +385,8 @@ def section_header(parent: tk.Widget, title: str) -> ttk.Frame:
     """
     header = ttk.Frame(parent, style="Window.TFrame")
     header.pack(side="top", fill="x", padx=theme.SPACE_LG, pady=(theme.SPACE_LG, theme.SPACE_SM))
-    ttk.Label(header, text=title, style="Window.TLabel", font=theme.FONT_TITLE).pack(anchor="w")
+    ttk.Label(header, text=title, style="Window.TLabel", font=theme.FONT_TITLE,
+              anchor="center", justify="center").pack(fill="x")
     return header
 
 
@@ -938,7 +939,8 @@ class WizardFrame(ttk.Frame):
         self.step_title_var = tk.StringVar()
         title_row = ttk.Frame(header, style="Card.TFrame")
         title_row.pack(fill="x")
-        ttk.Label(title_row, textvariable=self.step_title_var, style="Title.TLabel").pack(side="left")
+        ttk.Label(title_row, textvariable=self.step_title_var, style="Title.TLabel",
+                  anchor="center", justify="center").pack(side="left", fill="x", expand=True)
         if self.supports_modes:
             # Переключатель стоит в шапке шага, а не в отдельном окне
             # настроек: он меняет то, что видно прямо сейчас, и место рядом с

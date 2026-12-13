@@ -91,21 +91,16 @@ class StartupFrame(ttk.Frame):
             self._render_password()
 
         self.theme_btn = theme.toggle_button(self.card, self.app)
-        self.theme_btn.pack(anchor="w", pady=(theme.SPACE_MD, 0))
+        self.theme_btn.pack(anchor="center", pady=(theme.SPACE_MD, 0))
         self.message_bar.pack(fill="x", pady=(theme.SPACE_MD, 0))
 
     def _render_choice(self) -> None:
-        ttk.Label(self.card, text="Контейнер администратора", style="Title.TLabel").pack(
-            anchor="w", pady=(0, theme.SPACE_LG)
+        ttk.Label(self.card, text="Контейнер администратора", style="Title.TLabel", anchor="center").pack(
+            fill="x", pady=(0, theme.SPACE_LG)
         )
 
         buttons = ttk.Frame(self.card)
-        buttons.pack(anchor="w")
-        # Обе кнопки с многоточием: каждая ведёт к выбору файла, а не делает
-        # что-то немедленно. Акцента нет ни на одной -- какая из них главная,
-        # зависит от того, первый это запуск или сотый, и программе это
-        # неизвестно. Прежде акцент стоял на «Открыть», то есть ровно на том,
-        # что невозможно на чистой машине.
+        buttons.pack(anchor="center")
         self.open_btn = ttk.Button(buttons, text="Открыть…", style="Accent.TButton", command=self._choose_open)
         self.open_btn.pack(side="left")
         self.create_btn = ttk.Button(buttons, text="Создать…", command=self._choose_create)
@@ -119,8 +114,8 @@ class StartupFrame(ttk.Frame):
         ttk.Label(
             self.card,
             text="Новый контейнер" if creating else "Открытие контейнера",
-            style="Title.TLabel",
-        ).pack(anchor="w")
+            style="Title.TLabel", anchor="center",
+        ).pack(fill="x")
         # Путь показывается, а не редактируется: он уже выбран, и менять его
         # здесь значило бы вернуть то самое поле, из-за которого контейнер
         # оказывался неизвестно где.
@@ -129,11 +124,11 @@ class StartupFrame(ttk.Frame):
             text=str(self._path()),
             style="Muted.TLabel",
             wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_XS, theme.SPACE_LG))
+            justify="center", anchor="center",
+        ).pack(fill="x", pady=(theme.SPACE_XS, theme.SPACE_LG))
 
         form = ttk.Frame(self.card)
-        form.pack(anchor="w")
+        form.pack(anchor="center")
         password, row = add_field(
             form,
             0,
@@ -153,7 +148,7 @@ class StartupFrame(ttk.Frame):
         password.bind("<Return>", lambda _event: self._confirm())
 
         buttons = ttk.Frame(self.card)
-        buttons.pack(anchor="w", pady=(theme.SPACE_LG, 0))
+        buttons.pack(anchor="center", pady=(theme.SPACE_LG, 0))
         ttk.Button(
             buttons,
             text="Создать" if creating else "Открыть",

@@ -315,3 +315,23 @@ def test_end_session_never_powers_off_and_shutdown_waits_for_local_ack(monkeypat
         assert window.stack.get_visible_child_name() == ("busy" if local and not rc else "power_error")
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+def test_centered_employee_cards_and_codes(monkeypatch, connect_module):
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: dict(authorized=False))
+    window = connect_module.ConnectWindow()
+    Gtk = connect_module.Gtk
+    try:
+        assert window.wait_label.get_text() == "Ожидаем ответ сервера"
+        for page in ("wait", "targets", "wifi", "activate", "qr", "totp", "busy", "rudesktop", "again", "power_error"):
+            card = window.stack.get_child_by_name(page)
+            labels = [child for child in card.get_children() if isinstance(child, Gtk.Label)]
+            assert labels
+            for label in labels:
+                assert label.get_xalign() == .5, (page, label.get_text())
+                assert label.get_justify() == Gtk.Justification.CENTER
+        assert window.qr_area.get_halign() == Gtk.Align.CENTER
+        assert window.totp_entry.get_alignment() == window.code_entry.get_alignment() == .5
+    finally:
+        window.destroy()

@@ -28,11 +28,11 @@ class PasswordFrame(ttk.Frame):
         ttk.Label(
             self,
             text="Смена пароля контейнера",
-            font=theme.FONT_TITLE,
-        ).pack(anchor="w", padx=16, pady=(16, 8))
+            font=theme.FONT_TITLE, anchor="center",
+        ).pack(fill="x", padx=16, pady=(16, 8))
 
         form = ttk.Frame(self)
-        form.pack(anchor="w", padx=16)
+        form.pack(anchor="center", padx=16)
         self.password_var = tk.StringVar()
         self.repeat_var = tk.StringVar()
         # Старый пароль не спрашивается: контейнер открыт, то есть он уже
@@ -41,7 +41,7 @@ class PasswordFrame(ttk.Frame):
         add_field(form, 1, "Повторите пароль:", self.repeat_var, show="*", width=30)
 
         actions = ttk.Frame(self)
-        actions.pack(anchor="w", padx=16, pady=8)
+        actions.pack(anchor="center", padx=16, pady=8)
         ttk.Button(actions, text="Сменить пароль", command=self._change).pack(side="left")
         ttk.Button(actions, text="Назад", command=lambda: self.app.show_section("settings")).pack(
             side="left", padx=(8, 0)
