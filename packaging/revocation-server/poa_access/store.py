@@ -24,6 +24,8 @@ SCHEMA = (
     "ALTER TABLE media ADD COLUMN assignment_key TEXT",
 )
 TABLES = authority.SCHEMA + (
+    "CREATE TABLE IF NOT EXISTS recovery_use (media_id TEXT,slot INTEGER,request_hash TEXT NOT NULL,"
+    " PRIMARY KEY(media_id,slot))",
     "CREATE TABLE IF NOT EXISTS issuance (media_id TEXT PRIMARY KEY,employee TEXT NOT NULL,"
     " evidence TEXT NOT NULL,signature TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS decisions (employee TEXT,resource TEXT,allowed INTEGER NOT NULL,"

@@ -118,6 +118,7 @@ class RecoveryRequest:
     #: сам запрос, иначе администратор не знает, что у него просят, а носитель
     #: не знает, что делать после того, как код принят.
     kind: str = KIND_PASSWORD
+    ephemeral: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in (KIND_PASSWORD, KIND_MACHINES):
@@ -163,6 +164,16 @@ class RecoveryRequest:
     def parse(cls, text: str) -> "RecoveryRequest":
         # Прежний формат узнаётся по двоеточиям и разбирается как раньше:
         # носители с ним уже в работе.
+        if "." in text:
+            from dataclasses import replace
+            import base64
+            short, _, public = text.strip().partition(".")
+            try:
+                if len(base64.b64decode(public, validate=True)) != 44:
+                    raise ValueError
+            except ValueError:
+                raise RecoveryRequestInvalidError("Неверный открытый ключ запроса.") from None
+            return replace(cls.parse(short), ephemeral=public)
         if ":" in text:
             return cls._parse_legacy(text)
 

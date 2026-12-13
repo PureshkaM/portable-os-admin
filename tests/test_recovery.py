@@ -267,3 +267,28 @@ def test_issue_code_unknown_slot(session_with_media):
     request = RecoveryRequest(media_id=media_id, slot=31).encode()
     with pytest.raises(RecoveryDeniedError):
         RecoveryService(session).issue_code(request)
+
+
+def test_ephemeral_answer_opens_only_for_the_current_boot(tmp_path):
+    import base64
+    import subprocess
+    from pathlib import Path
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import x25519
+    from portable_os_admin.recovery.service import protect_answer
+    from portable_os_admin.recovery import service
+
+    script = Path(service.__file__).with_name("recovery_module.sh").read_text()
+    function = script[script.index("open_answer()"):script.index('accepted=""')]
+    function = function.replace("/run/poa-", str(tmp_path / "poa-"))
+    key = x25519.X25519PrivateKey.generate()
+    short = RecoveryRequest("12345678", 3).encode()
+    public = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    request = RecoveryRequest.parse(short + "." + base64.b64encode(public).decode())
+    sealed = protect_answer(request, "TEST-ANSWER")
+    for secret in (key, x25519.X25519PrivateKey.generate()):
+        (tmp_path / "poa-once.key").write_bytes(secret.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        answer = subprocess.check_output(["sh", "-c", function + '\nshort_request=$1; open_answer "$2"',
+                                          "test", short, sealed])
+        assert (answer == b"TEST-ANSWER") == (secret is key)

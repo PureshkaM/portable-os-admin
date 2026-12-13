@@ -61,7 +61,7 @@ RECOVERY_KEY=/run/poa-recovery.key
 NEW_KEY=/run/poa-new.key
 
 cleanup() {
-    rm -f "$RECOVERY_KEY" "$NEW_KEY"
+    rm -f "$RECOVERY_KEY" "$NEW_KEY" /run/poa-once.key /run/poa-peer.der /run/poa-shared
 }
 trap cleanup EXIT INT TERM
 
@@ -157,6 +157,24 @@ derive_passphrase() {
 # succeeds. An earlier version of this script killed the user's keyslot on
 # entry, which destroyed the password of anyone who had merely mistyped it and
 # left them worse off than before recovery started.
+umask 077
+openssl genpkey -algorithm X25519 -out /run/poa-once.key || fail "не удалось открыть запрос"
+short_request=$request
+public=$(openssl pkey -in /run/poa-once.key -pubout -outform DER | openssl base64 -A)
+[ -n "$public" ] || fail "не удалось подготовить запрос"
+request="$short_request.$public"
+
+open_answer() {
+    case "$1" in *.*) ;; *) return 1 ;; esac
+    printf '%s' "${1%%.*}" | openssl base64 -d -A > /run/poa-peer.der || return 1
+    openssl pkeyutl -derive -inkey /run/poa-once.key -peerkey /run/poa-peer.der -peerform DER \
+        -out /run/poa-shared 2>/dev/null || return 1
+    printf '%s' "$short_request" >> /run/poa-shared
+    digest=$(openssl dgst -sha256 -binary /run/poa-shared | od -An -v -tx1 | tr -d ' \n')
+    [ "${#digest}" -eq 64 ] || return 1
+    printf '%s' "${1#*.}" | openssl base64 -A -d | openssl enc -d -aes-256-ctr -K "$digest" -iv 00000000000000000000000000000000
+}
+
 accepted=""
 attempt=1
 while [ "$attempt" -le 3 ]; do
@@ -166,6 +184,7 @@ while [ "$attempt" -le 3 ]; do
     # остаётся на экране всё время, пока человек диктует его по телефону и
     # набирает ответ. Отдельное сообщение к этому моменту уже перекрыто.
     recovery_code=$(poa_ask "Продиктуйте администратору код ${request} и введите ответ ($attempt из 3):")
+    recovery_code=$(open_answer "$recovery_code") || recovery_code=""
     ( umask 077; derive_passphrase "$recovery_code" > "$RECOVERY_KEY" )
     if cryptsetup luksOpen --test-passphrase --key-slot "$recovery_slot" \
             --key-file "$RECOVERY_KEY" "$device" 2>/dev/null; then

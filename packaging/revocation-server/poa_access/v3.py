@@ -831,6 +831,17 @@ def _evidence(h, db, record):
     return data
 
 
+def _cmd_recovery(h, db, obj):
+    media, slot, digest = obj["media"], obj.get("slot"), obj.get("request_hash")
+    if type(slot) is not int or not 1 <= slot <= 31 or not isinstance(digest, str) or not HEX64_RE.fullmatch(digest):
+        raise Refused(400, FORBIDDEN)
+    _evidence(h, db, Store.media(db, media))
+    if not db.execute("INSERT INTO recovery_use VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                      (media, slot, digest)).rowcount:
+        raise Refused(409, {"error": "slot_used"})
+    return {}
+
+
 def _cmd_issue(h, db, obj):
     media, data = obj["media"], obj.get("evidence")
     _verify_issue(h, Store.media(db, media), data, obj.get("signature"))
@@ -1167,7 +1178,7 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
-    "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
+    "recovery": _cmd_recovery, "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
     "approve": _cmd_approve, "replace_factor": _cmd_activation,
     "overview": _cmd_overview,
     "activation": _cmd_activation, "targets": _cmd_targets, "unblock": _cmd_unblock,
@@ -1177,7 +1188,7 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
-MEDIA_ACTIONS = {"issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
+MEDIA_ACTIONS = {"recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
 READ_ONLY = {"log", "get_targets", "overview"}
 
 

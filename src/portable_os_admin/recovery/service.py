@@ -13,6 +13,29 @@ from ..session import AdminSession
 from .request import RecoveryRequest
 
 
+def protect_answer(request, code):
+    """Одноразовый X25519. Целостность расшифрованного кода проверяет слот LUKS."""
+    import base64
+    import hashlib
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import x25519
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    key = x25519.X25519PrivateKey.generate()
+    try:
+        recipient = serialization.load_der_public_key(base64.b64decode(request.ephemeral))
+        if not isinstance(recipient, x25519.X25519PublicKey):
+            raise ValueError
+        shared = key.exchange(recipient)
+    except ValueError:
+        raise RecoveryDeniedError("Не удалось проверить открытый ключ запроса.") from None
+    digest = hashlib.sha256(shared + request.encode().encode("ascii")).digest()
+    encryptor = Cipher(algorithms.AES(digest), modes.CTR(bytes(16))).encryptor()
+    sealed = encryptor.update(code.encode("ascii")) + encryptor.finalize()
+    public = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return base64.b64encode(public).decode() + "." + base64.b64encode(sealed).decode()
+
+
 class RecoveryService:
     def __init__(self, session: AdminSession):
         self.session = session
@@ -56,23 +79,23 @@ class RecoveryService:
         if record is None or record.status != "available":
             raise RecoveryDeniedError("recovery-запись недоступна или уже использована")
 
+        answer = record.code or crypto.derive_recovery_code(self.container.admin_secret, media.media_id, request.slot)
+        if media.device_public_key_b64 or request.ephemeral:
+            import hashlib
+            from ..admin.access_actions import client
+            if not request.ephemeral or not media.employee_id:
+                raise RecoveryDeniedError("Нужны подтверждённая выдача и открытый запрос новой версии.")
+            answer = protect_answer(request, answer)
+            self.container.record_event("recovery_checked", media.media_id)
+            client(self.container).command("recovery", media=media.media_id, slot=request.slot,
+                request_hash=hashlib.sha256(request_text.encode()).hexdigest())
+            self.container.record_event("recovery_issued", media.media_id)
         record.status = "used"
         from datetime import datetime, timezone
 
         record.used_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-        # Код вычисляется здесь, а не достаётся из записи. Хранимый код
-        # пришлось бы держать в контейнере готовым и выносить наружу при
-        # каждой выдаче; выведенный из секрета не хранится нигде, и сам секрет
-        # границу приложения не пересекает ни разу.
-        #
-        # Записи, созданные до 29.08.2026, код в себе несут -- носители с ними
-        # уже выданы, и их keyslot'ы записаны именно теми кодами.
-        if record.code:
-            return record.code
-        return crypto.derive_recovery_code(
-            self.container.admin_secret, media.media_id, request.slot
-        )
+        return answer
 
     def register_recovery_record(self, record: RecoveryRecord) -> None:
         """Used by the installer right after a successful install
