@@ -165,10 +165,11 @@ class Database:
         ("assignment_key", "TEXT"),  # открытый X25519 для шифрования назначений
     )
 
-    def __init__(self, path) -> None:
+    def __init__(self, path, *, history=None) -> None:
         self.path = path
         # sqlite-файл или postgresql://… (Э17) -- запросы одни и те же.
         self.database = SharedDatabase(path)
+        self.database.history = history
         with self.database.tx() as db:
             db.ddl(
                 "CREATE TABLE IF NOT EXISTS media ("
@@ -616,11 +617,19 @@ def main() -> int:
     parser.add_argument("--state", type=pathlib.Path, default=None,
                         help="каталог состояния v3: выпуски, описатель, настройки VPN "
                              "(по умолчанию -- каталог базы)")
+    parser.add_argument("--history", type=pathlib.Path, help="Закрытый каталог независимой истории")
+    parser.add_argument("--history-key", type=pathlib.Path, help="Отдельный 32-байтный ключ истории")
     args = parser.parse_args()
+    history = None
+    if args.history or args.history_key:
+        from poa_access.history import History
+        if not (args.history and args.history_key) or args.history_key.stat().st_mode & 0o077:
+            parser.error("Нужны каталог истории и отдельный закрытый файл ключа")
+        history = History(args.history, args.history_key.read_bytes())
 
     Handler.key = serialization.load_pem_private_key(args.key.read_bytes(), password=None)
-    Handler.db = Database(args.db)
-    Handler.store = Store(args.db)
+    Handler.db = Database(args.db, history=history)
+    Handler.store = Store(args.db, history=history)
     if args.state is None and Handler.store.database.postgres:
         parser.error("с PostgreSQL нужен --state: каталог выпусков и ключей сервера")
     Handler.state_dir = args.state or pathlib.Path(args.db).parent

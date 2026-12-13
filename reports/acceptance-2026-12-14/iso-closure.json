@@ -1,0 +1,5221 @@
+[
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/abattis-cantarell-fonts-0.301-5.red80.noarch.rpm",
+  "sha256": "8394ff4b1b4c90f13e7f0c61f4064cf6637f940b38a68527c4ae862cf4d8e515"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/adwaita-cursor-theme-44.0.2-1.red80.noarch.rpm",
+  "sha256": "c7cec8da50caa44200bd126e77b60a3fe2f077d29d24d2b0cf46722f0b556af4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/adwaita-icon-theme-44.0.2-1.red80.noarch.rpm",
+  "sha256": "c75ae98b9b9f137205f2d5b6edeb41f83af5e85175102a26d18536aba936de06"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/alsa-lib-1.2.12-1.red80.x86_64.rpm",
+  "sha256": "f1c6066a138a2d9f7165d42b270200650886c1ba3fd0d1798d4ea5a26b867641"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/alternatives-1.25-2.red80.x86_64.rpm",
+  "sha256": "b7b213373e06489807388fa393b383cd0733684f48c1d5401a9566fdbefd3bfa"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/a/aspell-0.60.8-9.red80.x86_64.rpm",
+  "sha256": "e3f9ff338f8be9c44c25d317cf923e6908658c7a28898f70a897ba686adffbb3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/at-spi2-atk-2.50.2-1.red80.x86_64.rpm",
+  "sha256": "a393a7c100853959e2a4690810eebff3f247698433ef08bb0e6907000d99fe06"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/at-spi2-core-2.50.2-1.red80.x86_64.rpm",
+  "sha256": "593ee4558981858796a1b0da7a9327fe6bf40621d76f2defa50aa028d4c40435"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/atk-2.50.2-1.red80.x86_64.rpm",
+  "sha256": "22ed0a90a9c33240b685102155bf6c63ed4b6c6bfa67a6c7a7f0e3e4579bf452"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/a/attr-2.5.1-4.red80.x86_64.rpm",
+  "sha256": "78eb2dccdab1f852a4569cd41a3715091aacdc77a1db2feabcb45047f7e06884"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/audit-libs-3.1.3-1.red80.x86_64.rpm",
+  "sha256": "d6bc8ef1fe7b040f43e13715a2f30a9b9b6c508907c0fd751c1e6f4fc11db0e8"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/authselect-1.5.0-5.red80.x86_64.rpm",
+  "sha256": "649733b9f59031b1c8b77fdc254473e747c659abf477a860190640e437083aa8"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/authselect-libs-1.5.0-5.red80.x86_64.rpm",
+  "sha256": "51e71c705f882eb92d4d64a7795af976c137435e058e4b80f36857bfb335709f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/avahi-glib-0.8-17.red80.x86_64.rpm",
+  "sha256": "cd2e7c8290167629b5eef9db09247ac583021ef6e9c3ea92bf771fdc95f958b3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/a/avahi-libs-0.8-17.red80.x86_64.rpm",
+  "sha256": "8d65e8443985f622e3232901d04b90fd38f3ba9c6bb489fa0f7e85f6fd8bcc69"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/b/basesystem-11-14.red80.noarch.rpm",
+  "sha256": "203a59924e2567141a9a0909a2c0b5fe352ec4b4bc2d86819c02ac411a2bfbcf"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/b/bash-5.2.15-2.red80.x86_64.rpm",
+  "sha256": "9fe08fd9e35a45a569d9a8c29a11adc8b9713e0815a169c00991d95fccc2eb84"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/b/bluez-libs-5.79-3.red80.x86_64.rpm",
+  "sha256": "41def7da1262e3c85113805e433772da3767d695d7d1f176bb12c35f275ac47d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/b/breeze-icon-theme-5.104.0-9.red80.noarch.rpm",
+  "sha256": "b599adc2a0de5f7fda43ee7ea54971ffd41ec1b0c7d54d5f1d0b85c7344c607a"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/b/brlapi-0.8.5-1.red80.x86_64.rpm",
+  "sha256": "56a571e0bc65774203a1b9e5ad0e002bc4c737c55ab2c12efb3cdeb5cb5092f2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/b/brotli-1.0.9-9.red80.x86_64.rpm",
+  "sha256": "e1f689b16f98b86ea78638befd5e68509e3e3d0f20e24b04f4162ca1df465b53"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/b/bubblewrap-0.6.3-1.red80.x86_64.rpm",
+  "sha256": "d49e58b1794ed817298b51494f5cf4ef9b7df09dc70710c1a2d5b72169b1a205"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/b/bzip2-libs-1.0.8-10.red80.x86_64.rpm",
+  "sha256": "d4db578fbbde7d7fa41505bf4fd3fafc5f508bda6e2b8fc94d0635722728c349"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/ca-certificates-2024.2.68_v8.0.302-2.red80.noarch.rpm",
+  "sha256": "d7e2f370e46f59ae35f3d9884d1deb8c133b27d4406bd9828af5fdee748c2a95"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cairo-1.18.0-1.red80.x86_64.rpm",
+  "sha256": "af1e855ef6dc57e2bcf29c3270dd746438d7860148c9e33d20e523e0560b56c4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cairo-gobject-1.18.0-1.red80.x86_64.rpm",
+  "sha256": "9bc776f684e9a45b4bdf52676f5994a2d8c174f8eaba5f062c2766860b316191"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/c/capstone-4.0.2-10.red80.x86_64.rpm",
+  "sha256": "030239eb37ecbca0244d0ee229297bc898a7cc78deeb8cf16b5b1f345725bb99"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cdparanoia-libs-10.2-40.red80.x86_64.rpm",
+  "sha256": "93349326406245f6da0375bdca4d21de313b0d38cd2f3d0d5c7c735705711943"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cjson-1.7.18-2.red80.x86_64.rpm",
+  "sha256": "9f855cb8982ac2b07cb75661756d4d8a2b82ff9ceef3711429a75fceb703dc45"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cmake-filesystem-3.28.3-1.red80.x86_64.rpm",
+  "sha256": "dd385e2f0a0f9033497ddc0fb17a96163903af40a8286ce60dc0f5fa908b8e62"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/colord-libs-1.4.6-1.red80.x86_64.rpm",
+  "sha256": "298bb285a23d3e92ad428991b4acf35990c085fd64a5d187277c58600334d500"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/coreutils-9.1-3.red80.x86_64.rpm",
+  "sha256": "10da878243885ac69753cbd8983ed23b5900586d11ae7acfa2df50dd0c9aae72"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/coreutils-common-9.1-3.red80.x86_64.rpm",
+  "sha256": "35e958b4a0e069571df11ba6808f57fb9bb643767abffc7d41f8321a91f13f58"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/c/cpio-2.15-1.red80.x86_64.rpm",
+  "sha256": "9349d6591251fd8e1a5653c8b6565ca081cd7ec723fd237eaab843d75d7ec846"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cracklib-2.9.6-28.red80.x86_64.rpm",
+  "sha256": "98a95ff0fbcd08ccc01cff6579946d16c6b00ec20135dcf7c73a4bbc98942879"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/c/cracklib-dicts-2.9.6-28.red80.x86_64.rpm",
+  "sha256": "4a99296d417397f962a835e426c87b5593cde6ab3f4e690c916f337b0f8f56ec"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/crypto-policies-20221110-4.git87a75f4.red80.noarch.rpm",
+  "sha256": "695d82fcec957a0d46bcb18f4a3461a8ca52cb62d366d6972fa1f3455605fc8a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/crypto-policies-scripts-20221110-4.git87a75f4.red80.noarch.rpm",
+  "sha256": "341e80ad66b3092e714bf242d5d5646db35a88142189ef208999122f7eed69d0"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/c/cryptsetup-2.4.1-2.red80.x86_64.rpm",
+  "sha256": "9f2393bb6defba5c7ac237e6ccf4e66c527748334f13171b47b3b2aedf646bef"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/c/cryptsetup-libs-2.4.1-2.red80.x86_64.rpm",
+  "sha256": "f7a8f3b1ff415feeff6d6616ee76cfbd7de0720f9d968b298a363f853b634fd0"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/c/crystalhd-firmware-3.10.0-27.red80.noarch.rpm",
+  "sha256": "e8f7378363c6afc53cecdbd2de12d6b34533fbf8ffb2f6eee130e4706d7355b0"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cups-libs-2.4.7-4.red80.x86_64.rpm",
+  "sha256": "18044eb3716a8a9ff43d38808aac62c9ec3ab23b9a35fbc4319dcae547b3b902"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/curl-8.0.1-10.red80.x86_64.rpm",
+  "sha256": "7814d8ba324f1da84a68fe1109ed26cbfe2ebcba0623cd913e923bcc191c9394"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/c/cyrus-sasl-lib-2.1.28-2.red80.x86_64.rpm",
+  "sha256": "5c175caa0da8fcaf9db899e30e5d64338c7545ac71e1c959d2c521d3642eb796"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/daxctl-libs-71.1-5.red80.x86_64.rpm",
+  "sha256": "8f601a78adf80f9baea802d2a3c0528895d871c6ad66088263241cf8ff12faaf"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dbus-1.14.10-1.red80.x86_64.rpm",
+  "sha256": "cfb326844a698534f713f4ee7838d30e2410c2d6e4e3ff5e1beca1e6502da447"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dbus-broker-35-1.red80.x86_64.rpm",
+  "sha256": "d82783b7a0444ba420d47deb0714f53a5039f6ff2148c274c150ba5b8afa8c2a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dbus-common-1.14.10-1.red80.noarch.rpm",
+  "sha256": "770cd5771bb72746d1badafe08d3f346d5a3d5404dd8a9e823e54aab75eb19e6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dbus-libs-1.14.10-1.red80.x86_64.rpm",
+  "sha256": "eeef78342aafb02600525d93a51a4765d37000ba8d071d01b383c7bc8643301c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dbusmenu-qt5-0.9.3-0.28.20160218.red80.x86_64.rpm",
+  "sha256": "bfb61e473bc307ea3a55e4595c3e54f40624613fd002fdb0785c3e05e33d607d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dconf-0.40.0-6.red80.x86_64.rpm",
+  "sha256": "067ed79a9970ade5649fb302cfaf3f8b0e839c7a7efdd19831b3259f76dfa424"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/dejavu-sans-fonts-2.37-18.red80.noarch.rpm",
+  "sha256": "31b5a21d1ce22366864f11474c18c40fec5d448645accb4561f544653dd94bd8"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/device-mapper-1.02.181-9.red80.x86_64.rpm",
+  "sha256": "f23a018391b979d67f28bc079a246322827f1f4d97e5e70fbe720aa34b2312c4"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/device-mapper-libs-1.02.181-9.red80.x86_64.rpm",
+  "sha256": "5134df47f5fa3395987ca4d3f7dbc0e0a8960af142cd0447b5123938879f6432"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/device-mapper-multipath-libs-0.8.6-7.red80.x86_64.rpm",
+  "sha256": "64b45df33cee68ce8673258df427ecb7d4e107991d248f29ad79b2f9978774de"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/dnf-4.17.0-2.red80.noarch.rpm",
+  "sha256": "7586a34b2651fb1eab5cfd24ae2aa8db96adfeef6a633bcc49bffefc9de47e5c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/dnf-data-4.17.0-2.red80.noarch.rpm",
+  "sha256": "b7502a739e8a4cdff64b60b24dc77210849b540e3ea731bcb8c8edb66c2021fc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/d/docbook-dtds-1.0-79.red80.noarch.rpm",
+  "sha256": "354ddf98bd732640726274456c1b6fee9efe0369ae72f5ab7ad7fa97490b4caf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/d/docbook-style-xsl-1.79.2-16.red80.noarch.rpm",
+  "sha256": "82f2e3f85bfaad781932bc253c61ad67fa7f3e1121ebd9bf4e64262f7034dc4f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/d/dosfstools-4.2-3.red80.x86_64.rpm",
+  "sha256": "32232c48a12a6cc8a62e36ffb942c080f00f3b9a82d2e12363fcc8f4e7f109fc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/d/double-conversion-3.1.5-6.red80.x86_64.rpm",
+  "sha256": "37064b777ab5afe3f737194370a29c7a6754c12848b8a0b7e65c679d4cd18fc0"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/d/duktape-2.6.0-1.red80.x86_64.rpm",
+  "sha256": "895fc06929deacb745be3b9f23d91f2f3603fe3ca75e31ad2e2af45aeeca48da"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/e/e2fsprogs-1.46.3-2.red80.x86_64.rpm",
+  "sha256": "cbdb6c33c909d3feda3ea44dce480b25171741601c592919fee2719e63d4f49f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/e/e2fsprogs-libs-1.46.3-2.red80.x86_64.rpm",
+  "sha256": "c1d494c7c5f6f1f191903f7b275a3b1119e2318493dea0f0f2892b7d99280f14"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/e/edk2-ovmf-20240524-3.red80.noarch.rpm",
+  "sha256": "38b449ea0016e48b904aa663a4fcb934e45097eeb2e6f497d2e2171da421e775"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/e/elfutils-default-yama-scope-0.191-1.red80.noarch.rpm",
+  "sha256": "4ae9a74d737cdf0872928fef20b5639009471c7d3b1938dce93838b4e5f6ac9f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/e/elfutils-libelf-0.191-1.red80.x86_64.rpm",
+  "sha256": "b379aa05db97798c51361f9e7e97178de5ba66ab3d5fc320adf90c771cdca9e4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/e/elfutils-libs-0.191-1.red80.x86_64.rpm",
+  "sha256": "8c78194ba2e3fc63a138280869e2bc6a2fc80fe5f8fdb0870f85a8871bf66040"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/e/enchant2-2.5.0-1.red80.x86_64.rpm",
+  "sha256": "2bdce95dd8599533228bec178203138271badf6b67ec355f2a3c4e27af710edc"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/e/expat-2.7.0-1.red80.x86_64.rpm",
+  "sha256": "ffd6f8293e78bcd6033afaa18eff52c1d74be9446da3748b318d91e89c31ca75"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/faac-1.30-1.red80.x86_64.rpm",
+  "sha256": "e7040a552f34298eeac29ac1d180f2af8d5f89397affa53d3499ed70246283a5"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/faad2-2.10.1-1.red80.x86_64.rpm",
+  "sha256": "a222b62d83baeb7c6ac355c0f07f1340f95b0740b02a87110fbf9a8de2ede264"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fdk-aac-2.0.2-1.red80.x86_64.rpm",
+  "sha256": "b28d0dd03bc0cc0bbad11844e20129d947fb0587fdfbcfc68339b63beca8278a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/ffmpeg-libs-6.0.1-2.red80.x86_64.rpm",
+  "sha256": "51f0047dfe230da31b8d7fb1fb09728255156f12ba1a18c88daa772dd2302fb1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fftw-libs-double-3.3.10-1.red80.x86_64.rpm",
+  "sha256": "00b35bb15d350563ea9146fa8e71b500d0d70fbdb3f7f065428033afd5785cbc"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/f/file-libs-5.42-4.red80.x86_64.rpm",
+  "sha256": "e3b017199bb1aa7dd2fa1a8501a9b8c663a5cb0f67877dc6c91985ada2c4b542"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/filesystem-3.14-8.red80.x86_64.rpm",
+  "sha256": "c0c49ed31203a9cef01ceb5971161925f9e59b17c6e98f57b7b217e78cf5303b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/findutils-4.9.0-1.red80.x86_64.rpm",
+  "sha256": "0373cdd0b523a730452d520a6cc0af3d22d26f3908f486b47e4ee06afde5852c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/flac-libs-1.4.2-2.red80.x86_64.rpm",
+  "sha256": "a7244d3c2f7fd7406737f4e23793bf7dd3e871d2560396e4cb29882b401532f4"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/flameshot-12.1.0-2.red80.x86_64.rpm",
+  "sha256": "c1b18b14fc290918efb00cfd0340f914d9044ef34f8c32133280070c184cb73e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/flite-2.2-2.red80.x86_64.rpm",
+  "sha256": "610893051c6eb277d8be380d6d9a9204d6aaec122aef509ac767d260eb853b7d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fontconfig-2.15.0-1.red80.x86_64.rpm",
+  "sha256": "4c085b6c4cc2683609b4fb263cec3db46e9fa10318a62989289a4ae3ea4e48c5"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fonts-filesystem-2.0.5-8.red80.noarch.rpm",
+  "sha256": "4dd548d6646cdd667dabfa14e3f3ac30f8297ff01db5f7b31cc16c835c98f432"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fprintd-1.94.2-1.red80.x86_64.rpm",
+  "sha256": "6948b6d5c16ec65f12dfcbf2b60c2f620ad33cc4295fa92b43e79e1c29dc3af2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fprintd-pam-1.94.2-1.red80.x86_64.rpm",
+  "sha256": "fbe73bdd74ca7524546b44f2d83884708d1700efebc12d74f8e5c1a148446c80"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/freerdp-3.10.3-1.red80.x86_64.rpm",
+  "sha256": "153b83d47a505a2af4b7d46a472cab646f4cdac0f145cf72bd857eb41918f50c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/f/freerdp-libs-3.10.3-1.red80.x86_64.rpm",
+  "sha256": "35e99a3b0e4e1aaa811d47c316e281110412f903d125e991f9129620d79d8281"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/freetype-2.13.2-2.red80.x86_64.rpm",
+  "sha256": "c180ab23b3fa237195e29a01cf2f7a371b3ab83d2375f6b6cd073e883cd045f2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fribidi-1.0.13-1.red80.x86_64.rpm",
+  "sha256": "654748dac6ad8561316dbe6ab4a8e6ada38f85b14c0cb2a07c2355482e0db20c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/f/fuse-libs-2.9.9-15.red80.x86_64.rpm",
+  "sha256": "0ae4fe9f9582f1371cfb904e0dae81ebb68cfd6147ebb39158e099d9fa35da9b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/f/fuse3-libs-3.10.5-3.red80.x86_64.rpm",
+  "sha256": "22c3e43b42a57f857743572458c9aa17688c5cafd64ab330b0d4eec3b6cc310f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gawk-5.1.1-2.red80.x86_64.rpm",
+  "sha256": "72fafcde9af4d325ec3b86c02025b2c8cdfe62201d39631bb16ee25d95eea912"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gdbm-libs-1.20-3.red80.x86_64.rpm",
+  "sha256": "56979759d06432651e692ffecdc930c4be19a86af63a6af4eb9c58da55cfc0df"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/g/gdisk-1.0.8-3.red80.x86_64.rpm",
+  "sha256": "11f9398fb2f0083d2770140cf2d71c935881a792f27f609382cfb8cde02b293f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gdk-pixbuf2-2.42.11-3.red80.x86_64.rpm",
+  "sha256": "85594cb0803a45d6ad715e31b882624fddb478f342055204513c92e1d6ddf19b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gdk-pixbuf2-modules-2.42.11-3.red80.x86_64.rpm",
+  "sha256": "f58e6583f8ed0665471830c6f93b16822b946f3a919053a4b63521be195e4925"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/giflib-5.2.2-1.red80.x86_64.rpm",
+  "sha256": "c25cb1141bdc1bdbb67ffd9516e5e8c40ee5fcab86e77d31f61b2d31ed3ea6a2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glib2-2.80.5-1.red80.x86_64.rpm",
+  "sha256": "45e11e85678d59e6b72d9a3b9ba41e745cd14aa34b0bab66e025898241d5ebf3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glibc-2.36-9.red80.x86_64.rpm",
+  "sha256": "76b009f02e0ac6b7ddb13834172ff2a5049b4e35c21ab6b7637f915772798c41"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glibc-common-2.36-9.red80.x86_64.rpm",
+  "sha256": "82fcbc7cf8ba404346f2b73a7ef74b7e8c4d5455030b698168b057741e70aba6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glibc-gconv-extra-2.36-9.red80.x86_64.rpm",
+  "sha256": "a8a045092cdad0931634e1d40b7e3079cf253694929210da6b45700d0b148c23"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glibc-minimal-langpack-2.36-9.red80.x86_64.rpm",
+  "sha256": "3a21025430bd45fe13d03e9bb81377d13100b0fbd3ed6a262d1734cb61558cda"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/g/glibmm2.4-2.66.7-1.red80.x86_64.rpm",
+  "sha256": "adff8b1f9056f87eb94fb1937cc7120f7fdeeda0124502f6cfe70e6927bdaa99"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glslang-11.9.0-3.red80.x86_64.rpm",
+  "sha256": "5845fb07ae94ead7da166bbefaf5c6dd9686480db236a70729dbabed296cecc8"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/g/glusterfs-client-xlators-11.1-1.red80.x86_64.rpm",
+  "sha256": "dd3abd52412ed9483f6a1b5ad1a66ce30fa774a12c8557b4992d594085b5a8e3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/glx-utils-8.4.0-13.20210504git0f9e7d9.red80.x86_64.rpm",
+  "sha256": "c76c8975d1626e5a7373150b0ad1bd486f2df43bc5af6c3f12d86dad1628fd3f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gmp-6.2.1-2.red80.x86_64.rpm",
+  "sha256": "144d0d6738e7494c41aee74465345575cd20b5e7181d8c8c06b1554a0826a9bc"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gnupg2-2.4.0-3.red80.x86_64.rpm",
+  "sha256": "9d1dfcb0e2bcbb5bcf9f827e72570a4392d38acc493a063a75d9782b6ca976c9"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gnutls-3.7.8-4.red80.x86_64.rpm",
+  "sha256": "3412c03c9dd2f4efa159b034d882e732df66a78ffcc7fa955305f031f5b4a55a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gobject-introspection-1.80.1-5.red80.x86_64.rpm",
+  "sha256": "72ab93cdae9ca226c9f7b1c36f0022b05199848f0397b943ffa9b02741658263"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/google-noto-fonts-common-20201206-4.red80.noarch.rpm",
+  "sha256": "b882cc4d6eb883e2e0b36b967a4b6bb24dec5d5f884e4a2266224b56d9575548"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/google-noto-sans-fonts-20201206-4.red80.noarch.rpm",
+  "sha256": "8e7370d3226465584970988db9379979ff56cd17b7c1cab715c830267592c5eb"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/google-noto-sans-mono-fonts-20201206-4.red80.noarch.rpm",
+  "sha256": "7ed318cfa6725be91f8200a7dadf9142f23ed32152758c8522e6d4f32b717a5b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/google-noto-serif-fonts-20201206-4.red80.noarch.rpm",
+  "sha256": "80387c458e5ae6f92863f4b14694da1272041a39575766572a69798372abe351"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/g/gperftools-libs-2.9.1-3.red80.x86_64.rpm",
+  "sha256": "98fe3162b53705c981468386999079a57a4964045b48f06f992a94c592b47009"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gpgme-1.17.1-1.red80.x86_64.rpm",
+  "sha256": "83e27fb4b88b6a548f4ddaa965ab5c4bb4894538eb868352dae7f81298b0511f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gpgmepp-1.17.1-1.red80.x86_64.rpm",
+  "sha256": "ac1d20b44f46a0c886d0f41f1b353e5a3a52e2ed4d83f444301efe77e701f88a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/graphene-1.10.6-4.red80.x86_64.rpm",
+  "sha256": "76accecc8e4f9d061b55f9bafd4dafcec27bcf69bbf162bcbe474c22af41615e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/graphite2-1.3.14-11.red80.x86_64.rpm",
+  "sha256": "e372ff182cfbc12fcbf24faf79a43eb828cfab903563a6e089010785621494d7"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/grep-3.6-6.red80.x86_64.rpm",
+  "sha256": "c632da6d627c763dbcd6f7a821e861c77571495c917f3d633bb3a9335ddd86d4"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/groff-base-1.22.4-10.red80.x86_64.rpm",
+  "sha256": "7bcf73bb17a12ce86324deafca674a71497db36ba11625b1d0e6b76e38bdaf1b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gsm-1.0.19-7.red80.x86_64.rpm",
+  "sha256": "503eb934bceb3b2d6782cf0308e3c8d78140fe558c65892c2246f77a268a6e07"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gssdp-1.6.3-1.red80.x86_64.rpm",
+  "sha256": "41f20cc2b40fb2fb7cb19d8baeaa4946d74b5e09315f0d5b4c06528f46400b05"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gstreamer1-1.22.12-1.red80.x86_64.rpm",
+  "sha256": "f2185f3cbd6cba4fea1df5940f34a10dfea8feef84655c64047837ece76b499d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gstreamer1-plugins-bad-free-1.22.1-2.red80.x86_64.rpm",
+  "sha256": "84b73343e156636d21c8d95d02a54cd78fb9f2c6c90490a3081469f2c595f1df"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gstreamer1-plugins-base-1.22.12-3.red80.x86_64.rpm",
+  "sha256": "312308679ed5a0c5dd6b14a421fb14430e6bf9256ab571c09671cc84bc93dda3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gtk-update-icon-cache-3.24.43-2.red80.x86_64.rpm",
+  "sha256": "1992be0c879810a46c25d3eca0128ddd74db69817190cc23f4815b070d8e3a6f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gtk-vnc2-1.3.1-1.red80.x86_64.rpm",
+  "sha256": "62ba99471f8e31b0814b08c53370e0a7edd00a096fb73b0023601dcf4314dbf0"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gtk2-2.24.33-7.red80.x86_64.rpm",
+  "sha256": "6763b7b204cde34665abb813b63de62a4dd75c57d9bfdd2b7b3d94dbfe5dc4f2"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gtk2-engines-2.20.2-25.red80.x86_64.rpm",
+  "sha256": "91b759ea5a108952fb3419100f9c76f31f333398708ca695f94db4c867b1781c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gtk3-3.24.43-2.red80.x86_64.rpm",
+  "sha256": "29c44759c629b8371ae5c935ee59163fa771e60b44ee8a6299bbe8659e97ecaf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gupnp-1.6.7-1.red80.x86_64.rpm",
+  "sha256": "ae66c77418d183c1de54504b17433b30d0d6d817b1809943860cc2c0a2b64d1b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gupnp-igd-1.6.0-1.red80.x86_64.rpm",
+  "sha256": "f982f6661c910bfb98c0ce1379d89b189df90193a19c711111feb28f287035b5"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gvnc-1.3.1-1.red80.x86_64.rpm",
+  "sha256": "b470d9c5eeeba9e40030db11a6c926291c1766e2881679b43e5b227661baf91d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/g/gzip-1.12-1.red80.x86_64.rpm",
+  "sha256": "329be95e719edb0f567b09a15bb158b7bb3a12816b08ccb13b3b35f07c4589e8"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/h/harfbuzz-8.5.0-2.red80.x86_64.rpm",
+  "sha256": "10c84f1aade05154c059dd97529048046f4d5ed91e19b68ab6b6bcc881b96e56"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/harfbuzz-icu-8.5.0-2.red80.x86_64.rpm",
+  "sha256": "a586df022c33c29bab1492012ab9879b17ddaf627fa3630efce0b247e089cfd4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hicolor-icon-theme-0.17-12.red80.noarch.rpm",
+  "sha256": "7aafb4d6f858761ad73c82eb393d4aa4737669c5e22513e50ec6bc5f3a461714"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/highway-1.2.0-1.red80.x86_64.rpm",
+  "sha256": "9b6b7f70774780ceeeaf58c649d81f027063f2afd84cd3623d4adc6443beb7f0"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hspell-1.4-14.red80.x86_64.rpm",
+  "sha256": "6e7b53b0d44289fbde55928c116598b0a38ab0485497bf8af166534c63890da0"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hunspell-1.7.0-13.red80.x86_64.rpm",
+  "sha256": "3b12f720535795a285cdaa8a5df6ed1fceef8d1f0f9837375007e7dc49a6b8f2"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hunspell-en-US-0.20201207-2.red80.noarch.rpm",
+  "sha256": "3ee14dacdb404e695cea85ec93aeb48d9dcbe950a8debcb32f001c2b305a0a36"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hunspell-filesystem-1.7.0-13.red80.x86_64.rpm",
+  "sha256": "08bd9028f46c11b366a9fe34f6b4c3498377739f9c6add2fd58f5ada089c6d12"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hwdata-0.395-1.red80.noarch.rpm",
+  "sha256": "f895fe5c6c9b866d3f7fc3e006e4189d16dd95967606fd3816fd41a608b628b3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/h/hyphen-2.8.8-17.red80.x86_64.rpm",
+  "sha256": "73cfd652ca7374e4783901056c80ed6bb8bfbb64172244cfebd63b0d18ee8fa6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/i/ilbc-1.1.1-23.red80.x86_64.rpm",
+  "sha256": "f60476c59b719be0a2cd35c756169db106bca1765862b48cc782038bdf877af0"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/i/ima-evm-utils-1.4-1.red80.x86_64.rpm",
+  "sha256": "fe508b09dce728360f58e3ae4c26d5a56c666be589321bf36a82e63e76bb0006"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/i/iniparser-4.1-10.red80.x86_64.rpm",
+  "sha256": "fdd663b9507eada4c0963ab1b00fdc3607f94b8c02a55d35ab2087bfe7efaf78"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/i/ipxe-roms-qemu-20240119-1.gitde8a0821.red80.noarch.rpm",
+  "sha256": "14086902fab5efb0cf66ec72002d7e4446e0520abf26b8b5d80b101ea02a68c8"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/i/iso-codes-4.16.0-1.red80.noarch.rpm",
+  "sha256": "5b58fd4550ff938c48aabc8c62e91b902d5c53632b8f66b15bb6cea873344a9e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/j/jack-audio-connection-kit-1.9.19-3.red80.x86_64.rpm",
+  "sha256": "46c2f0a166e7ea7f0869132323bd7c5fceee3379e75c0e0d25d6a8a5935d3721"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/j/jansson-2.14-1.red80.x86_64.rpm",
+  "sha256": "6bd653cc2c4ce3d987db080a0ba638c09d0755386982344a0b2a041180f3328e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/j/javascriptcoregtk4.1-2.44.3-2.red80.x86_64.rpm",
+  "sha256": "aa3580fd466723f612931cc3bfbc808b8d7ede2b40832d414ee29b4bd85a6dff"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/j/jbigkit-libs-2.1-24.red80.x86_64.rpm",
+  "sha256": "3839b5f40ca23fad131807803092d558d3f049455652810fcd702eb62a79217c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/j/json-c-0.15-4.red80.x86_64.rpm",
+  "sha256": "413460cb6050e14a4976df4882a737556c350d7cbfb639d726989a9d1b475cc2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/j/json-glib-1.8.0-1.red80.x86_64.rpm",
+  "sha256": "7b7ba3595ac3c9044c6e4337392348da364ff0de4c442f438f91858e484a0556"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/k/kbd-2.4.0-9.red80.x86_64.rpm",
+  "sha256": "d58c2228e5b75e16336775817a60d64f637bb458f171bfa552f87b64c55faf9a"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/k/kbd-misc-2.4.0-9.red80.noarch.rpm",
+  "sha256": "4e74148c7cea3ea8fd19576c3fb3e81cf7cea0232087afa32c6c96fc98ce8232"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kde-filesystem-5-4.red80.x86_64.rpm",
+  "sha256": "8666bdf610bce72c6c4c4716f49fd973ea39a25d05a905c6da252ce4095ceefb"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kde-settings-37.0-9.red80.noarch.rpm",
+  "sha256": "397fade78ff0f0d94958f20f185fa6cd0ebd5565c0d141caee261ce90f8d5f82"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kdecoration-5.27.11-1.red80.x86_64.rpm",
+  "sha256": "9ea882a6f99cd241d43d03bb434ed07563c320dd1c35bcb8546b83250d5c6c8d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/k/kernel-lt-headers-6.12.21-1.red80.x86_64.rpm",
+  "sha256": "af202c8a90f3501747094bfe9ae0a1ba4e7058c7e63324a88e8e5f6cd6cbc744"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/k/keyutils-libs-1.6.1-5.red80.x86_64.rpm",
+  "sha256": "bbefdb53b7e7a8e19f3bb105a570b16d446818694b72ce648312d6fbf92f3d37"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-attica-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "f2d7aeb96b4c7d5fd5214623ba34405e0ac8549e1106036942570c80293eda62"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-filesystem-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "f1a5582408b0ef33f62c0a37671a8d8c676bd9369a9300122d35e7b0128d8d21"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-frameworkintegration-5.115.0-4.red80.x86_64.rpm",
+  "sha256": "4bc340416d5f9e5d9b187879e9836a623d00efed4bc508b45e99633408f52e50"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-frameworkintegration-libs-5.115.0-4.red80.x86_64.rpm",
+  "sha256": "257271389135498b7ba2675e0ba6695549efe357c0af904c4ab6df7044cbe536"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-karchive-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "6021b1e2c67dd54a81e437f04f87017039d7683efa009029d9438918aef6fcc3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kauth-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "f9aea5ea564a1824971442f569e2a921025e9bc1b2c879ad36691af9704a248b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kbookmarks-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "0584b5427fa49867eb8354f2dab7f4d3f811e49e87ab1676df1257910c070f5e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kcmutils-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "3bf8a7861648f8ea41a5ded604402021ac013d8af17a7a05d10ef9d01674f7bb"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kcodecs-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "56754136407d4a8bc5caaf813f4bbe2a70fa40da85230f3b0ba3261d23a151dc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kcompletion-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "c01ac55fae1d5603aec94cfc0764c1be4c4d5e739f3f03de137b4f38b34b177a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kconfig-core-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "f6e4631b4098df841863e3bdd84c7f78ddd2cce6f401c4a8bd6d6493993ff105"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kconfig-gui-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "55cdb235dcf00781994045ff5e5907c3f235df2f6eceb6612d379e86286267c1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kconfigwidgets-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "8ce9764c11fc55fa3fcdf2e2be0e627f29a5b926e55378ad91bc49c0daf04648"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kcoreaddons-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "7b05ad593dd0e53ed542ae1a0c690e98c6a825edcf1b6336fffb456c4ab58978"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kcrash-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "9c51249499b7514c8c35f4595be8bed6abfa0497b14f3777c38fb4e22f2db326"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kdbusaddons-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "5e53ef50360799f0b8f9bae2ed1d513a6e4da32e4b09d11e341e9e0d6272a766"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kdeclarative-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "b8ffc77c4c12526c1abf1095a239640fff7042aea0fc1ee0b3449f46cb43095e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kdoctools-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "b80b0e2bf4eaac6701d3eefa6a736cd574f2c5d5dc7f5012e3b0c11a7862c5bf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kglobalaccel-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "64187f433792f47b6d3e16c4e9e3d0f6d34a2d3ddfb75d7a0adb5aff6aab489d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kglobalaccel-libs-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "98fa94e2cb752422f5f675f66c5fd18dcf443fb44043f3b9a52a098edece568b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kguiaddons-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "7c804644df8c147826c73fd9d88282a18aae49fb3ec236f1cb9d21ab6d04f7b5"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-ki18n-5.115.1-1.red80.x86_64.rpm",
+  "sha256": "213b37f7ceb2d68eb4d1b3845526cdcfc4af516291d5782d855f1bcc1b1912e5"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kiconthemes-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "f26b7006108786e4b03ec27acfdb39f25b17e319960d9b87d74c669f43587814"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kinit-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "2dfd25a1c683541549f8616d51227f59c695151897b3227a919963637555beec"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-core-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "256f64cceb408f48be1792dd6779d26f631327f1321e398e16b740f39017b40a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-core-libs-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "d2d83d1ed4aa3f95c116b0cacbb3653509b24180bf30e5ded83ccce555f70744"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-doc-5.115.0-2.red80.noarch.rpm",
+  "sha256": "8405094884df1f6211f0892d750654b70eb09b7ad99c9db86d42518c17c8584f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-file-widgets-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "8dd0e261e0bb96b7a67bf73bb12f930f44b61fa1f0b2941740b4964ca8900ccd"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-gui-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "97037afa32b04d68d3c8ae888946c6273122d2c46b8c255efbac41dc260088d4"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-ntlm-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "3ab232109f1fc21f5b91fd07b4b75997ce7203e101c3b3630581763003b20fca"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-widgets-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "4297fefbddcbdb2b8c56a70f7bb6d1244ee4d04d253e36597223f7fbc4178ba8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kio-widgets-libs-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "d8280676753bf040639174d19f1d8aa9732cdc968ea90668304f43a70fefc739"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kirigami2-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "a4d669597df818f9405641e397bd29940ea06da6fc152e0d9b1b275f616021de"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kitemviews-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "23d5c24796d4f317ceb880f31e303c19593ed7cbf878d3005e7d9f51cbf6a2d6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kjobwidgets-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "8b437ff089d9b0e94fdc043b068c6aea3b9e19fd4dad445f8954eab91b8d6be9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-knewstuff-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "bd13b2b48cd6a767af39fc011e2d55ae214f685a64b9e2d5bce7c595f3983317"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-knotifications-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "80265b473420368ad8ee5f7db8249d9cbb294b08b5b2f4702f918655b6de1a9a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kpackage-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "2ecccfd9503e60e7d32c8bd419a1b0629f4f85471dca70950799bf1d608fdbb8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kservice-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "13031578228d565d37afcb5a25a6c3821670f10ff98a23ea23ee71fdf58ca16d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-ktextwidgets-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "7e2075367cd0a1347579a1d280828544f2d2ee8cdd51b923c6f98646ff8ba780"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kwallet-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "c5b58495987a1c55160ce8a40a51cb7641731e834aff8eb77b78104e10807b64"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kwallet-libs-5.115.0-2.red80.x86_64.rpm",
+  "sha256": "90166a4f88af71acaecf34819084117dc2fc36c20da7caaea89d998c8c637a5e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kwidgetsaddons-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "22937134bc879181f5b2248c47f24fab7e40464fe2198d145afcb2f0e7fda51a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kwindowsystem-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "4bf6e8c3577da528efc77b7fe10177fc6e9fa5332cfc182a704b81dc3187a2cc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-kxmlgui-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "c91256a9b36b36bbd20942a913ed048baa18965a0938d8d3e650a33435ecc123"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-solid-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "9a3acf2c058b1419935cce7712523519db19f30b22fdcbd6751b0ed75cb304d8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-sonnet-core-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "47ab6f2939aacbfad675de5ada22997bdc1fdd425d5c84fd2129feed79ad89bc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-sonnet-ui-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "ef199b570978910de780ce5e285207ac9f5aabadc52cd3831875190a953c81fc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kf5-syndication-5.115.0-1.red80.x86_64.rpm",
+  "sha256": "fdd6693d0a646cd4fd8a2ee7961aaba79f65d7ce3304fc5e3f73682131cd3130"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/k/kmod-29-6.red80.x86_64.rpm",
+  "sha256": "0b4fe280cbb98ed4c039ea868d331ba5a9b17b6d33c678aa9fc0bf6110a7fb90"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/k/kmod-libs-29-6.red80.x86_64.rpm",
+  "sha256": "edc9ab50b609b1a37d75d1321e6937ce2b43d2fd52918ac14f44eb36fdddf5e2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/k/krb5-libs-1.20.1-6.red80.x86_64.rpm",
+  "sha256": "6f2619d6727a5eeef3de2a2a83370035f3f9859dbf8733fc60b5837d5f8ed70f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/ladspa-1.13-28.red80.x86_64.rpm",
+  "sha256": "c9d259e94048fd604e1c39fa38ab75b48c47f7d71a2ce121cbb34d8f9f2d38b4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lame-libs-3.100-12.red80.x86_64.rpm",
+  "sha256": "7da221e01a5f216c4f5606a891fbfca2462428a9faf0fa44402ed03273e75d25"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lcms2-2.15-1.red80.x86_64.rpm",
+  "sha256": "45b8ec525b11b975b8abebb871a32b60278384b01c4a39c5f8f4fde3ed017522"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/leptonica-1.81.1-3.red80.x86_64.rpm",
+  "sha256": "88b6d459f6e1ba32cabf98bc14a90ffcc8f99561cf6b0ab33a3ea19ce3aa66b6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libICE-1.0.10-9.red80.x86_64.rpm",
+  "sha256": "170534aaf9212368ffb32ae09e4f54c76a5cbb9fd55dab0437be0bee236e6885"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libSM-1.2.3-10.red80.x86_64.rpm",
+  "sha256": "d02e44d99a41367490a0f7ef6496f7895c9ecfefe95a7b5982631f519b726d77"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libX11-1.8.9-1.red80.x86_64.rpm",
+  "sha256": "c344bc4b6de063c5ba0db6b1eb199c0f801a77cdb10be0fdde02cddebb2343b9"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libX11-common-1.8.9-1.red80.noarch.rpm",
+  "sha256": "1892e346a1a29b44db6daf80fcad4219d0bd48c21f3b20b19434cc8cb41b5920"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libX11-xcb-1.8.9-1.red80.x86_64.rpm",
+  "sha256": "0a644cc0a09540152bee68c05125d9f9496397b113e61217e8756a09d3684e40"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXScrnSaver-1.2.3-10.red80.x86_64.rpm",
+  "sha256": "2af051bebfc8f2b8acd1af49fda3603c71a68376ef8912ccf8fac91b4c43b0b1"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXau-1.0.9-8.red80.x86_64.rpm",
+  "sha256": "8d1bf8d8a85461b2f21bc4a371b5b17c7a518e1dad66422702012ff2e7d808e0"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXcomposite-0.4.5-7.red80.x86_64.rpm",
+  "sha256": "5aaa9c57ab105c9a53de2205d6f17239fa83b887b0693938c73f5b9d4c6f9e9a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXcursor-1.2.0-7.red80.x86_64.rpm",
+  "sha256": "c724ae6885a244617c54698acfcb068ea69a9782e29b6c5437455fd48a6e66a7"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXdamage-1.1.5-7.red80.x86_64.rpm",
+  "sha256": "63a1255eb4e5694ebf1e3efb48b799929426172a8830641913b778b340b39b79"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXdmcp-1.1.3-8.red80.x86_64.rpm",
+  "sha256": "d0d90149734062979affba59921c8951737b14f8e68e0fbbd0153ad0bf6c2ec3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXext-1.3.4-8.red80.x86_64.rpm",
+  "sha256": "d9ffbbc8efbe4d7aaf117d1488cb50de337c124883c64acea6dc8d5d08bbc404"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXfixes-6.0.0-3.red80.x86_64.rpm",
+  "sha256": "a369aab396399e75106abfd05859cdb4d6fcb857381560e3dc5b6b5c38c1450e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXft-2.3.3-8.red80.x86_64.rpm",
+  "sha256": "a28a27d5e41513a21d8f26679f036a8aebecea8b71a3f6cb2635efe2b515a2f2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXi-1.7.10-8.red80.x86_64.rpm",
+  "sha256": "8e88ae3b9d730548ce0b3fd2d077004781edeeb645668139db7749ef333fb5c7"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXinerama-1.1.4-10.red80.x86_64.rpm",
+  "sha256": "022862e668897dadd0a2d84f42c1fe8414eea60ab250a903d55928f3370db21a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXpresent-1.0.0-16.red80.x86_64.rpm",
+  "sha256": "d6645c4dfaa5cdb3bb6af2d96e116eb9bc79c58ca5f328eb5d74d138c773b41d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXrandr-1.5.2-8.red80.x86_64.rpm",
+  "sha256": "93d649053d0697cb60c1bc2fa01794234eddfbab8846d8cc67cef5e696344dd0"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXrender-0.9.10-16.red80.x86_64.rpm",
+  "sha256": "51c87c55051a9a796ee6a210cee10415b3addd7fa353ad02407f45930183d098"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXres-1.2.0-14.red80.x86_64.rpm",
+  "sha256": "48c9632bea0c2fc9c7da7270ac57de66a26c4b0c5c968e768875c1b453664694"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXtst-1.2.3-16.red80.x86_64.rpm",
+  "sha256": "edbf784a9094277ae631755b27ef76caccc30d64523d75d7c98fc87225c6287d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXv-1.0.11-16.red80.x86_64.rpm",
+  "sha256": "d9fed4b4365206e6815ac1c13ad46d23772570d098b81503611798071a60435a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libXxf86vm-1.1.4-18.red80.x86_64.rpm",
+  "sha256": "27cf3da54904637af515b5f3c42be67c0ef7bc38faff0cd249ed7d2b19c8410e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libacl-2.3.1-3.red80.x86_64.rpm",
+  "sha256": "039cdc8b58e97a40e9ff72898ad24993bd106120e4f8aa4547ef9320128edc1e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libaio-0.3.111-13.red80.x86_64.rpm",
+  "sha256": "a8e7678d9adab0d4519334568777a421f9eea1bc5cae68105ac5c267dfd29a32"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libaom-3.7.1-1.red80.x86_64.rpm",
+  "sha256": "ad352b1a1a02dbd87734e6f0003361a60a6bbb7740a2ff8caf498694efcb8466"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libarchive-3.7.9-1.red80.x86_64.rpm",
+  "sha256": "9cde0dbb2b057fe6b3d153c3a7110859cb36709b9b7a3bf29992704ee7f237c2"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libargon2-20171227-8.red80.x86_64.rpm",
+  "sha256": "16c606da99b2f9d3dcc296ed355a97cb22b50c39cb454e9cf7873b776aa6100b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libass-0.14.0-9.red80.x86_64.rpm",
+  "sha256": "821933338860053bb18df0a664bca3f83c8e71a02c13f99d246b8d77814536b2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libassuan-2.5.5-6.red80.x86_64.rpm",
+  "sha256": "a923f61a7c58dc2dc65f95b1d9f5c77de8c43f7e3cef678797608ea264b84946"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libasyncns-0.8-22.red80.x86_64.rpm",
+  "sha256": "cb94ccf91105b2edbc8b188e6139827e315fba5aa1e5d35b692acdbbb3c4e3ec"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libatomic-13.3.1-3.red80.x86_64.rpm",
+  "sha256": "6050d7cb02441450f1fa7ba9149cdc8c8bb9822dd3df62cd96fc7af5d560bb5e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libattr-2.5.1-4.red80.x86_64.rpm",
+  "sha256": "8695c266b12e7bf48a6a61cf3fe23fc11f8fb782533e493ade7eb3a28915d59c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libavif-0.11.1-2.red80.x86_64.rpm",
+  "sha256": "0da1a0cd6bbca4eae0c55b0cfc6e527d90b4cf1feae3f14bce59253a330d35ec"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libb2-0.98.1-7.red80.x86_64.rpm",
+  "sha256": "5b2e4a3564040039ba4264916ff8abffadf44604f98eb05abece477a29ac72d4"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libblkid-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "a3a68759853432bd90a0cf7788c44064cf116a9fbf2e079168c3bd8395c600ea"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libblkio-1.5.0-1.red80.x86_64.rpm",
+  "sha256": "d8a734a657e9180ce17dc42caa6aefb816a1fb8064bd210b770dccc220575d8d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libbluray-1.3.0-4.red80.x86_64.rpm",
+  "sha256": "a8ddd0af7db56475a93709816e6507805070752d3ce20abf83a1aea6bf4d1c3d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libbpf-1.5.0-1.red80.x86_64.rpm",
+  "sha256": "eb2e5b24b37c2dd3e7db2bc746ce71ee14f692080c4f9ba591079d1eb23ebf41"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libbrotli-1.0.9-9.red80.x86_64.rpm",
+  "sha256": "efdece1a9bfad0eae03d6f29fb9fa85f0d97dda0dbf56e6e09361918e2a07f86"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libbs2b-3.1.0-29.red80.x86_64.rpm",
+  "sha256": "7b803d1d85279f083775ef6a9792f6096d3ea3220ac0db7344baef3f45f775ac"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libcacard-2.8.0-6.20210801gitcf6121deb4.red80.x86_64.rpm",
+  "sha256": "db5400a70f1e5a5d20b3388abf30838bc95228827327dec58adca8c66b18e20a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcanberra-0.30-27.red80.x86_64.rpm",
+  "sha256": "a58744a10c822d75d10e6088e415c48e7f7d7eb7c9f86f710b82f9adda9e9e2b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcanberra-gtk3-0.30-27.red80.x86_64.rpm",
+  "sha256": "1c5802d4769677a99211006bab7f89e6595070cac975eff7c12ad71b0900579b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcap-2.48-4.red80.x86_64.rpm",
+  "sha256": "eac71c5fe0d021ad10e75e0ab3d9f9e1e5fdd1fd7520be7dcd0163e0b777be07"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcap-ng-0.8.3-3.red80.x86_64.rpm",
+  "sha256": "091807d254ef81a625192794295a6e9830a08d215cec6883c6244f9da9526caa"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libchromaprint-1.5.0-4.red80.x86_64.rpm",
+  "sha256": "cf2f2bae51a21000d20f7787601c6e8ac3ec862e13463b84ddd81da5d71783ee"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcloudproviders-0.3.5-1.red80.x86_64.rpm",
+  "sha256": "492064c59444641a6459bd822bc06ff569ea98fa9a608d0219faac0295f8cfc2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcom_err-1.46.3-2.red80.x86_64.rpm",
+  "sha256": "cb5af4fa0bac2ca8db0b153083f12ff17f835f41026503684e86b03b710262f4"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libcomps-0.1.18-4.red80.x86_64.rpm",
+  "sha256": "6b983e09fe3063b4af5d897b7a210f02a2c40996dd2b55d0700fff172734028e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libconfig-1.7.3-4.red80.x86_64.rpm",
+  "sha256": "2a6d25bc120a140630dd3405926096473d50b0ef16a794dcb96d1b3c7bc00cc6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcrystalhd-3.10.0-27.red80.x86_64.rpm",
+  "sha256": "e479613514fd382d756b726175be16d7979570db99a65615044a32e63404dab6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libcurl-8.0.1-10.red80.x86_64.rpm",
+  "sha256": "c4cee1948163049361964a6898fb2c9d8d70be0e3df2abed00074948fcdeea28"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdatrie-0.2.13-3.red80.x86_64.rpm",
+  "sha256": "30086bfe961119c40ab3c22b723b8b1359674b50169eaeba0e4bedbdd681cf15"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdav1d-1.1.0-1.red80.x86_64.rpm",
+  "sha256": "a5c1a4053f05a865af807e85cfcbbeb0f6938b07209dba092b67da8b0cf34ebe"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdb-5.3.28-61.red80.x86_64.rpm",
+  "sha256": "fa21d81d5c52916716a052c574bafc304bbc5396c1cd6df8bee1b4cd284cbb5c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdc1394-2.2.6-6.red80.x86_64.rpm",
+  "sha256": "30bc11221c959d65dea1449967df60c6748e94afdd043ce793e5d8c1919d51c5"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdecor-0.2.1-1.red80.x86_64.rpm",
+  "sha256": "da9f5bf9f32a0181c7abb4d1ea70e77074053324de6f85a4ce18dae44ce36acb"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libdnf-0.71.0-1.red80.x86_64.rpm",
+  "sha256": "c1c84b0849f27a42d4c9da8b98e576e2234bdc4308743198ea5cf30ff88ff714"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdrm-2.4.123-2.red80.x86_64.rpm",
+  "sha256": "3680eb90184fb49e7dde5f3e2e02cdd01484084a3d563b07d7b9ee909e62af0a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdvdnav-6.1.1-3.red80.x86_64.rpm",
+  "sha256": "575685dc043e62e49f817ac099fc57be63fcc7cde3533d625202ba6f0fb61f16"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libdvdread-6.1.2-3.red80.x86_64.rpm",
+  "sha256": "6a7bebd55730e804c1f565757736ab1d260cdc57c0e9bc91e227e7ef37dd3bd2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libedit-3.1-51.20210910cvs.red80.x86_64.rpm",
+  "sha256": "73bddb0f6523b18516edaa8d0e22e48ec29697fea828a8a34742437e192d0bbb"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libepoxy-1.5.10-2.red80.x86_64.rpm",
+  "sha256": "956b19c25863a1839b03abcd643595c7ea33b3e3c43c42233b58a4cd234c5988"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libevdev-1.13.4-1.red80.x86_64.rpm",
+  "sha256": "f16061553ae57420dee0fedf91e26701cf36672b657b20003e8e172065b582ae"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libevent-2.1.12-6.red80.x86_64.rpm",
+  "sha256": "0031cb1af5a26fbdecc7acedca576945f8aaad5704dc1d4c01e38ddf7930c422"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libfdisk-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "85699ac54c8c2ee96746361a0dfa7da646c28658035fd6831d7fc3f5fe807974"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libfdt-1.6.1-5.red80.x86_64.rpm",
+  "sha256": "58c55d0180210c3e8b0eb5063a828a2a83bf74dbed7f68defc838f43802cc03c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libffado-2.4.6-3.red80.x86_64.rpm",
+  "sha256": "d94ffd7858c7804227172e6548bf0f1dfc346556146e4806dbc46d569ec02923"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libffi-3.4.2-2.red80.x86_64.rpm",
+  "sha256": "5213a28f66d183abc978bf4705b29dec65d1febb197160d8223a5b6b64be0b0f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libfprint-1.94.6-2.red80.x86_64.rpm",
+  "sha256": "19da4fc18f489523fdfad09122c751d725fa4bebba3ad5b511740453e3601e68"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libfsverity-1.4-5.red80.x86_64.rpm",
+  "sha256": "83134daaf796c48307befd1d9ffa422e0f74cad11a8ae3ef4b565c910c9debcc"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgcc-13.3.1-3.red80.x86_64.rpm",
+  "sha256": "f7ab9624f0a374821e78a2d0b94f31b36b81e39700a81c5b328daccfea0fbd9d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgcrypt-1.10.1-7.red80.x86_64.rpm",
+  "sha256": "c23dd449f3121b01b8591815140f63d25a42116b008b5f4a23bcc2e47bfc482d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libgfapi0-11.1-1.red80.x86_64.rpm",
+  "sha256": "ce875bedbb5daa75aff27d8986fa4c235355d9a5c47d9409fbb45370a84d0303"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libgfrpc0-11.1-1.red80.x86_64.rpm",
+  "sha256": "1fd2845b45e39a38c6831ec93e090adcf8262796aa6be149d994d2b86099f0b3"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libgfxdr0-11.1-1.red80.x86_64.rpm",
+  "sha256": "222b0764943081fec834091bff7ba8a61ba4756dc7c5f0481e29c6fea574e2fb"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libglusterfs0-11.1-1.red80.x86_64.rpm",
+  "sha256": "a322f71955c50e5ef4058bc8ddac03ee074b8e4ea0d9eb2c97af4630c4c7fd8e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libglvnd-1.7.0-1.red80.x86_64.rpm",
+  "sha256": "69235a59663b50bd2959068e577d44220445dc89ab8941281e36ffd74f8f0b61"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libglvnd-egl-1.7.0-1.red80.x86_64.rpm",
+  "sha256": "e14d939f15dcfda2a1b13d28d68e3335814dc16fd822fbb32b83977678a83d00"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libglvnd-gles-1.7.0-1.red80.x86_64.rpm",
+  "sha256": "2f089bd5f4cb64a94fa8cd31930d72190d94cbb08fa241cf1e778ce75ef46b5a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libglvnd-glx-1.7.0-1.red80.x86_64.rpm",
+  "sha256": "0e4916892a38660dd3c1c415b64b942909755523416aac3fcc64044ee2d80617"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgomp-13.3.1-3.red80.x86_64.rpm",
+  "sha256": "9423b46db9e16fef16b20564528fe5971d14cdae9e4d23fec57634cc5db8830a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgpg-error-1.51-1.red80.x86_64.rpm",
+  "sha256": "bfcfafbf21573ebbb4f02afba7547bc7dfef658561a1c568b32379a0a98ee915"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgtop2-2.41.3-1.red80.x86_64.rpm",
+  "sha256": "0db31210bf01c6036e76690d608c3b01c4eff3ebeaf0040ce1b4afce96e6462b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgudev-238-1.red80.x86_64.rpm",
+  "sha256": "b5c95be5581089c34e212be933e2b91c238c5705d4284f563dfec183294206bd"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libgusb-0.4.9-1.red80.x86_64.rpm",
+  "sha256": "cd0cd8ee10fe532bb90a4b0eca42c8ba987cf26f02a0de2e947e37018c7f7eb8"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libibverbs-56-1.2501mlnx56.2501060.red80.x86_64.rpm",
+  "sha256": "ac8b36e55f1040dec74c69c7c14a2dbbecdc013989469589c699a6273d6f78ba"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libicu-71.1-1.red80.x86_64.rpm",
+  "sha256": "5889617b4105fbc517139fe3d28c29d319a1e91b537ce5d680784e79d7006810"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libidn2-2.3.2-4.red80.x86_64.rpm",
+  "sha256": "33084935c27939cf025d8ee56b1dd87b40e831090dd70932b0d2b37567c848c1"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libiec61883-1.2.0-29.red80.x86_64.rpm",
+  "sha256": "360dd0ce8146ef5551448f6819b1f19b7f825257f04f24e8c25bb545358e8c21"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libimobiledevice-1.3.0-6.red80.x86_64.rpm",
+  "sha256": "fcaa9c3139d134cb190c0746bdf654d498b4d01158d684fbea79f3161b778e51"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libinput-1.28.1-1.red80.x86_64.rpm",
+  "sha256": "b04b0c93cba2291484f2dc3e849edfe8a74a4297cb8f1842cb9f56691cca0b47"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libiscsi-1.19.0-5.red80.x86_64.rpm",
+  "sha256": "f132ea5e8184e9fe563f2dc4690fad8caf690c78835edf648dd94e9902d2036f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libjpeg-turbo-2.1.5-2.red80.x86_64.rpm",
+  "sha256": "7ba0f37267f109116ebc77eeea359a76e558a2b3aee6a2d2188288b6d48c48a4"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libjxl-0.7.0-4.red80.x86_64.rpm",
+  "sha256": "9c9cc1def09207d672f2c4ebc95d5164612b696eeeb6ed317648c7e791ed9063"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libksba-1.6.3-1.red80.x86_64.rpm",
+  "sha256": "dc726bf3924f8f86db84e24ded981015ce02473daff274ef4ddf274b1c286de6"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/liblc3-1.0.4-1.red80.x86_64.rpm",
+  "sha256": "dd406ea18d533d2bbe15f6315797989a064d71608284809974f73dce18c9e668"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libldac-2.0.2.3-10.red80.x86_64.rpm",
+  "sha256": "fa5d01a8acaf0489c9251f02ac17bb8846099b89b8c23ee6049fdfee0febc73a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libldb-2.8.2-1.red80.x86_64.rpm",
+  "sha256": "c3a051907db1f6972759bfc1bc15b455d3e1de837b82b0d9d93a17613c00bb08"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libmanette-0.2.6-4.red80.x86_64.rpm",
+  "sha256": "5e32d9663762489e65309356c7156c8bbfcf52f89a07702eacf3c6896a8b08ad"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libmodplug-0.8.9.0-15.red80.x86_64.rpm",
+  "sha256": "6250d949b272a9c903ded66d53ad5233a917d685af062d701f702eed0b2f9436"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libmodulemd-2.15.0-1.red80.x86_64.rpm",
+  "sha256": "2896990c9a872b36719e443c7ade04f7da728684002f6cbc93f6aa0992e1d8f9"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libmount-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "6e9dacf4eb730e6edf7dc362500cb83991009507ca9cf0262cbcc3fb801ec462"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libmysofa-1.2-7.red80.x86_64.rpm",
+  "sha256": "59b769a2561b0b3e901cfce5306f63ab1f219e67e829570315ab92cae07d17ee"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libndp-1.8-4.red80.x86_64.rpm",
+  "sha256": "a1118c6c29a3e4e1939d8220f734ce2803299fa66996e8ca940498a22e692d02"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libnfs-4.0.0-6.red80.x86_64.rpm",
+  "sha256": "6c505a1347388beae617319e22e7afcf3bc1854bba0d222db3e0bc6b4cdb188e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libnghttp2-1.51.0-3.red80.x86_64.rpm",
+  "sha256": "af2c38e9b263b51829f679089171062b0f9ef1a9f49ba70d77b5b241f28bd219"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libnice-0.1.22-1.red80.x86_64.rpm",
+  "sha256": "e03cdddee3773f659a24a1052ea7c5c89f0223ef1706c927248d10677a0ce2f3"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libnl3-3.7.0-2.red80.x86_64.rpm",
+  "sha256": "5daf39deb253ec868ffdd7e57766bd5129c430c9c08bbef98ea7631d03c819a1"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libnsl2-2.0.0-1~sonamebump.red80.x86_64.rpm",
+  "sha256": "9360b6cda3c448fecda36da8a0397c82eff658239e962fac3e57fee0496cfa4e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libogg-1.3.5-3.red80.x86_64.rpm",
+  "sha256": "6b9724a6a6ded60719c11ca09e23f4e863e41d7c759cbc2299af8e91b17719c8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libopenmpt-0.6.10-1.red80.x86_64.rpm",
+  "sha256": "e68b916ee4099cc360c4ee5bb49a03c5a636e6e753362d7b4b0ac57777c86565"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libpciaccess-0.16-6.red80.x86_64.rpm",
+  "sha256": "9547d3967550fe00f6b5da9f4fc3da15dc02120803e288861cb86ce212b79f1e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libplist-2.2.0-8.red80.x86_64.rpm",
+  "sha256": "318549b3ff865887b69959dbd65d82f37970a3ab1a34c8c249051b3777d29071"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libpmem-1.11.0-5.red80.x86_64.rpm",
+  "sha256": "7cc439084fdf9c267ca1486ee303d964049c74bb6d513ac0e296b3335149e127"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libpmemobj-1.11.0-5.red80.x86_64.rpm",
+  "sha256": "bb37df32d132f37b52ba2afc86495b1348e4b33c3c058d6dc92db34f2f97cc1a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libpng-1.6.44-1.red80.x86_64.rpm",
+  "sha256": "94b62d7c1a14a69c46da03b76052aef717a4c906a6240981cc32a4e555777905"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libproxy-0.5.2-1.red80.x86_64.rpm",
+  "sha256": "7574429e772d78fc4256b648d1206c2f93edcb05ffe6ceddcd6a6649bfbe8f97"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libpsl-0.21.1-5.red80.x86_64.rpm",
+  "sha256": "dfb8c79254562160833283512d80aa86a5ab0693666d9078a0766499d2e09a02"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libpwquality-1.4.5-1.red80.x86_64.rpm",
+  "sha256": "eed2e0169fa61f0b2a792c2c2795102d226e335b91c37141ac912938e500e139"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/librados2-19.2.2-1.red80.x86_64.rpm",
+  "sha256": "88db6888cc31aacfe76839aa34cb0dd63c5d6eb4edf151dadb1af283765f5fab"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libraw1394-2.1.2-15.red80.x86_64.rpm",
+  "sha256": "645750a3dd129f4876f05c1fb19e8167e579985ddea7a8fc00ad0db2f60f76cd"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/librbd1-19.2.2-1.red80.x86_64.rpm",
+  "sha256": "22150b9bd89396f3ffa8d46bb534a1da51e2196603efe8d70dc8af0d71ebc78e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/librdmacm-56-1.2501mlnx56.2501060.red80.x86_64.rpm",
+  "sha256": "ceeb4bd426b21ba5a12bac4c022b2011ecc836f9ec9db6c43638dcc92c37bb37"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/librepo-1.15.1-1.red80.x86_64.rpm",
+  "sha256": "6a14c858566dc3ef1d61dc6b3bcecbdbb3ec8d02b1e499b5be3b4588949ef28e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libreport-filesystem-2.15.2-10.red80.noarch.rpm",
+  "sha256": "eece5cd7ce6ed33d17de09dd68921e27a10d74cff1afd908248ed30c32b568c5"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/librsvg2-2.57.1-1.red80.x86_64.rpm",
+  "sha256": "3139c38e992ee48171168c52be19b41b66bc5cb38a88948123ceed611474ad8e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/librtmp-2.4-22.20190330.gitc5f04a5.red80.x86_64.rpm",
+  "sha256": "44f8c75d415d3d271ed6e89d7d94d20f49918cb0541d3f4ffec21703fbb0311d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsamplerate-0.2.1-3.red80.x86_64.rpm",
+  "sha256": "baa6425b283cb5b9e4b91598778433d18b76873b4355381d295b7e7538a5bd1e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libsbc-1.5-3.red80.x86_64.rpm",
+  "sha256": "b58e67f6e740f6c9e791e2c14661f62990c5c01e261d7e04af4354100cd4920f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libseccomp-2.5.3-1.red80.x86_64.rpm",
+  "sha256": "071db77196ddbd61db8a574fb54a1ce8c38726bb124fda8108b25e1798a89aed"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsecret-0.21.4-1.red80.x86_64.rpm",
+  "sha256": "3139e2174858bc90c7c949f25f53235af12273e2b35e447207fa190cbb3700c6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libselinux-3.5-1.red80.x86_64.rpm",
+  "sha256": "96db9ee4dcb7bdcdbe49a09567833a48757fb70d4b55e0de7684925b1eef7ecc"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsemanage-3.5-1.red80.x86_64.rpm",
+  "sha256": "53e7fafc1bb92004a1857dae5358715b1606cff2f4c66a16451d4f0c1cd5b235"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsepol-3.5-1.red80.x86_64.rpm",
+  "sha256": "420b1cf1bbb5a608e7adfe9046c51736770edc94c67238b455ec8025aa9b1d5b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libshaderc-2022.2-1.red80.x86_64.rpm",
+  "sha256": "86ca0aea2c2266e6e70e473412d9d83d09acae2d057a9d6df86f3a9185444782"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libsigc++20-2.12.1-1.red80.x86_64.rpm",
+  "sha256": "796b91dbd10920cf9cad9f22998e6b7d5be67d4a741c38e468bfd63da7b0ff8c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsigsegv-2.13-4.red80.x86_64.rpm",
+  "sha256": "ca13982646f0ee21965230820ec982237b5a1f53351bcb76458b74d38613a07b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libslirp-4.8.0-1.red80.x86_64.rpm",
+  "sha256": "6533e7c4c0192c4ddced62d82f416949228efd25d9f4e23eaaf286bc26cccb19"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsmartcols-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "678321b429906205a5e1edbed8840f879c3aa3923085f18c5ad71648b292f390"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsmbclient-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "4ceb76d5c8800f73e6656dd5d01d03d96ff64a9cc3ed52f6a268e1f4ba664a93"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsndfile-1.1.0-5.red80.x86_64.rpm",
+  "sha256": "add9d7b191a7834162a18247c3b0c886f563704b8684e16e5a1b6d8bbe5bc920"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsodium-1.0.18-10.red80.x86_64.rpm",
+  "sha256": "c3c4f8b20555385803dfc0319950464c7011056e69eb9e5fb8d2337e22308a3d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libsolv-0.7.24-1.red80.x86_64.rpm",
+  "sha256": "1d2d126cf13f211d2498e9f6582365667292001f068ae2d2e96015b0d69700d8"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsoup3-3.6.5-1.red80.x86_64.rpm",
+  "sha256": "eb850d874675da8e6d394883c2facd816128a165f0f7a9d91551814a32740a4e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libsrtp-2.3.0-8.red80.x86_64.rpm",
+  "sha256": "43170788fb952788903bfee0c602c4e811a90f09ee7e3ba64abe30f459c333f7"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libss-1.46.3-2.red80.x86_64.rpm",
+  "sha256": "ab01d21e1bf09516760156961955af67aa9df88c6fe63459e4ffafac83eec7e5"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libssh-0.10.6-1.red80.x86_64.rpm",
+  "sha256": "d38f7f93c0e63742927e1627ea839d2928a9c4540f01e75dcbed3978e88a7247"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libssh-config-0.10.6-1.red80.noarch.rpm",
+  "sha256": "d0dfa5635e105e978e701c8e197dbd05efe937794426888bc39592fef6bac13e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libstdc++-13.3.1-3.red80.x86_64.rpm",
+  "sha256": "21319b28bcba524872b1dc7ed79dfc9a90efb719ae4b2d28356deed4960773b2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libstemmer-0-18.585svn.red80.x86_64.rpm",
+  "sha256": "aca0a537b32aa41793419b47f0bb8ea5e37a1d06892eaaf25168b83b71772abe"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtalloc-2.4.1-1.red80.x86_64.rpm",
+  "sha256": "e68cbf07cab875602e287690711a97a0b56f430a718d89e8f2faf35245475b93"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtasn1-4.19.0-1.red80.x86_64.rpm",
+  "sha256": "897dc8df09e7bd2dd6ba7f54b928467a2103501aa0832259d9affff7de926322"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtdb-1.4.9-1.red80.x86_64.rpm",
+  "sha256": "88c116ef482fb8433dacce7a601fbff03d1395885a26d47583c811921b073e89"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtevent-0.15.0-1.red80.x86_64.rpm",
+  "sha256": "69201c43c4297a68eafa34f9b19e9e9e150258f342cc79ce3f905934b73dc97b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libthai-0.1.28-8.red80.x86_64.rpm",
+  "sha256": "2ec2ae7419d7f21af4cf9af47f6ee6c89ed078a33c49a281e5f8677e9d3e2e03"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtheora-1.1.1-38.red80.x86_64.rpm",
+  "sha256": "f2cdf90c1499cdd5905c30b07d5b05a58c80338d2542f971658d0ef7ddf4c188"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtiff-4.5.1-9.red80.x86_64.rpm",
+  "sha256": "5ba16ee735aee96a4c8db1123549daf26d6dc56a2414e663e92e3481f4312e3b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtirpc-1.3.6-1.red80.x86_64.rpm",
+  "sha256": "cf5c830ac776eddfe688c24a5d4a5c1672b102fa0020517cec614112700a774d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtool-ltdl-2.4.7-5.red80.x86_64.rpm",
+  "sha256": "fd706b92658fd176178dc3b7f0e2fe654ca89bd503cf1d71f898ac4e773271fe"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libtracker-sparql-3.7.3-1.red80.x86_64.rpm",
+  "sha256": "693a982245a92e95c14ed37d6f36f657fc5724a86a1c28e73bf289a5864e6a2b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libudfread-1.1.2-3.red80.x86_64.rpm",
+  "sha256": "2cfa0d6942ad333f87ad8987a3899000f9d9d0450fbe9d21b7fa1c9d7e4cb1d5"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libunistring-0.9.10-15.red80.x86_64.rpm",
+  "sha256": "dfedd0873c0e8ed12637a8ef2dd45a68ef173471798aecc763c6b749f77eadf6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libunwind-1.6.2-1.red80.x86_64.rpm",
+  "sha256": "1a48ff43f1714e9c5375eb17b22b70299298dd3b51078fa027e777ce71e32a2f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/liburing-2.0-3.red80.x86_64.rpm",
+  "sha256": "c28a409606541679eb62209e0fd6fc2fc460eae5d0ed18e63a19c323f7b38738"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libusb1-1.0.24-6.red80.x86_64.rpm",
+  "sha256": "8cdeacf9989b6b92dbdb5c6d484ee1af21f16fdf008c8de19384bfe205a8d38e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libusbmuxd-2.0.2-6.red80.x86_64.rpm",
+  "sha256": "43e0eed748b6d28907c42642f7473137f7e7298a6e1752e0fca62ec515d7b2fe"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libutempter-1.2.1-6.red80.x86_64.rpm",
+  "sha256": "3d750fb262216e79245b141d25a14e9f1627135756f59660f88907dbf06f8925"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libuuid-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "d73fc976ed40e32cf587da5ea8d10625a74999dcdecd9f73850830a515c10ef3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libva-2.18.0-1.red80.x86_64.rpm",
+  "sha256": "483dfee813101bcb3d0a45c9762a580771f3a3c91104c01fd07e1b19812975e1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvdpau-1.5-1.red80.x86_64.rpm",
+  "sha256": "8eecd82c88010ce87a04030882a040f5c4be1593a780af3a89068adfcda337ad"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libverto-0.3.2-3.red80.x86_64.rpm",
+  "sha256": "ecd1e7dfc840fa41320a286377625549b1ba5cf87c25a95b8ccfce653e8fdd4e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvisual-0.4.0-34.red80.x86_64.rpm",
+  "sha256": "f6873ee409d239ebc2681fdbbeacaac8a20607be81829314cf0968315954d07e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvmaf-2.3.0-2.red80.x86_64.rpm",
+  "sha256": "f9d6c745682177b551c8758db7ec49a2177e8a4ac5dd84125066fea62d95e72d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvoikko-4.3.1-5.red80.x86_64.rpm",
+  "sha256": "99dbbeb576dd02b9a7a386b4cd943a6f0ea7581c3518e63df107f69d4d76553b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvorbis-1.3.7-5.red80.x86_64.rpm",
+  "sha256": "11ebb417a1a47545db65899cc3624a5afad02e7a616d12f79672d53630a3cf48"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libvpx-1.13.0-2.red80.x86_64.rpm",
+  "sha256": "ffc3574b4727de651797a56b389e9c2a618ddf8a11f848e572e9b1e5534d1d1b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwacom-2.14.0-1.red80.x86_64.rpm",
+  "sha256": "f96d35cfdaa82355ba51aeb52064318aaaecc0c031ea9bda6b0a8b4fe47098e7"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwacom-data-2.14.0-1.red80.noarch.rpm",
+  "sha256": "a5e0f4896c492d61ea83df274b03d915254733d54f6b129fc870492fcd94337e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwayland-client-1.22.0-1.red80.x86_64.rpm",
+  "sha256": "437334e036ff555cbe06a335b62cebe335335bfbb461340ce13d4335095b304c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwayland-cursor-1.22.0-1.red80.x86_64.rpm",
+  "sha256": "d308c016e4e270aab23115508bc8eb056919870845c20e01881bc97e7aba802b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwayland-egl-1.22.0-1.red80.x86_64.rpm",
+  "sha256": "ccaa99e9adaf9359649eea5207a2d35c497be5a8724eb429cf9e2a860b06fa5e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwayland-server-1.22.0-1.red80.x86_64.rpm",
+  "sha256": "f762c1038691a6392537cd76f3855e4213d8168137f4440c411873c6a7e2c008"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwbclient-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "297f6c3cc0b04954759aa08f821d53bc17760ee02cfd2d31681833c06a4c2867"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwebp-1.4.0-1.red80.x86_64.rpm",
+  "sha256": "0aba8bebdee11494a3fe91ae3d7f9606414105d638dca533974e52ea0a326191"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libwinpr-3.10.3-1.red80.x86_64.rpm",
+  "sha256": "175d358720bb13e957eebaaec82ead918fa4d02ddd037b568e279d1f6ba14ce6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxcb-1.15-2.red80.x86_64.rpm",
+  "sha256": "7005f660afec5c007fb5e6ed04a1cfee21d0a80dc58f97ebcba083a8ba549536"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxcrypt-4.4.36-1.red80.x86_64.rpm",
+  "sha256": "4d2492122f8ff1a23f6d0495f71e8218f6712968f294a4dc1f7176bdb1b2cb7b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libxdp-1.4.1-1.red80.x86_64.rpm",
+  "sha256": "181e9ce35b59eb9a4284fa7912ee48fcb4354ff3c7035dfc96b81768a4225165"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxkbcommon-1.5.0-1.red80.x86_64.rpm",
+  "sha256": "533667c4c8ecec8b21bf2f41543fe33da0caead2bf273fbddafb7a6022fd67ab"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxkbcommon-x11-1.5.0-1.red80.x86_64.rpm",
+  "sha256": "f7fe137b1625ba17cc8a4aa28b45c58892759bef6a94852d19d0a036209838b8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxkbfile-1.1.0-8.red80.x86_64.rpm",
+  "sha256": "0174a0b02a132f393732bc1f52b00a23650112dfb759a36849b550f12295dc7f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libxml++-2.42.1-3.red80.x86_64.rpm",
+  "sha256": "cbad2d37d5f92500e3420a1f07265c904d23265e16237c8484410bc907bba237"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxml2-2.10.4-8.red80.x86_64.rpm",
+  "sha256": "1861e108c4c0a8e33b3fdc44d4c112a29106584a31d52e9b41d629bca0a504f3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxshmfence-1.3-10.red80.x86_64.rpm",
+  "sha256": "fb6f129f9077346acdcdf9ea471904129164c3669da894d5c4f48082177d758a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libxslt-1.1.43-1.red80.x86_64.rpm",
+  "sha256": "5965ba5777dd7a0d48fbeb0ff80e55280b2a410527d2d245305dd9322fdca655"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/libyaml-0.2.5-7.red80.x86_64.rpm",
+  "sha256": "8b0d1c8791dff38c1ca511d9c5a2befa304194be47a02083c8535e7885daad54"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/libzstd-1.5.7-1.red80.x86_64.rpm",
+  "sha256": "6aef1187ecd4e44bced69051964465e325228ffcb9dd36ccad7bb9d2cda76490"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lilv-libs-0.24.14-3.red80.x86_64.rpm",
+  "sha256": "8b3fc49b5edf75f5ded5b8721d5d296548c2c578b1853190b3748072002772d6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/llvm-libs-17.0.6-2.red80.x86_64.rpm",
+  "sha256": "4c595a769a53e4a12677388e1ae94bbc96cd57221d432f9200e08fb9a358b64a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lm_sensors-libs-3.6.0-21.red80.x86_64.rpm",
+  "sha256": "f0a8183f3068cb99f8943c431845778256eeeb8a797a8623064792f566241e57"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lmdb-libs-0.9.29-4.red80.x86_64.rpm",
+  "sha256": "f273340e3dbd49079b783129bf2b5472b381d44801103583831e615ff849e596"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/l/lttng-ust-2.13.3-3.red80.x86_64.rpm",
+  "sha256": "f915ae7b3cf93edb7c3e653877013d9c3508f789a2f69240e60e4dd613fbd6ec"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lua-libs-5.4.7-3.red80.x86_64.rpm",
+  "sha256": "c37829e6c5704b743a1e9640d2f8108125a840a0188be2cbb2ff97845fa8a329"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lz4-libs-1.9.4-1.red80.x86_64.rpm",
+  "sha256": "f13e4eb2746f9f26361733d893f4a880396a2cbc9577b03835025861e4568b6b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/l/lzo-2.10-2.red80.x86_64.rpm",
+  "sha256": "630d66793bdb8a3e2d0614dbec736efb4866909b8bf7baec12337a87c726e77c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/marco-1.28.0-2.red80.x86_64.rpm",
+  "sha256": "ae1604e82b915b76575f95ee1376cf625a675a1c99423f5e7bd60415f716639e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/marco-gschemas-redos-1.28-1.red80.noarch.rpm",
+  "sha256": "2865a86c23478b11778a834b9176eeaec995aecbe3eaa267771fb47634feb8fb"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/marco-langs-redos-1.28-1.red80.noarch.rpm",
+  "sha256": "305d8489888861d2943ba87a18b70604abfdf4f6f9814a9e54a0952764665948"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/marco-libs-1.28.0-2.red80.x86_64.rpm",
+  "sha256": "d0c535b91dc57f71727f9180b484e0acd8bb18af1f2352c69206afca1dc8819e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mate-desktop-libs-1.28.1-2.red80.x86_64.rpm",
+  "sha256": "70ecdc8a5c32b12472a29444eaeffb4ca784e7050e4916a1f6c9c334cca0cbb1"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-dri-drivers-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "4a7aa0c368d9b0dbdcde2468b045a082be229490f24be3c730ed57ba0207c39e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-filesystem-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "5e3808ae07506316f124198c8f0e2195be44c950f690aed268b674f5b15737f1"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-libEGL-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "7a0198886f671679f36dbad5e435a21de4fcf2d4138726d9ca3752ff6427e256"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-libGL-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "ba21609915988ac626fa5b2d645f67ae174a4e6af948e3af393f7c9e378e3458"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-libgbm-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "883a30bd2ae595e88cfe5a98368874cea6dfa218eda5d6c419297022dd2cf523"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-libglapi-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "b4ea82e7179c13d819122fa501cb0e2fda1f8093d5cec1b8df1c0f77dbb092cd"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mesa-vulkan-drivers-24.3.4-2.red80.x86_64.rpm",
+  "sha256": "ec207f2d67faf7251246f58bd75196dec1f756421b8f1784c5df9307c62ba82c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mpdecimal-2.5.1-2.red80.x86_64.rpm",
+  "sha256": "9ded95b73319baf23ba6428d4cb238a42107a40553619979978080ab738b0842"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mpfr-4.1.0-11.red80.x86_64.rpm",
+  "sha256": "7bdca278de10e3a06710ea5d62a3608028e6621dd74c3cddb54209c0effbeff3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mpg123-libs-1.32.9-1.red80.x86_64.rpm",
+  "sha256": "1f0a25a49073dc254c6725e95d6809d68a34b6478cb2bb9ab0f09f1df3d623a6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/m/mtdev-1.1.6-3.red80.x86_64.rpm",
+  "sha256": "790931ba062fd15a778846a6c14aa4963fea0bf4818e6bda29e675aa8c1d26d4"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/n/NetworkManager-1.52.0-4.red80.x86_64.rpm",
+  "sha256": "a2ac8fbd02a279f75f58e7305e3ed822e6d0184618d2f3aa52b0c0641e0b2839"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/n/NetworkManager-libnm-1.52.0-4.red80.x86_64.rpm",
+  "sha256": "268a973bd666c0dcb485f6371f37986e5446948d18d9af716223335e766001f2"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/n/ncurses-6.5-1.20240629.red80.x86_64.rpm",
+  "sha256": "603fd749b1ff44e9914251c26ea9f56f95711bd3625345b91eb9effcdef31a91"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/ncurses-base-6.5-1.20240629.red80.noarch.rpm",
+  "sha256": "21c4637d9e320610b91e03ddd57eb3ab00c29129facd8ff3d801142718af4fdf"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/ncurses-libs-6.5-1.20240629.red80.x86_64.rpm",
+  "sha256": "c40cfa4e5015f45b8c3f62c9cebe3c39291e9301584b327bb8f4266f5ad8a8e7"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/n/ndctl-libs-71.1-5.red80.x86_64.rpm",
+  "sha256": "ce8c338cfd3ba982b86c8f519f4fb454a17fdbd75213b1f24984c4b22c5fb504"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nettle-3.7.3-3.red80.x86_64.rpm",
+  "sha256": "fc8b9c10767345947cd10f30e00ed506d03f2b7ac9b7764d282de388952a94dd"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/npth-1.6-8.red80.x86_64.rpm",
+  "sha256": "7683db391d42564565c14c955333e232a73c00ed53db1b668a89efecbc13df3b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nspr-4.35.0-2.red80.x86_64.rpm",
+  "sha256": "fb7d703bc8417d07d4fdf9297931b2e4546777acc45feb6ac72129b95d0e7598"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nss-3.81.0-2.red80.x86_64.rpm",
+  "sha256": "b78968d1e9e6c1a6690e2d74c5afddb41d4edca1911a3d48d8d6a64da56cf7f1"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nss-softokn-3.81.0-2.red80.x86_64.rpm",
+  "sha256": "8a0c33d6abd4c46325bace9962899eef449464913621715132284eb779942711"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nss-softokn-freebl-3.81.0-2.red80.x86_64.rpm",
+  "sha256": "05093fe34f72d0c269d0af5715fc2805921b290744609aec34e85d3ea249d4bf"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nss-sysinit-3.81.0-2.red80.x86_64.rpm",
+  "sha256": "fbaf84f0dab2012472bf98b958224ee3e28add447eaea589a5371da2d0b4af57"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/nss-util-3.81.0-2.red80.x86_64.rpm",
+  "sha256": "ae4dd608e1f2dad613995d34453027600a678c7fa64e4266ee7b963b3c8b0b06"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/n/numactl-libs-2.0.14-6.red80.x86_64.rpm",
+  "sha256": "f913b0ca8b6948f968e6791c6c26dfd21fe4ac5b1465998e7a504da320a50d46"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/oneVPL-2023.1.3-1.red80.x86_64.rpm",
+  "sha256": "330e34880bfebf3b663f6c772e34606801db970284cd4356b79becb5abaa1c34"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/opencore-amr-0.1.6-1.red80.x86_64.rpm",
+  "sha256": "645a58f35ec8239f677bb94f38a0e9726a141a9168f7dcc6b159c5eea2f573b9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openh264-2.4.1-2.red80.x86_64.rpm",
+  "sha256": "def7cc8af7f3932c655eae90b366665b24142d630c3d0ff165030361b9044f08"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openjpeg2-2.5.3-3.red80.x86_64.rpm",
+  "sha256": "febf8f26127f2e317dcd71512d3a9e06e93763535e1a4a100a6f5574629ffb9c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openldap-2.6.4-1.red80.x86_64.rpm",
+  "sha256": "188a89414b1eb1e1581c7aa8b6d18902bbec92df8c42a6db424b44b4591429dc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openpgm-5.2.122-29.red80.x86_64.rpm",
+  "sha256": "7cdcd36f94cad024499709a8fa983f7d40c1d720ea0195a9e205aef10668d51a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openssl-libs-3.1.5-7.red80.x86_64.rpm",
+  "sha256": "6bca14f3b25957c46aa223534e2c8247e5a1f9ccbdf587878418bc01a5839898"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/o/openvpn-2.6.14-2.red80.x86_64.rpm",
+  "sha256": "b91f4c1b5c0b0254987825c1c93e5686a16dbf6adc9ca838fadb8de8c5edc083"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/o/opus-1.3.1-10.red80.x86_64.rpm",
+  "sha256": "da46403ec9b545800e7d3334fe2f600441b2924cb7cca33c740e395dea691fe2"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/o/orc-0.4.39-12.red80.x86_64.rpm",
+  "sha256": "64e32105f1dfeb4a3a129ec1f035987ad380216a32107148c11428e358f35d00"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/p11-kit-0.25.3-2.red80.x86_64.rpm",
+  "sha256": "aa81aac443c7fde4a40a1c2f4f4b3cf5988f0bfaf79beb290240ec110aca6701"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/p11-kit-trust-0.25.3-2.red80.x86_64.rpm",
+  "sha256": "8b5db7628030c72fa4e24322a7ca2a20fa0463ffaf5166c8e0dbc707fd2f72cc"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pam-1.5.3-3.red80.x86_64.rpm",
+  "sha256": "ab21347607cc53b458892f51a2859ba0a3a28265d1765411e44a179c6a3d5a47"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pam-libs-1.5.3-3.red80.x86_64.rpm",
+  "sha256": "e79e10f7b8a6db1ec077ba2aa5918af1ccd020ddaff98eaefa21e3488e4f6bc9"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pango-1.54.0-1.red80.x86_64.rpm",
+  "sha256": "b9a4a98e991af371e658837c7aaba2566c471fba4a955ef8b5a1c33ff664eadf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/papirus-icon-theme-20240501-4.red80.noarch.rpm",
+  "sha256": "6853b8a002495c94a670495a36609b2633ac6d69d41049c5b276dd34fc7a1703"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/parted-3.4-8.red80.x86_64.rpm",
+  "sha256": "78e700b0d24c8a4707646d7f28d5c41feca50db5134a671ddf480b18fed43449"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pcre-8.45-2.red80.1.x86_64.rpm",
+  "sha256": "6865eb9e90e55c29b5573322e4feee0f32e7fc7b3ecb8ebd34d54c21e575589c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pcre2-10.44-1.red80.x86_64.rpm",
+  "sha256": "6257f8bf6b4041dd2e5f4d2bded6db9fa1d60c9392e949c63fe0db3cd62dd829"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pcre2-syntax-10.44-1.red80.noarch.rpm",
+  "sha256": "88643e0766952cc9c7d3b614eb585246926455a28b11df59cb396f41f9f4e066"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pcre2-utf16-10.44-1.red80.x86_64.rpm",
+  "sha256": "18fcd9b52b1e9a35f8be61b60b34d663da62e03e3cdba12534f00e42bea1df1c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/pcsc-lite-libs-2.2.3-1.red80.x86_64.rpm",
+  "sha256": "b4b42779ed54b9756b9689c36355cf9071c11f7d0434533efac7341f383dfd84"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Carp-1.52-494.red80.noarch.rpm",
+  "sha256": "e468ec10b42a9285a933b3f5d90be4b3c06a244c05e585a188ff78a563c41e87"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Class-Struct-0.66-498.red80.noarch.rpm",
+  "sha256": "83770d15d3a8450213168187c395a5adf774beb5ab81d373b44eb3e717e28857"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-DynaLoader-1.52-498.red80.x86_64.rpm",
+  "sha256": "a60939c9c558331256cfdb9087a4c2f4fca558233ce936dac9484989a66dffa3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Encode-3.19-493.red80.x86_64.rpm",
+  "sha256": "03923887b72d22729a5da40364b731a3ada7128d8576d88ecf8b90fd6c4692f6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Errno-1.36-498.red80.x86_64.rpm",
+  "sha256": "37f5a78f3386e1fd0d71e5b9590bd477148ac1e0e9e4f6d6213343e3c7564b81"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Exporter-5.77-494.red80.noarch.rpm",
+  "sha256": "7d55b986d20e015834fb282df0bfb40a3f3bbe9c160b0de3818cdcfecb41dfb9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Fcntl-1.15-498.red80.x86_64.rpm",
+  "sha256": "05a0a1bd9c0dd3696ea4d60225238c000496c66b2df287844d2012e0ad8becca"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-File-Basename-2.85-498.red80.noarch.rpm",
+  "sha256": "f758cb658d7f92e707a217a992b2584f9f11e2e128d46c61760107f7da5fc9ae"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-File-Path-2.18-494.red80.noarch.rpm",
+  "sha256": "e2911a7c30d83a2a26869eb287ae6fbdcba4ec23bf9fcd96ee20bbd98c10143a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-File-Temp-0.231.100-494.red80.noarch.rpm",
+  "sha256": "93bfdc83f071d09ba794358b51868909120e4f5c0e0e2f7b109c60aa5845a0de"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-File-stat-1.12-498.red80.noarch.rpm",
+  "sha256": "0905526d115c15ff458020e2320b9926df24b6b121fb06f9f02959e88c6bb14a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Getopt-Long-2.52-494.red80.noarch.rpm",
+  "sha256": "3d80ba7355a89d1651be6dd4dc4b9977bbce615585ae7b2dd30c338ac8c1da2e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Getopt-Std-1.13-498.red80.noarch.rpm",
+  "sha256": "4ed43210823b79d91670eb1105c5afd9369ecc377356947520bc5e030bfb3a27"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-HTTP-Tiny-0.080-494.red80.noarch.rpm",
+  "sha256": "91ff00991828a7b2610005fdb51559420cdbd26bbde4b1666e620dcbdbf18f77"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-IO-1.50-498.red80.x86_64.rpm",
+  "sha256": "163d1f24fdabd8b1cbf05e10d1ae745d1594934a3c928079b6522d584087fbaa"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-IPC-Open3-1.22-498.red80.noarch.rpm",
+  "sha256": "4af291c724a1af10b44a46b27e6645ff2d5996f897623e296bebd721c25c8a27"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-MIME-Base64-3.16-494.red80.x86_64.rpm",
+  "sha256": "48f2bc452b8a4df3b5e5177d68cd66bffb7378ceb178ea21750415c8c2d9dfcf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-POSIX-2.03-498.red80.x86_64.rpm",
+  "sha256": "24192e45f79d5ebd2eaca4143593df249edd789f74670cd3b7cbe471eddfc5e1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-PathTools-3.84-494.red80.x86_64.rpm",
+  "sha256": "1e1b9f5b3272788d6fe77e6b8674a93336dad5e297cb9b522cf1fd488f3b32f8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Pod-Escapes-1.07-494.red80.noarch.rpm",
+  "sha256": "20fabe7c42a6ad49713848840c850154ef48cb05c1f75b040ff140440c93642a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Pod-Perldoc-3.28.01-494.red80.noarch.rpm",
+  "sha256": "c5a40f227199f13dac9152553a49e8393bce92f006b48f34bb3566894319b5cc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Pod-Simple-3.43-494.red80.noarch.rpm",
+  "sha256": "803b2b8f22976aad965bc02e9878cbd9d66f5428f8b3c487b0abe24bd3584734"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Pod-Usage-2.01-494.red80.noarch.rpm",
+  "sha256": "5178e262cda4d11fd93db1c57b8b47e0aba39916936ebeb8287d9a31e485463c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Scalar-List-Utils-1.62-494.red80.x86_64.rpm",
+  "sha256": "36d82245400677e307e3cc76293bdfabda037a3a1fee8f051892a0c2b5ff6266"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-SelectSaver-1.02-498.red80.noarch.rpm",
+  "sha256": "2a39ca51007b5a1887bbba9d8e11906165119229306f1ce701228f1bcb5dcff2"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Socket-2.033-494.red80.x86_64.rpm",
+  "sha256": "a24ce7bd5bbc3fb01871d32306344c836fc5ca0452fc959071bb8467862d025e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Storable-3.26-494.red80.x86_64.rpm",
+  "sha256": "f76a347395a8e796e03071850a3bd3f6f5d99fb0a4f41f536432566993cc15d1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Symbol-1.09-498.red80.noarch.rpm",
+  "sha256": "ae80473268be4eff5d5dad555d7f3a731d64c9d790e0d0bcf163372dc73dae07"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Term-ANSIColor-5.01-494.red80.noarch.rpm",
+  "sha256": "3699a85a599286451f347f624194fd2941df81f8de8eaaf5ddd681cde3c21ee9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Term-Cap-1.17-494.red80.noarch.rpm",
+  "sha256": "c7cae47ad911a74b4fb0fb41605789a796058b31a975277340b4428cae9b059e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Text-ParseWords-3.31-494.red80.noarch.rpm",
+  "sha256": "309b4caf23a33632915a9a34af519ea1efa975ccdb2c59c2424ca5659a87e467"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Text-Tabs+Wrap-2021.0814-494.red80.noarch.rpm",
+  "sha256": "2b67acba7ddb59b89bd05c2e6e7295f3d48fc5e322d0437c07a5e9e60eb70e18"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-Time-Local-1.300-494.red80.noarch.rpm",
+  "sha256": "21a968c66ea4c82e21aeaa50f2eab3995bc543e73f738299c5fa2dc7ebf44a3a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-constant-1.33-494.red80.noarch.rpm",
+  "sha256": "719b668aa8d4f603cdb75dc8819819885ef21a8d7370b72cdf365fc431d14bdb"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-if-0.61.000-498.red80.noarch.rpm",
+  "sha256": "8aaf20490a3423f9b5bc74dfeb2a528599091ec3c4dcf75e8faa4731e0f6706a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-interpreter-5.36.0-498.red80.x86_64.rpm",
+  "sha256": "53435c102dc6ffa680a7a46b24f3f3b169d375d67203445afc780f2fbac81c80"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-libs-5.36.0-498.red80.x86_64.rpm",
+  "sha256": "323ffe35c842345c69d87fcb1363349ca87328104dc7e12a453c83b0a2fbd055"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-mro-1.26-498.red80.x86_64.rpm",
+  "sha256": "09ab282f9d8cb7939d2611b8332ce0c806ff700b056b104c9e6daccafea56509"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-overload-1.35-498.red80.noarch.rpm",
+  "sha256": "83ad9d46cc6ae767ba902b77e8312c2351f6bdd2b916d5bbeb3eb4e7dbc84c9c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-overloading-0.02-498.red80.noarch.rpm",
+  "sha256": "7a56450b7707827285e06a70631d4923d3fb501d24c293dfda988fa30f3a641c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-parent-0.238-494.red80.noarch.rpm",
+  "sha256": "d86e999ba09f1214e62bed3ad0b1c3dfd2e36673678e83236e2c513504abc7b8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-podlators-4.14-494.red80.noarch.rpm",
+  "sha256": "96c54424ad5507719f468eb434131780d7726572beb0cac675a3002488cc24de"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-subs-1.04-498.red80.noarch.rpm",
+  "sha256": "b517c08ec457f52009e3730bac30bcdfda8aa125de9e395717c433d5c73852e1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/perl-vars-1.05-498.red80.noarch.rpm",
+  "sha256": "a03c07e0a359a138bdb8912aef60df10a210a14b5214e73f6212d942e4297d9f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/pipewire-libs-1.0.9-2.red80.x86_64.rpm",
+  "sha256": "1bc2e117e6231ed83f20082d15af6faddcafa21a21e5a9b6f987aa83c41f1464"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pixman-0.42.2-2.red80.x86_64.rpm",
+  "sha256": "668dbb3f26ca8b13b70d1e84b717a25f6db67a18ebd5ef4c82405427c108c306"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pkcs11-helper-1.29.0-2.red80.x86_64.rpm",
+  "sha256": "845872b636e7cefa6ce9fdbb4bb346a8f9227c887f6fa714c9bf48fa8a47e96f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/plasma-breeze-5.27.11-1.red80.x86_64.rpm",
+  "sha256": "286b5e0a399d6e2c15cd5ad54004376ca8119e8437a6e02d5c25afa253b52275"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/plasma-breeze-common-5.27.11-1.red80.noarch.rpm",
+  "sha256": "6e2e9e719cb99f808975f70f8e866e7405e75b8ae02c9e1d4142e7d38f388932"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/polkit-125-1.red80.x86_64.rpm",
+  "sha256": "966fcdd4ffaa58737df5a8cf0a49bdc9025583d3dfae7cdd28d97310ed7b0c6a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/polkit-libs-125-1.red80.x86_64.rpm",
+  "sha256": "98ef276c83ffe93d2ed4b6bef51cbdf5d807d65534abe878e45f08b381b50d56"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/p/polkit-qt5-1-0.114.0-3.red80.x86_64.rpm",
+  "sha256": "32d429336867f99b35b98e74f63108ea3aff9cd0684dc9768da556bb7fd00648"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/popt-1.18-7.red80.x86_64.rpm",
+  "sha256": "d2a87509c1d866f8454d8da062e98404fe177e3037e83c8a68a72052e8774725"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/publicsuffix-list-dafsa-20210518-3.red80.noarch.rpm",
+  "sha256": "da0987fddb3d2690770e56089f8fe1b249e20998cbeba799adcd57130182bb07"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/pulseaudio-libs-16.1-1.red80.x86_64.rpm",
+  "sha256": "2f84e38f6438c0327ce4a4761299f0ff0cb7f03b639f7e6a8522d66eb01e355a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python-pip-wheel-25.1.1-2.red80.noarch.rpm",
+  "sha256": "fd102e2c3652353cc610c8bdfbb7271e80b4c66633170dc4842deab335f98c69"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python-setuptools-wheel-78.1.1-1.red80.noarch.rpm",
+  "sha256": "8423b8d114313a1bc9acad031cbcc70e0d902ffa0d22dc5a7947ef85e8d2f2b7"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-3.11.11-2.red80.x86_64.rpm",
+  "sha256": "ad078fe403af9e5f4cead51ee3854512a898eb84d911c2e041ed020fa92b2e84"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-cairo-1.21.0-3.red80.x86_64.rpm",
+  "sha256": "08c064369bf8c57cb6418860020033969f7425a3d80fbb5b74850634a36e6939"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-cffi-1.15.1-2.red80.x86_64.rpm",
+  "sha256": "b3fe6eb045814a4e5f7a34f4cb91b9dc7279e7b7da47d1eff98215e3d2620d3a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-cryptography-42.0.5-1.red80.x86_64.rpm",
+  "sha256": "05cba9f96e19b619bfc3382d8479d31746aa1a46cfe1c612444206214ce41d5b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/python3-dnf-4.17.0-2.red80.noarch.rpm",
+  "sha256": "4324f4ba7f545dc39a76419a3aa630057b827837f489dc1e7a547a529495258e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-gobject-3.48.2-1.red80.x86_64.rpm",
+  "sha256": "2497e89940e9482fad93b0a03c9d3349573846d826374104775ab82670eee5ad"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-gobject-base-3.48.2-1.red80.x86_64.rpm",
+  "sha256": "869b4859dadaa66f102d74563c29a4a66e909c8429c05906ff44ed61fd5ab88c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/python3-hawkey-0.71.0-1.red80.x86_64.rpm",
+  "sha256": "0e951aaaf66d7b328d723c922a49fb3d00a498aa80fa0e4967eddaffcbbde7d9"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/python3-libcomps-0.1.18-4.red80.x86_64.rpm",
+  "sha256": "15300f260caa96002d31291e5cc256d4cbeeeb562315a70c85c792c1a24b03d1"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/python3-libdnf-0.71.0-1.red80.x86_64.rpm",
+  "sha256": "1654350e8b8d6c9fd363b01ca17088a08f0a00ddef4f6e47c137de4caf175eb6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-libs-3.11.11-2.red80.x86_64.rpm",
+  "sha256": "7939da54856369a777fda797057b7b594f7229acd7037efa7afb0b51cfc49e95"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-ply-3.11-17.red80.noarch.rpm",
+  "sha256": "b0e1d3e2f45fbca3857ddea7b64984fc9449c2036b923919fba63d80ea2d5f44"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/p/python3-pycparser-2.20-8.red80.noarch.rpm",
+  "sha256": "5166161ff181efd711b9971948f859d3fd63c6bc736a6a9fe3ca8af27fe92020"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/p/python3-rpm-4.18.2-3.red80.x86_64.rpm",
+  "sha256": "0b4be7008750fc939a8d76d230d832f6faa9cc27b21e0275f3cff525b4acc752"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qca-qt5-2.3.4-1.red80.x86_64.rpm",
+  "sha256": "4886636b456abae0a0738569f02788ab016a88b0703d1c70540e98e094ac1098"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-alsa-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "2d373a9a0f28f87a58fadbf801344736c920322b1d49e20280fc1b0c89837954"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-dbus-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "96d737ed3da546c6ccc5cffc2d21d48950962c3464afe9a7fdfdf0a085357ab5"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-jack-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "48fda502b6d7f712a7a836c7ea9e44721abff446f1e6a4b080802a3e3d89f98c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-oss-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "dcbaec275fefe37301b263954075c9c3ae9064af74e44d06b857fe6ddfd2fc6f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-pa-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "8cedb0fa726d058fd0e88b63cb633a8390b247828da3847a353cad3d77d8a685"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-pipewire-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "bbb599978ed24c0224575a683357bf475bbef50ef628602b12407705b58e331b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-sdl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "28211ffa4fc062afaa6256713edc826d5f2e184ee3774b6fd613e6125ea92a3f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-audio-spice-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "9419370c82d20fd7b83f0841e89f2f2ff8ce2674ccb07a0d246d235a238d3fad"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-blkio-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "9039b960bf701d864296e41c22566b00b0cc264f3223bb416c6da5943bf30a36"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-curl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "da38bab768664ee5b988988988e3bd6a02fb1b49866d6e0a30d12d820b1fcbf5"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-dmg-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "12c6a728b1bf84812c54d6d707e957203b70fc4ca30c4fdeec46983d40a07a91"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-gluster-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "97a1fc80a1749b89bb34f873261887997dbe99cc9acc82d3ab45a133a937b2d7"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-iscsi-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "7a6ff5d742d63c7641f16c3a31f7ab40ffc24a64034c095074abdc12689c995d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-nfs-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "56304574f931430df57cc99a1f6d8a47d74ffec1e763638215a99470f71150d1"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-rbd-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "d7f23098b84d0f2cdfd5b7b4da00bbb63369118cec369bd62b5e7291e7a0da4f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-block-ssh-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "b62b682b9e204525dc86ff33fca8a85bf736f9ac9bfd8a32a274e47a6a9c1a4d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-char-baum-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "dcc2f75776d2d94a973c7e654c8acde290e49d7d3c7e836a7ae918f76dfacd89"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-char-spice-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "891623e4ea6b61485fca668f3fbb7503bf2daa6b17b600ef712fcc71cb5dc106"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-common-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "3d35cadab8f3740a41eb0ff6b627914f168f2937f073816b5a3694665202c750"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-qxl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "04ab8869a50d6831b3310c129cc95d1977be1559353396e0265c2a876813fb79"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-vhost-user-gpu-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "9f65d594ca732610811cb661eb52e52f9e97e9c670d163b1202a6cbebc8a1cc5"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "e5705c00f63f121ac26fb69620ed9ff3e2edd0a6bd015f5d6078fe69f94286f5"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-ccw-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "f2d65ae77b087a1b8dae050eb8ffa083cc35ac9a1327a32ec585bef595ea7866"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-gl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "dbbb1fcf8fcfe98a8905fa7234762121d702920987e91d733d5b4a926cc93f7e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-pci-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "acfe529ca046d53c0046302da71214bf266105c9b7dd087e12a4df368cb8fbf7"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-pci-gl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "14e64c95c7f4eec839c2298d65e422da53e4631b4ae6110f2e0d6e627460797a"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-pci-rutabaga-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "df7a6c66ab2a6e9517b8f85808f739fb2375c98abddf326c8dc6ef71aab399f3"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-gpu-rutabaga-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "8cd1b3a7a4b84a00f59f3bb938037d9846329f4ccf7954f7ca02c82191997ff1"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-vga-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "c5222c86d53ec8d1a8d5bbe2731b249f1b7ebf5d5fa6f10bd2c98d1fc3d5ff32"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-vga-gl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "dd4ad0c351d2cf89aa5a0142ab1a682f33d0ac4834765cdc8c7da67dbfd01c3e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-display-virtio-vga-rutabaga-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "bf1e2c7023631aacb8176a4ca5678faca302b1cefb3492dc0d209478af8b0f81"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-usb-host-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "4df012bf9b4f557666864d958e3f18b0f50555231ee12022251528981285702a"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-usb-redirect-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "df5a22abf6876d9027a55c239ace49f5c5ce9c9157584dfbdba62792b2abab92"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-device-usb-smartcard-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "45a7c57af5dcac6883b8ede043317be9d1fb517a6135c2b1a581360fb778634f"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-img-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "22b201a99c64204f96575a4ba9fabadbbd09553a929f625d735c81a24279ce16"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-pr-helper-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "8bc176856f776acc2601ad6eb92658b219d86738492e1f64903f68a8c9ecf60d"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-system-x86-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "7a85b961a7e0c2a1b04ed58c343d6b00914715bff23a1840ae4b2c82f7891666"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-system-x86-core-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "fdd89d66189dea338aed7e43261e9e85f5ba02c23b21653c1d47afa739b83086"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-curses-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "1c0c1fb9cf6b8b465c8e629f10559acdf7221f6023bdd68c306f2ed1b45a47f6"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-egl-headless-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "3f3d392a81e0d3d993c7a66f95ba19f6cd1c10b7713697032b3dd320a0972197"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-gtk-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "c5403749b1cdfd147c77f7dfdca9eee0e9ee5455a57b32eb1cbf005c4d4b4b0b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-opengl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "81bf6bdfaeb55eed3bbc59d0882989714fe3fd4151a0a206f268ffe8ae3f6878"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-sdl-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "353f209ee087a6fa517e2e609f1c4b880c09355429a989a8364680f1529ab1da"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-spice-app-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "3a6200ced742f5da2122a0a2741e559cea0665e193746788232080537d29273a"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/q/qemu-ui-spice-core-8.2.7-4.red80.x86_64.rpm",
+  "sha256": "19da3899fa37ba0189f2a4fcaf508bbc725adf3311916b40cc8bc71dd999ef30"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt-settings-37.0-9.red80.noarch.rpm",
+  "sha256": "5af896b2e02d586b83d9420d88e186ee1be5b4bae116aaeb3543cba13b99cb9c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-filesystem-5.15.14-1.red80.x86_64.rpm",
+  "sha256": "f9761410f3fce616290e2c98bfebfbe78b9a4d9e08ce700a672bc089f5f0b43b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtbase-5.15.14-6.red80.x86_64.rpm",
+  "sha256": "b17198ca4779e3dbd90b20e89e3f873eed24f54f4cb28ae1961145d49624966e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtbase-common-5.15.14-6.red80.noarch.rpm",
+  "sha256": "b6e7ca64a7af37718ec1b9c4b0d4369fcce9dc99caa7af89ff9bec36cffe0ade"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtbase-gui-5.15.14-6.red80.x86_64.rpm",
+  "sha256": "9b2a951cb61d6392fd5adc58cf7a2f2adfadf2c4ab1d623883f81b92d1013f3f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtdeclarative-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "8687e5c7f678aa9406c8e72e5372bda2f4adffce2a642aa94f80f25c472f7dff"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtgraphicaleffects-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "e338d4b9a64cc3c966e9d4e9ec54d88ae62f08588ba1aac4601602e9c7e7ee9c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtquickcontrols-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "7381814c776b0c88fa13dd673b52b30a48fbd7488eb9a03a7cdce7d123f9efb3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtquickcontrols2-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "c179ed065bd50473f24a2110fe3e196835c30b0a96105088fb7352ced60bf347"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtspeech-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "7312200af841b9454d6f476361a48f2aa3af4cc3dbeb7fb1ff13c679b7b483cd"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtsvg-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "568193bef62268e64b9e81ce964ca2e31cace075d49935707e6435eef40fc49b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtwayland-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "830537c3c17ffeedf2683934fbfca82ea06f6feb2de9378c1433dea961c15abe"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5-qtx11extras-5.15.14-2.red80.x86_64.rpm",
+  "sha256": "60f1f0733decadba64cc1b4e05f86b1e13f091e2df063396aa07735a4949ff90"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qt5ct-1.1-10.red80.x86_64.rpm",
+  "sha256": "aed7057e072d2cfa9f587ae2661ec39273307ed6720f3de924188cc1559c39b1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qtlockedfile-qt5-2.4-36.20150629git5a07df5.red80.x86_64.rpm",
+  "sha256": "c1f413a5b0257a1038ace7581a4d9b9a6d02a44377db89bd5a238f4f76a93dc9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/q/qtsingleapplication-qt5-2.6.1-43.red80.x86_64.rpm",
+  "sha256": "26b01914302796ff16ff9e5dd1b71523b24bae05240cffcbe3afed924ead5c2a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/rav1e-libs-0.4.1-5.red80.x86_64.rpm",
+  "sha256": "5424095ed0f73f33044f00dcb19dd4210d529449c6e1937db97ceb464913d45c"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/r/readline-8.1-4.red80.x86_64.rpm",
+  "sha256": "ca0660dc32f77a7755a70a3c3d3bbb667426aab134b4802cf1331da566d95b2c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/redos-logos-70.0.11-9.red80.noarch.rpm",
+  "sha256": "60ed8536bd65175ae6166df73dd1fb1eac1ab4cfd0bbd5208d25d91d6c01b914"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/redos-qt-tweaker-0.9.5-1.red80.x86_64.rpm",
+  "sha256": "4041c4efb44d7bee1983040678ae7c9db89fd80ddad420ee067403360936d798"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/r/redos-release-8.0-36.red80c.noarch.rpm",
+  "sha256": "c1428d0a7eb07d8a3e15bd2eeddbc3377fb8b55dfe7e2716ec75893b2d5003cf"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/redos-theme-red-1.4.2-3.red80.noarch.rpm",
+  "sha256": "f7292a22243499c6324e22d9a2de040c3fba2e81f2d84e4a5e8203c3f42d74ee"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/redos-theme-red-dark-1.4.0-1.red80.noarch.rpm",
+  "sha256": "30880e67f0085b85b381f2f8a7d04abcbf6b5a426245565d71b70a243e087720"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/r/rpm-4.18.2-3.red80.x86_64.rpm",
+  "sha256": "3e72bf7962fe9c952ffa60ea8ab607802a26550746fea1aece1a5a259c4fff80"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/r/rpm-build-libs-4.18.2-3.red80.x86_64.rpm",
+  "sha256": "79d3a0ffb113d6c52d7265cc18f12fb19405c062b939674b552691b51c1de160"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/r/rpm-libs-4.18.2-3.red80.x86_64.rpm",
+  "sha256": "f730895d1558b750315fe0e61d00e8381e16bcc79701f09e861f532dea32fced"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/r/rpm-sign-libs-4.18.2-3.red80.x86_64.rpm",
+  "sha256": "2184952d4009cf90108d869073e6a77b1ac6ce5af34cc57410d05a22f327c365"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/rsvg-pixbuf-loader-2.57.1-1.red80.x86_64.rpm",
+  "sha256": "e5304a2c23a39e8b6e92446c9a8ce2c80d7d7f71fcbe5506d597f0b3b4fd0228"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/r/rubberband-1.9.2-3.red80.x86_64.rpm",
+  "sha256": "817e6e86b7bea4da5d26494a86e725064f910746bf22c08befad4b78d23b2f16"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/r/rutabaga-gfx-ffi-0.1.3-1.red80.x86_64.rpm",
+  "sha256": "976643176235d455aff504ebb2d91e3083c4803541190e4b9a33c8d918e2b771"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/SDL2-2.26.3-1.red80.x86_64.rpm",
+  "sha256": "6c4c00d3d362de12a5391678df4dc1b35401a2acf14ed81c273dc96dd10b50c3"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/SDL2_image-2.0.5-9.red80.x86_64.rpm",
+  "sha256": "2add82dec89961cc72fdb28511083cb8824903d88000792442eab793acdca0a2"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/SDL2_ttf-2.0.15-9.red80.x86_64.rpm",
+  "sha256": "c3b46f9c16d93d61ab7f20e766476794805cc9ddd80d7257b9902af0b98841f3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/samba-client-libs-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "0b35981ade1eb723852625120ea32aa02304ab402a77a474adba135537a4fabc"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/samba-common-4.19.9-4h.red80.noarch.rpm",
+  "sha256": "47fc8f4055b58a523f2c3022ba7e6634c5966c928df4e52b8db0c87e8e8eb5d3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/samba-common-libs-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "0ecdf825a415c2b845b962cb4aff6f8661c68933d72f917f27ffc8138975d168"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/samba-dc-libs-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "592463c3823d04e60056a3fbc946ee8bf0d251fe9fcbb2fc571fc51db1be8b88"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/samba-libs-4.19.9-4h.red80.x86_64.rpm",
+  "sha256": "a723497ef9763e47de116e0d6f5304e72e41a56851d3eeadf908aab895de8305"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/seabios-bin-1.14.0-6.red80.noarch.rpm",
+  "sha256": "154dc5e8fd827987ff66523eb2f2cd170b779dcb32196034d1837ba9090308bd"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/seavgabios-bin-1.14.0-6.red80.noarch.rpm",
+  "sha256": "6019ec10f6bc4e5d3191e55dda8bb5473f6655b6c5304a43af844e2b9211d815"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sed-4.8-9.red80.x86_64.rpm",
+  "sha256": "878611e08a89d8e70ec169504447537c8c6f35e82fbc60d275fb163fb9de19b1"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/serd-0.30.10-5.red80.x86_64.rpm",
+  "sha256": "184a62a7d8018677eca7f44a6588b665d2fc0eb40ea47be02465ccc6ef61fccb"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/setup-2.14.1-4.red80.noarch.rpm",
+  "sha256": "480f78f32ea73f89d02537c73f4a4f2376c1852ce78f6657c26d7eeb12f45016"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/setxkbmap-1.3.2-5.red80.x86_64.rpm",
+  "sha256": "0c0a58b3b16426d08c15c90400c563aaf83918b7bb11a7a5599a2b674b6f9b06"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sgml-common-0.6.3-58.red80.noarch.rpm",
+  "sha256": "515cdd7b7107a77c677de00535f9e654bba795af5e09a48040f8cb73056a1a8b"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/shadow-utils-4.13-2.red80.x86_64.rpm",
+  "sha256": "9198fc37315b22b967e235f104c7a4e4c06e670ae4f91a0070f93bc1910e8392"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/shared-mime-info-2.2-1.red80.x86_64.rpm",
+  "sha256": "b7657147b3316df8c0fb94ba70a652c1d071547b7ad9a11c02eec3b23991a525"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/snappy-1.1.9-2.red80.x86_64.rpm",
+  "sha256": "3ab3e191d130b47fe5c3d4459aa10cfba73b4b99afa1c86ac46f957daae1ee16"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sord-0.16.10-1.red80.x86_64.rpm",
+  "sha256": "3517b30de3a005d7708be8d35d242dc0bbdb55711b8ddacd82ef892956b08893"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sound-theme-freedesktop-0.8-17.red80.noarch.rpm",
+  "sha256": "a8aabff38caf10e5cf51986bee68052d324f67872ca040109241773ace5cac49"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/soundtouch-2.3.1-2.red80.x86_64.rpm",
+  "sha256": "9f8a97ab1683119aebc73647e4d57f0ac0e3336b3077943845c420fe75a3bc8f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/soxr-0.1.3-11.red80.x86_64.rpm",
+  "sha256": "7aa5668ad7ba725e576d2a93130d2b3a572f6c1ebd5eda5d757b1e30b7d5eeea"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/speex-1.2.0-10.red80.x86_64.rpm",
+  "sha256": "346db72d2fdfc35418fa04152e1f385229b86e32c0d00699b38583588fac9a24"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/spice-server-0.15.1-1.red80.x86_64.rpm",
+  "sha256": "75dd9fb5905f08554ddebf14aaf596b398d600f5c2e2b8d09d73db25e2b0470e"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/spirv-tools-libs-2023.3-1.red80.x86_64.rpm",
+  "sha256": "f9003e1b92b2448b3bc3f4d89a6a45c6421829816973af699ed140115f9bf772"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sqlite-libs-3.40.0-4.red80.x86_64.rpm",
+  "sha256": "e472a4c4b055022b4091362ce9a9aa03fe0e26c51e3021a3aa1e2af9f648ad45"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/squashfs-tools-4.5-4.red80.x86_64.rpm",
+  "sha256": "639aa9c34534705ad804732d1fdc558f01391d3127fe345de4cad50fe819a782"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/sratom-0.6.6-4.red80.x86_64.rpm",
+  "sha256": "140da92c1b5d34d0285306c26f2ccacbc6620e798776e00cd3386014b57267d6"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/srt-libs-1.4.3-4.red80.x86_64.rpm",
+  "sha256": "abd6b1b982ed09c9819c908884f2ba0f9f3a47efc3c197a611e55c4d86d0647a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/startup-notification-0.12-23.red80.x86_64.rpm",
+  "sha256": "251ba8b752cf06aa17b26c48f5638ad9c4bd1e9b529c076263b071cab110940f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/s/svt-av1-libs-1.4.1-1.red80.x86_64.rpm",
+  "sha256": "b5e44f35e0ce0128f3e0d2777d3644668d9650678d87b4b4bf877c7e030ec962"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/systemd-253.30-2.red80.x86_64.rpm",
+  "sha256": "fc4accff549394294e2da4f450f9e670b2944bf47921c09dc46a332a62783fbd"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/systemd-libs-253.30-2.red80.x86_64.rpm",
+  "sha256": "ea6c2ed3fea9b12ecb5939a3c256dac054cfe92ac81be888c36c5626d6d10035"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/s/systemd-pam-253.30-2.red80.x86_64.rpm",
+  "sha256": "afe4802ba1fdb809adeb820106f936131daf8a30abb351ff04514ef276949bdf"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/s/systemd-udev-253.30-2.red80.x86_64.rpm",
+  "sha256": "1e13856781a2a821ad67ac13bb74c6c698ff9183cf178e8bdb8305d93e599705"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/t/tesseract-4.1.1-8.red80.x86_64.rpm",
+  "sha256": "f62f753e35d95ed80a56008bba4df3c6a87f4edbfc62d429f32bc26dd0490781"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/t/tesseract-langpack-eng-4.1.0-5.red80.noarch.rpm",
+  "sha256": "d2ecf3cae2d82db03d667122d18d71b6f6c990d22f70bcb926220d8418f48ebd"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/t/tesseract-tessdata-doc-4.1.0-5.red80.noarch.rpm",
+  "sha256": "254316a9ece951b3c54dfb57d01657a0465c812b762b15ad3cbce2b657dcfe3b"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/t/tpm2-tss-4.1.3-1.red80.x86_64.rpm",
+  "sha256": "67296737d72a33c86126fd11b8cdb46959e9e64aa6d28b71e04b889e89216815"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/t/twolame-libs-0.3.13-19.red80.x86_64.rpm",
+  "sha256": "a4a9dd0e36a4737d376ebff8a35881f7a2ed57ecda9b2d9dc30d8a5dc5eb6539"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/t/tzdata-2023c-3.red80.noarch.rpm",
+  "sha256": "35356c33036c1682e90241192711814ea70451218f80e732c72a112a0eb94fe3"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/u/uriparser-0.9.8-1.red80.x86_64.rpm",
+  "sha256": "d425cca24b8881cf5ae66545c9b9233e6500741a015bd93f7d12bc6f18a8083e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/u/usbredir-0.14.0-1.red80.x86_64.rpm",
+  "sha256": "b273e8197bfe00d9e96df2635e9db8208dbd7419d5855dc0cb0620ece7afc908"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/u/userspace-rcu-0.13.0-4.red80.x86_64.rpm",
+  "sha256": "5496c4c5974b1adeae0e1deae7ffa03532c7b6d107112bb49c1531750ce68a86"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/u/util-linux-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "ffe5a651865e97c26097216285ebdfd679ec2e9be529117c648c6a3f1efc921a"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/u/util-linux-core-2.38.1-4.red80.x86_64.rpm",
+  "sha256": "995211e22160ec490a8883ba285788e042034756d913f6a574e21f0cc1d6f93c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/v/vamp-plugin-sdk-2.9.0-6.red80.x86_64.rpm",
+  "sha256": "8d0e714b081a71df89f0f2c50148191dda01d6fc7531f16cc41cc68f6b10512b"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/v/vapoursynth-libs-58-3.red80.x86_64.rpm",
+  "sha256": "3017d9118adb5c1a7652109629fb9809e2fa209631d66fe3bb7f6fc2563ff6d8"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/v/vid.stab-1.1.0-22.20201110gitf9166e9.red80.x86_64.rpm",
+  "sha256": "2369bbc66a4b385e349d7cf92eb91a1c6b3f60b94e42ffef9ead5ec4e26a0c1c"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/v/virglrenderer-1.0.1-1.red80.x86_64.rpm",
+  "sha256": "833f04fd16fadfeda63aab860dd0b9486e4b583f938269aed025b46572f79a30"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/v/virtiofsd-1.11.1-1.red80.x86_64.rpm",
+  "sha256": "6554a0d3998340bbb774a8eb931d65c58c85fd82dd1ba73946ae470e9d06a54c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/v/vo-amrwbenc-0.1.3-3.red80.x86_64.rpm",
+  "sha256": "55faaf5b1e5db70e48e7f3bec4d5748da94c1351d103384f4c44a54bf62d9125"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/v/voikko-fi-2.4-6.red80.noarch.rpm",
+  "sha256": "9382d54b2351a5e2ec5afd069caaffc69dcd05a76c00fb00da063b6bc9f9d81e"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/v/vte-profile-0.76.4-1.red80.x86_64.rpm",
+  "sha256": "7df4346746b0944a72a048f8e2d46fb41dd2e3798907106e56abc1be1914e950"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/v/vte291-0.76.4-1.red80.x86_64.rpm",
+  "sha256": "f70c22f5d7e80baf3ca6f96d60b4bcc2b5b31326e6e4064a50c148b773c7f52f"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/v/vulkan-loader-1.3.216.0-2.red80.x86_64.rpm",
+  "sha256": "c0ddb5274b837121cdec65c7cc0f1415e250e5842c49b98d345b6c318277c71a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/w/webkit2gtk4.1-2.44.3-2.red80.x86_64.rpm",
+  "sha256": "a913b8120fb6c777ec6934c874f96b9b0c675af3d1ca0658a683f36557212f55"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/w/webrtc-audio-processing-0.3.1-8.red80.x86_64.rpm",
+  "sha256": "e0a9da6841bfd48e92948bdd11c05b8be040ff37eaf86a328ffbf8df0c28472f"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/w/woff2-1.0.2-14.red80.x86_64.rpm",
+  "sha256": "1b81825f18e2b3c0267ff3daa0916bc7e071efc4e6f76e5e535e8a8c954e4b3e"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/x264-libs-164-1.20231001git31e19f92.red80.x86_64.rpm",
+  "sha256": "50ff954409f44cf9b0ee5d592574e61dd85b21fd082f52bc0a6a70057c58c318"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/x265-libs-3.5-1.red80.x86_64.rpm",
+  "sha256": "35d25a8d4fc7438ebeabc3ea262e4ec7937685c20fcc4c011e75e61c9b9e1fa9"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xcb-util-0.4.0-2.red80.x86_64.rpm",
+  "sha256": "b12fc849e2be7d0a8a4deb10fee1767167e8a71f02651c868a59ae7e8d4fc2ba"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xcb-util-image-0.4.0-19.red80.x86_64.rpm",
+  "sha256": "d842664a53121ad1cc6041a6caea025ec1500b5b37ae1ba47334ff14e4ddc49c"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xcb-util-keysyms-0.4.0-2.red80.x86_64.rpm",
+  "sha256": "dcf3c38d911774ce8bcd7410a26f89ca4635512c57ec8212d4e43df20c26cf04"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xcb-util-renderutil-0.3.9-20.red80.x86_64.rpm",
+  "sha256": "517a3177ec62ffee84339eb8715709b50ae1e8c203262b4511cc3e4134920bab"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xcb-util-wm-0.4.1-9.red80.x86_64.rpm",
+  "sha256": "c240d21a34d552429db60e5d209643301b4513d39c4073f36517421e704fb477"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xdg-dbus-proxy-0.1.5-1.red80.x86_64.rpm",
+  "sha256": "888cc43e959ebcc2be53ed277cb3ee09754767ae8b8af439f68e1117d5b81fb7"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xdg-user-dirs-0.18-1.red80.x86_64.rpm",
+  "sha256": "327d29af20e34feb47606b3070d9830e58173bb3e926e0db5588ba565abb25ab"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/x/xen-libs-4.19.1-1.red80.x86_64.rpm",
+  "sha256": "eb1f4032e3bc426e2f2ad69977f744b5681335cc902a3ae5371d0122fe19cfe5"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/x/xen-licenses-4.19.1-1.red80.x86_64.rpm",
+  "sha256": "8eec07003e575b96ca4327c2cd63804092b67f69d39c1d65898b33e14b9b39d3"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xkeyboard-config-2.42-1.red80.noarch.rpm",
+  "sha256": "46489378a962f2ee6b6bb6c6121274ab8d53d649f2fb7baf76da6d07ded710ff"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xml-common-0.6.3-58.red80.noarch.rpm",
+  "sha256": "35e2cb03975d8eccf8e95bc8d4f1019e3734f3825f3f9bf384540aa035987960"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xprintidle-0.2-6.1.red80.x86_64.rpm",
+  "sha256": "0ce1220748a54aead364c4df070b0548d789d6348dfa9941079a51036023271d"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xprop-1.2.3-4.red80.x86_64.rpm",
+  "sha256": "618cd18de6d98aaa2d22a7412859e151fec2dc2bcf5c4f1d95a369606fb87212"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xvidcore-1.3.7-1.red80.x86_64.rpm",
+  "sha256": "6bb95e566c92a9e2e6145df4f2be0bacd9cb96ffe4c47f3846b053f5d6e76296"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/x/xz-libs-5.2.5-9.red80.x86_64.rpm",
+  "sha256": "166e01f61b7c1f74cf59614be4525755b0984152fefabe6e0afc824ed884f9a1"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/y/yajl-2.1.0-20.red80.x86_64.rpm",
+  "sha256": "598470cba642ea0ff81e030b2691d027c96ca74c280435e72cbe009f293faa8d"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/z/zeromq-4.3.4-3.red80.x86_64.rpm",
+  "sha256": "7bb586110931185a335ca38be2afcd5ce4421184075b70e79dc0b2840f6dbb3a"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/z/zimg-3.0.4-1.red80.x86_64.rpm",
+  "sha256": "1d5a42c7225f84b55c4a8b953bf4b93bc6164883c97e0a6e8bf9ed8d7e7f5fb6"
+ },
+ {
+  "scope": [
+   "admin",
+   "kiosk"
+  ],
+  "rpm": "Packages/z/zlib-1.2.13-1.red80.x86_64.rpm",
+  "sha256": "6583fcea4adfc322d90407d75b8cc4361c9f829d1b4ed2fcc4e9ca39321908f3"
+ },
+ {
+  "scope": [
+   "admin"
+  ],
+  "rpm": "Packages/z/zstd-1.5.7-1.red80.x86_64.rpm",
+  "sha256": "670e326b8b5ce17ed778b0a9fbcb284c916e296fd87db76381418950329f6ec7"
+ },
+ {
+  "scope": [
+   "kiosk"
+  ],
+  "rpm": "Packages/z/zvbi-0.2.44-1.red80.x86_64.rpm",
+  "sha256": "4cfb305e28eda90ef5fbcbfc7fbdd014a258c00c1ec1da728c4a3a08ba89c7be"
+ }
+]

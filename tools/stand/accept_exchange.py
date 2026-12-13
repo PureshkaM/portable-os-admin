@@ -79,7 +79,7 @@ def setup():
     cmd("systemctl", "daemon-reload")
 
 
-def register():
+def register(separate=False):
     owner = lab()
     media = secrets.token_hex(4) + "-" + secrets.token_hex(4)
     seed = owner.admin_authority_secret
@@ -90,17 +90,17 @@ def register():
     revocation_client.publish_state(URL, seed, media, "ok", 1, device_public_key_b64=public,
                                     assignment_public_key_b64=recipient)
     admin = access_client.AccessClient(URL, seed)
-    admin.issue_identity(media, "employee-qa", public, recipient)
+    employee = "qa-independent" if separate else "employee-qa"
+    admin.issue_identity(media, employee, public, recipient)
     admin.allow_vm("root", True)
     admin.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
     cert = x509.load_pem_x509_certificate(Path("/etc/xrdp/cert.pem").read_bytes())
-    targets = [dict(id=key, type="rdp", name=key, host="10.99.0.1", port=3389, user="rdpuser",
+    targets = [dict(id=key, type="rdp", name=key, host="10.99.0.1", port=3389, user=("poa-qa-" + key) if separate else "rdpuser",
                     pin="sha256:" + cert.fingerprint(hashes.SHA256()).hex(), security="tls")
                for key in ("first", "second")]
     admin.set_targets(media, targets, recipient_b64=recipient)
-    (DATA / "source").write_text(json.dumps(admin.sources[media]))
     for target in targets:
-        pair = dict(media=media, employee="employee-qa", resource=target["id"])
+        pair = dict(media=media, employee=employee, resource=target["id"])
         decision = admin.command("decision", **pair, allowed=True)
         admin.command("approve", **pair, decision=decision["revision"], version=1)
     (DATA / "activation").write_text(admin.issue_activation(media))
@@ -110,6 +110,7 @@ def register():
                state=str(DATA/"state.json"), kiosk_user=USER, assignment_owner=revocation_client.public_key_b64(seed),
                events_dir=str(DATA/"events"), descriptor=str(DATA/"descriptor"), renew_seconds=30)
     (DATA / "config.json").write_text(json.dumps(cfg))
+    (DATA / "employee").write_text(employee)
     owner.scrub()
 
 
@@ -140,29 +141,20 @@ def ask(action, **kw):
     return response
 
 
-def second_desktop():
-    """Второй рабочий стол на том же сервере терминалов с отдельным пользователем."""
+def split():
+    """Два независимых тестовых рабочего стола терминального сервера."""
     import datetime
-    password = DATA / "second.pass"
-    if not password.exists():
+    if ROOT.parent != Path("/root") or not ROOT.name.startswith("accept.") or DATA.exists():
+        raise RuntimeError("Нужен чистый каталог опыта")
+    DATA.mkdir(mode=0o700)
+    for name in ("first", "second"):
+        user = "poa-qa-" + name
         cmd("useradd", "--create-home", "--expiredate", str(datetime.date.today()+datetime.timedelta(days=1)),
-            "--shell", "/bin/sh", "poa-desk-qa")
-        password.write_text(secrets.token_urlsafe(24))
-        cmd("chpasswd", input=("poa-desk-qa:" + password.read_text()+"\n").encode())
-    owner = lab()
-    media = json.loads((DATA / "config.json").read_text())["media"]
-    key = serialization.load_pem_private_key((DATA / "assignment.pem").read_bytes(), password=None)
-    recipient = poa_trust.b64(poa_trust.raw_public(key))
-    api = access_client.AccessClient(URL, owner.admin_authority_secret)
-    api.sources[media] = json.loads((DATA / "source").read_text())
-    target = next(t for t in api.get_targets(media, recipient_b64=recipient) if t["id"]=="second")
-    target["user"] = "poa-desk-qa"
-    api.set_targets(media, [target], recipient_b64=recipient)
-    (DATA / "source").write_text(json.dumps(api.sources[media]))
-    pair = dict(media=media, employee="employee-qa",resource="second")
-    decision = api.command("decision", **pair, allowed=True)
-    api.command("approve", **pair, decision=decision["revision"], version=api.sources[media]["versions"]["second"])
-    owner.scrub()
+            "--shell", "/bin/sh", user)
+        password = secrets.token_urlsafe(24)
+        (DATA / (name+".pass")).write_text(password)
+        cmd("chpasswd", input=(user+":"+password+"\n").encode())
+    register(separate=True)
 
 
 def connect(resource):
@@ -193,8 +185,8 @@ def connect(resource):
         raise RuntimeError("VPN не поднялся")
     manual = (ROOT / "tools/stand/README.md").read_text()
     password = re.search(r"`rdpuser` / `([^`]+)`", manual).group(1)
-    if response["target"].get("user") == "poa-desk-qa":
-        password = (DATA/"second.pass").read_text()
+    if response["target"].get("user") == "poa-qa-" + resource and resource in ("first","second"):
+        password = (DATA/(resource+".pass")).read_text()
     assert ask("start", generation=response["generation"], display=DISPLAY, password=password)["started"]
     time.sleep(4)
     status = ask("status")
@@ -210,8 +202,8 @@ if __name__ == "__main__":
         setup()
     elif action == "register":
         register()
-    elif action == "second":
-        second_desktop()
+    elif action == "split":
+        split()
     elif action == "service":
         service()
     elif action == "connect":

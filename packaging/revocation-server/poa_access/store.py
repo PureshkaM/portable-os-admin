@@ -24,6 +24,8 @@ SCHEMA = (
     "ALTER TABLE media ADD COLUMN assignment_key TEXT",
 )
 TABLES = authority.SCHEMA + (
+    "CREATE TABLE IF NOT EXISTS history_anchor (id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,"
+    " serial INTEGER NOT NULL,digest TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS release_keys (signer TEXT, key_id TEXT, PRIMARY KEY(signer,key_id))",
     "CREATE TABLE IF NOT EXISTS retired_signers (signer TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS decision_holds (employee TEXT,resource TEXT, PRIMARY KEY(employee,resource))",
@@ -91,9 +93,10 @@ ROOT_GROUP = "root"
 
 
 class Store:
-    def __init__(self, path, role: str | None = None) -> None:
+    def __init__(self, path, role: str | None = None, *, history=None) -> None:
         self.path = path
         self.database = Database(path, role)
+        self.database.history = history
         with self.tx() as db:
             present = db.columns("media")
             if not present:

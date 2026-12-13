@@ -14,7 +14,7 @@ from .migrate import TABLES
 from .store import Store
 
 CONTEXT = b"access checkpoint 1"
-VOLATILE = {"nonces", "nonces3"}
+VOLATILE = {"nonces", "nonces3", "history_anchor"}
 
 
 def _encode(value):
@@ -58,7 +58,7 @@ def checkpoint(store, signer, key, destination, previous=""):
     return hashlib.sha256(raw).hexdigest()
 
 
-def restore(files, expected_head, key, trusted, signer, empty_database):
+def verified(files, expected_head, key, trusted):
     """Только для изолированной БД. Источник доверия и последний хеш задаются вне копии."""
     digest = ""
     if not files or not expected_head:
@@ -74,6 +74,17 @@ def restore(files, expected_head, key, trusted, signer, empty_database):
         digest = hashlib.sha256(raw).hexdigest()
     if not secrets.compare_digest(expected_head, digest):
         raise ValueError("Не подтверждена актуальность")
+    return data["tables"]
+
+
+def restore(files, expected_head, key, trusted, signer, empty_database):
+    tables = verified(files, expected_head, key, trusted)
+    return materialize(tables, expected_head, trusted, signer, empty_database)
+
+
+def materialize(tables, digest, trusted, signer, empty_database):
+    if set(tables) != set(TABLES) - VOLATILE:
+        raise ValueError("Неполный состав восстановления")
     actor = _identity(signer)
     trusted[actor].verify(signer.sign(CONTEXT + digest.encode()), CONTEXT + digest.encode())
     store = Store(empty_database)
@@ -84,9 +95,10 @@ def restore(files, expected_head, key, trusted, signer, empty_database):
         if db.execute("SELECT 1 FROM groups WHERE id<>'root'").fetchone():
             raise ValueError("БД уже используется")
         db.execute("DELETE FROM groups")
-        for table, rows in data["tables"].items():
+        for table, rows in tables.items():
             valid = db.columns(table)
-            for row in rows:
+            for source in rows:
+                row = dict(source)
                 if table == "device_events" and not db.postgres:
                     row.pop("id", None)
                 if set(row) - set(valid):

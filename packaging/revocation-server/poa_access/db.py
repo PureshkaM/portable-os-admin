@@ -132,6 +132,7 @@ class Database:
     """`postgresql://…` -- PostgreSQL; иначе -- путь к файлу sqlite."""
 
     def __init__(self, target, role: str | None = None) -> None:
+        self.history = None
         self.target = str(target)
         self.postgres = self.target.startswith(("postgresql://", "postgres://"))
         #: Роль, от имени которой работать после входа (`SET ROLE`): перенос
@@ -153,6 +154,17 @@ class Database:
 
     @contextlib.contextmanager
     def tx(self):
+        if self.history is not None:
+            with self.history.transaction(self) as db:
+                yield db
+            return
+        with self._transaction() as db:
+            if db.columns("history_anchor") and db.execute("SELECT 1 FROM history_anchor").fetchone():
+                raise RuntimeError("Требуется независимая история состояния")
+            yield db
+
+    @contextlib.contextmanager
+    def _transaction(self):
         """Транзакция с блокировкой записи с первой же команды."""
         if self.postgres:
             import psycopg2

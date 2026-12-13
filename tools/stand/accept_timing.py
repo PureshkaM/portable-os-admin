@@ -21,7 +21,7 @@ def last_server(kind):
 
 
 def test(mode):
-    if mode not in ("revocation", "offline"):
+    if mode not in ("revocation", "offline", "delay"):
         raise ValueError(mode)
     online = mode == "revocation"
     limit = 60 if online else 300
@@ -49,9 +49,14 @@ def test(mode):
             raise RuntimeError("Начало рабочего обмена или выдача не подтверждены")
         print("exchange verified", now(), flush=True)
         if online:
-            admin.command("decision", employee="employee-qa", resource="first", media=info["media"], allowed=False)
+            employee = (DATA/"employee").read_text() if (DATA/"employee").exists() else "employee-qa"
+            admin.command("decision", employee=employee, resource="first", media=info["media"], allowed=False)
             begin, origin = last_server("commit decision")
             assert origin > before
+        elif mode == "delay":
+            Path("hold-renew").touch(exist_ok=False)
+            begin, origin = last_server("issued")
+            assert admin.overview()["groups"]
         else:
             sp.run(nft+["add", "table", "inet", "accept_loss"], check=True)
             drop = True
@@ -67,6 +72,11 @@ def test(mode):
                 print("noticed closed", closed, flush=True)
             time.sleep(.25)
         assert closed is not None
+        received = ask("status").get("decision_received")
+        if mode == "delay":
+            assert admin.overview()["groups"]
+            assert any(r.startswith("delayed renewal ") and float(r.split()[-1]) > origin
+                       for r in Path("server.log").read_text().splitlines())
         if not online:
             assert last_server("issued")[1] == origin
         clicks = [t for t in records("target.log", "key") if t >= before]
@@ -86,12 +96,14 @@ def test(mode):
                 points.append([t, any(t-1 < x <= t for x in successes)])
             samples[direction] = points
         result = measure(samples, origin=origin, error=origin-begin+.01, step=1, limit=limit)
-        data = {"origin_type":origin_type, origin_type:origin, "error":origin-begin+.01, "step":1,
+        data = {"received":received, "origin_type":origin_type, origin_type:origin, "error":origin-begin+.01, "step":1,
                 "samples":samples, "client_observed_closed":closed, "last_input":clicks[-1],
                 "last_frame":frames[-1], "result":result}
         (DATA / (mode + ".json")).write_text(json.dumps(data,ensure_ascii=False,indent=2))
         print(json.dumps(result,ensure_ascii=False), flush=True)
     finally:
+        if mode == "delay":
+            Path("hold-renew").unlink(missing_ok=True)
         if drop:
             sp.run(nft + ["delete", "table", "inet", "accept_loss"], check=True)
         observer.terminate()

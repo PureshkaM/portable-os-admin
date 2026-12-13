@@ -17,6 +17,7 @@ import secrets
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import pytest
 from cryptography import x509
@@ -902,3 +903,86 @@ def test_lock_request_needs_exact_reply_and_does_not_accept_wrong_generation(tmp
         assert resource_lock.request(pathlib.Path("."), employee="opaque", media=MEDIA,
                                      resource="alpha", generation=8) == "unconfirmed"
         thread.join(3)
+
+
+def test_continuous_recovery_from_old_copy_does_not_restore_access(server, device, tmp_path):
+    from poa_access import checkpoint, history
+    from poa_access.db import Database
+    from poa_access.store import Store
+    store = server.handler.store
+    folder = tmp_path / "independent"
+    folder.mkdir(mode=0o700)
+    key, second_key = secrets.token_bytes(32), secrets.token_bytes(32)
+    ledger = history.History(folder, second_key)
+    old = tmp_path / "old.aes"
+    trusted = server.handler.admins
+    configure_workplaces(server)
+    device.login()
+    base = checkpoint.checkpoint(store, server.admin, key, old)
+    ledger.initialize(store, [old], base, key, trusted)
+    server.handler.db.database.history = ledger
+    before = ledger.token()
+    assert server.admin_cmd("targets", media=MEDIA, targets=[])[0] == 200
+    assert device.post("/v3/events", {"catalog":1, "events":[{"seq":1, "t":2, "code":"E01"}]})[1]["acked"] == 1
+    device.login()
+    with store.tx() as db:
+        last_step = Store.access(db, MEDIA)["last_step"]
+        counter = db.execute("SELECT counter FROM admin_counters WHERE key_id=?", (server.admin_id,)).fetchone()[0]
+        events = db.execute("SELECT count(*) FROM device_events").fetchone()[0]
+        count = db.execute("SELECT count(*) FROM server_log").fetchone()[0]
+    latest = ledger.token()
+    assert latest != before
+    with pytest.raises(RuntimeError):
+        with Database(server.db_path).tx():
+            pytest.fail("unprotected database")
+    with pytest.raises(history.HistoryError):
+        ledger.reconcile([old], base, key, trusted, server.admin, tmp_path/"bad", before)
+    # Отсутствие звена блокирует все старые обслуживающие узлы.
+    lost = next(folder.glob("*.sealed"))
+    raw = lost.read_bytes()
+    lost.unlink()
+    with pytest.raises(FileNotFoundError):
+        with store.tx():
+            pytest.fail("gap must block live access")
+    with pytest.raises(FileNotFoundError):
+        ledger.reconcile([old], base, key, trusted, server.admin, tmp_path/"bad", latest)
+    with pytest.raises(history.HistoryError):
+        with store.tx():
+            pytest.fail("service must be paused")
+    lost.write_bytes(raw)
+    start = time.monotonic()
+    with recovery_destination(tmp_path) as destination:
+        recovered = ledger.reconcile([old], base, key, trusted, server.admin, destination, latest)
+        with pytest.raises(history.HistoryError):
+            with recovered.tx():
+                pytest.fail("not resumed")
+        ledger.resume(recovered.database, trusted, server.admin)
+        with pytest.raises(history.HistoryError):
+            with store.tx():
+                pytest.fail("old node")
+        server.handler.store = Store(destination, history=ledger)
+        server.handler.db = srv.Database(destination, history=ledger)
+        with recovered.tx() as db:
+            assert Store.access(db, MEDIA)["last_step"] == last_step
+            assert not db.execute("SELECT 1 FROM targets").fetchone()
+            assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+            assert db.execute("SELECT count(*) FROM device_events").fetchone()[0] == events
+            assert db.execute("SELECT count(*) FROM server_log").fetchone()[0] >= count
+            assert not Store.advance_counter(db, server.admin_id, counter)
+        assert device.post("/v3/session", {"totp":device.code(),"link":device.link,"status":{}})[0] == 401
+        server.counter = counter
+        configure_workplaces(server)
+        device.choose(device.login()["grant"])
+        print("first fresh grant after recovery", time.monotonic() - start)
+
+
+@contextmanager
+def recovery_destination(tmp_path):
+    root = tmp_path / "recovery"
+    root.mkdir(exist_ok=True)
+    path, drop = _database(root)
+    try:
+        yield path
+    finally:
+        if drop:
+            drop()

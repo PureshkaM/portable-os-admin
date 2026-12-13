@@ -52,7 +52,11 @@ def run():
     key = revocation_client.signing_key(owner.admin_authority_secret).public_key()
     key_id = srv.fingerprint(key)
     db = STATE / "stand.sqlite"
-    store = MeasuredStore(db)
+    history = None
+    if (ROOT/"live-key").is_file():
+        from poa_access.history import History
+        history = History(ROOT/"independent", (ROOT/"live-key").read_bytes())
+    store = MeasuredStore(db, history=history)
     with store.tx() as conn:
         if not conn.execute("SELECT 1 FROM permissions").fetchone():
             srv.authority.configure(conn, key_id, ["chief", "system", "media", "assign", "reader"], ["*"], ["*"])
@@ -71,10 +75,17 @@ def run():
     srv.v3.signed_grant = measure_grant
 
     class Handler(srv.Handler):
+        def do_POST(self):
+            if self.path == "/v3/session/renew" and (ROOT/"hold-renew").exists():
+                print("delayed renewal", clock(), flush=True)
+                # Сервер доступен, а запрос продления ожидает обработки дольше срока допуска.
+                time.sleep(310)
+            super().do_POST()
+
         def log_message(self, fmt, *args):
             print("%.6f" % time.clock_gettime(time.CLOCK_BOOTTIME), fmt % args, flush=True)
 
-    Handler.db, Handler.store = srv.Database(db), store
+    Handler.db, Handler.store = srv.Database(db, history=history), store
     Handler.admins = {key_id: key}
     Handler.admins_dir = STATE / "admins"
     Handler.state_dir = STATE
