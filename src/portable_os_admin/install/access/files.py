@@ -29,7 +29,7 @@ SERVICE_PATH = f"etc/systemd/system/{SERVICE_NAME}"
 VPN_UNIT_PATH = "etc/systemd/system/poa-vpn@.service"
 UPDATE_UNIT_PATH = "etc/systemd/system/poa-image-update.service"
 AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
-RUNTIME_FILES = ("poa_wifi.py", "poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
+RUNTIME_FILES = ("poa_program.py", "poa_wifi.py", "poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
                  "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
                  "poa_assignment.py", "poa_openvpn.py", "poa_routes.py", "poa_rudesktop.py")
@@ -158,6 +158,10 @@ def image_files(config: InstallConfig) -> dict[str, tuple[str, int | None]]:
         f"{RUNTIME_DIR}/{name}": ((RUNTIME_SOURCE / name).read_text(encoding="utf-8"), 0o755)
         for name in RUNTIME_FILES
     }
+    if config.programs:
+        from .runtime import poa_program
+        poa_program.validate(config.programs, config.packages)
+        files[f"{RUNTIME_DIR}/programs.json"] = (json.dumps(config.programs), 0o444)
     files[SERVICE_PATH] = (service_unit(), 0o644)
     files["etc/systemd/system/sleep.target.d/poa-access.conf"] = (
         "[Unit]\nRequires=poa-access-sleep.service\nAfter=poa-access-sleep.service\n", 0o644)

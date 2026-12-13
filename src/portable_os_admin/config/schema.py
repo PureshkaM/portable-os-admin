@@ -32,6 +32,7 @@ FIELD_LABELS = {
     "target_os": "Целевая ОС",
     "release": "Релиз",
     "mirror": "Зеркало репозитория",
+    "programs": "Поведение программ",
     "network_packages": "Пакеты и обновления из сети при сборке",
     "arch": "Архитектура носителя",
     "profile": "Режим системы",
@@ -660,6 +661,7 @@ class InstallConfig:
     #: Сетевой репозиторий может дополнять ISO при стендовой сборке.
     #: По умолчанию пакеты берутся из установочного образа РЕД ОС.
     network_packages: bool = False
+    programs: list[dict] = field(default_factory=list)
     # CPU architecture of the *target* system. Empty means "same as the machine
     # running the installer", which is the only combination that works without
     # extra tooling: dnf populates a foreign-architecture root only

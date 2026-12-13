@@ -265,6 +265,8 @@ class TargetDialog(tk.Toplevel):
         target = target or {"type": "rdp", "port": 3389}
         self.vars = {key: tk.StringVar(value=str(target.get(key, ""))) for key in
                      ("id", "name", "type", "host", "port", "user", "domain", "pin")}
+        self.programs = list(getattr(getattr(parent, "record", None), "program_refs", []))
+        self.program = tk.StringVar(value=target.get("program", "Штатный"))
         self.smartcard = tk.BooleanVar(value=bool(target.get("smartcard")))
         self.tls_only = tk.BooleanVar(value=target.get("security") == "tls")
         self.openvpn = target.get("openvpn")
@@ -300,6 +302,9 @@ class TargetDialog(tk.Toplevel):
         ttk.Checkbutton(self.rdp_options, text="Вход по смарт-карте", variable=self.smartcard).pack(anchor="w")
         ttk.Checkbutton(self.rdp_options, text="RDP без NLA (сервер xrdp)", variable=self.tls_only).pack(anchor="w")
 
+        if self.programs:
+            ttk.Combobox(self.rdp_options, textvariable=self.program, state="readonly",
+                         values=["Штатный", *self.programs], width=26).pack(anchor="w")
         if allow_openvpn:
             self.direct_fields = ttk.Frame(form)
             initial_server = "" if target["type"] == "rudesktop" else PUBLIC_RUDESKTOP
@@ -438,6 +443,11 @@ class TargetDialog(tk.Toplevel):
             self.error.configure(text=str(exc))
             return
         values["port"] = int(values["port"])
+        if values["type"] == "rdp" and getattr(self, "programs", None) and self.program.get() != "Штатный":
+            if self.program.get() not in self.programs:
+                self.error.configure(text="Профиля программы нет на носителе.")
+                return
+            values["program"] = self.program.get()
         values["smartcard"] = self.smartcard.get()
         values["security"] = "tls" if self.tls_only.get() and values["type"] == "rdp" else "nla"
         if self.route.get() == ROUTES[EXTERNAL_OPENVPN]:

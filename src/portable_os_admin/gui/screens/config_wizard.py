@@ -840,8 +840,6 @@ class ConfigWizardFrame(WizardFrame):
         self._image_facts = facts
         if facts.launchers:
             self._package_launchers = facts.launchers
-            if hasattr(self, "launcher_box"):
-                self._refresh_launchers()
         info = facts.info
         if info is not None:
             # Семейство и выпуск образ знает точнее любого списка в коде.
@@ -1085,44 +1083,25 @@ class ConfigWizardFrame(WizardFrame):
         inner = ttk.Frame(self.kiosk_frame)
         inner.pack(fill="both", expand=True)
 
-        ttk.Label(
-            inner,
-            text="Доступно пользователю ровно то, что установлено пакетами на шаге 5. "
-            "Здесь можно снять лишние запускатели: один пакет нередко ставит несколько.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
-
-        # Галочки, а не список имён.
-        #
-        # До 02.09.2026 здесь вводились имена desktop-записей руками, и ошибку
-        # это давало неотличимую от исправной настройки: прогон того же дня
-        # разрешил «atril», пакета с ним не поставил, и меню оказалось пустым.
-        # Теперь список приходит из пакетов, а рукам оставлено обратное
-        # действие -- снять лишнее.
-        self.launcher_vars: dict[str, tk.BooleanVar] = {}
-        self.launcher_box = ttk.Frame(inner)
-        self.launcher_box.pack(fill="both", expand=True, pady=(0, theme.SPACE_SM))
-
-        list_actions = ttk.Frame(inner)
-        list_actions.pack(fill="x", pady=(0, theme.SPACE_SM))
-
-        self._refresh_launchers()
+        from .program_editor import ProgramEditor
+        def summary():
+            self.program_label.configure(text=", ".join(p["name"] for p in self.config.programs)
+                                         or "Штатные клиенты")
+        row = ttk.Frame(inner)
+        row.pack(fill="x", pady=8)
+        ttk.Button(row, text="Поведение программы", command=lambda: ProgramEditor(
+            self, self.config, summary)).pack(side="left")
+        self.program_label = ttk.Label(row, style="Hint.TLabel", wraplength=theme.TEXT_WRAP)
+        self.program_label.pack(side="left", padx=8)
+        summary()
 
         options = ttk.Frame(inner)
         options.pack(fill="x", pady=(theme.SPACE_SM, 0))
-        self.autostart_var = tk.StringVar(value=kiosk.autostart_app)
         self.blank_var = tk.StringVar(value=str(kiosk.screen_blank_minutes))
         self.allow_media_var = tk.BooleanVar(value=kiosk.allow_removable_media)
         self.firejail_var = tk.BooleanVar(value=kiosk.firejail)
         self.firejail_opts_var = tk.StringVar(value=kiosk.firejail_options)
         blank_row = 0
-        if self.expert_mode:
-            add_field(
-                options, 0, "Запускать при входе:", self.autostart_var, width=26,
-                hint="Необязательно. Имя запускателя, который не снят выше.",
-            )
-            blank_row = 2
         add_field(
             options,
             blank_row,
@@ -1212,56 +1191,6 @@ class ConfigWizardFrame(WizardFrame):
             wraplength=theme.TEXT_WRAP,
         ).pack(anchor="w", padx=(theme.SPACE_LG, 0))
 
-    def _refresh_launchers(self) -> None:
-        """Перерисовывает галочки по выбранным пакетам.
-
-        Источник -- каталог образа: он единственный не устареет вместе с
-        дистрибутивом. Для Debian состав пакета из установочного DVD узнать
-        нельзя вовсе -- файла `Contents` там нет, -- и об этом сказано прямо,
-        а не изображено пустым списком: администратор увидит найденные
-        запускатели в журнале установки и сможет снять лишние следующей
-        сборкой.
-        """
-        for child in self.launcher_box.winfo_children():
-            child.destroy()
-        self.launcher_vars = {}
-
-        packages = list(self.config.packages)
-        if not packages:
-            ttk.Label(
-                self.launcher_box,
-                text="Пакеты не выбраны: вернитесь на шаг «Пакеты для предустановки». "
-                "Без них пользователю нечего будет запустить.",
-                style="Hint.TLabel",
-                wraplength=theme.TEXT_WRAP,
-            ).pack(anchor="w")
-            return
-
-        known = getattr(self, "_package_launchers", {}) or {}
-        hidden = set(self.config.kiosk.hidden_launchers)
-        shown = 0
-        for package in packages:
-            for name in known.get(package, ()):
-                variable = tk.BooleanVar(value=name not in hidden)
-                self.launcher_vars[name] = variable
-                ttk.Checkbutton(
-                    self.launcher_box,
-                    text=f"{name}  —  из пакета {package}",
-                    variable=variable,
-                ).pack(anchor="w")
-                shown += 1
-        if shown:
-            return
-
-        ttk.Label(
-            self.launcher_box,
-            text="Какие запускатели принесут эти пакеты, станет видно при сборке: "
-            "для Debian состав пакета из установочного образа не читается "
-            "(файла Contents на DVD нет). Установка перечислит найденное в журнале.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w")
-
     def _save_step_profile(self) -> None:
         self.config.profile = "kiosk"
         self.config.remote_access.enabled = False
@@ -1269,10 +1198,7 @@ class ConfigWizardFrame(WizardFrame):
         kiosk.enabled = True
         # Среда одна -- MATE (KDE упразднён 01.10.2026), выбирать нечего.
         kiosk.desktop_environment = "mate"
-        kiosk.hidden_launchers = sorted(
-            name for name, variable in self.launcher_vars.items() if not variable.get()
-        )
-        kiosk.autostart_app = self.autostart_var.get().strip()
+        kiosk.autostart_app = ""
         kiosk.allow_shutdown = self.allow_shutdown_var.get()
         kiosk.allowed_settings = sorted(
             key for key, variable in self.settings_vars.items() if variable.get()

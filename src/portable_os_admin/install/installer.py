@@ -336,7 +336,10 @@ class OSInstaller:
         строкой без владельца, хотя записи заводит такие же. Теперь поля
         берутся из одного объекта, и забыть их в одном из путей нечем.
         """
+        from .access.runtime.poa_program import reference
         media_record = MediaRecord(
+            program_refs=[reference(p) for p in config.programs],
+            installed_clients=list(config.packages),
             media_id=identity.media_id,
             luks_uuid=identity.layout.luks_uuid,
             label=device.model or device.path,
@@ -1376,6 +1379,13 @@ class OSInstaller:
         # расширенных атрибутах, которые сохраняют и squashfs, и копирование,
         # поэтому каждый носитель получает их вместе с системой. Без них
         # система замирает при первой загрузке, не дойдя до служебных ФС.
+        if config.programs and not dry_run:
+            from .access.runtime.poa_program import validate
+            for profile in validate(config.programs, config.packages):
+                path = "/usr/bin/" + profile["binary"]
+                owner = run(["rpm", "--root", root, "-qf", "--qf", "%{NAME}", path])
+                if owner.stdout.strip() != profile["package"] or not os.access(root + path, os.X_OK):
+                    raise InstallError("Программа отсутствует или не принадлежит выбранному пакету.")
         relabel = backend.relabel_commands(root)
         if relabel:
             self._progress.step("Расстановка меток безопасности")

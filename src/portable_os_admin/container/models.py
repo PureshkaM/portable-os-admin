@@ -107,6 +107,8 @@ class MediaRecord:
     #: Открытый ключ X25519 для назначений. Пусто у носителей прежних выпусков.
     assignment_public_key_b64: str = ""
     employee_id: str = ""
+    program_refs: list[str] = field(default_factory=list)
+    installed_clients: list[str] = field(default_factory=list)
     assignment_source: dict = field(default_factory=dict)
 
     @property

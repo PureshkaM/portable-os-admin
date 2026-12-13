@@ -308,6 +308,8 @@ class Service:
             raise poa_client.AccessError(401, "session_expired")
         if self.entry and not self.disconnect()["authenticated"]:
             raise poa_client.AccessError(401, "session_expired")
+        if getattr(self, "_dirty", False) or getattr(self, "_cleaning", False):
+            raise poa_client.AccessError(409, "program_failed")
         entry = next((e for e in self.catalog["targets"] if e["id"] == target_id), None)
         if entry is None:
             raise poa_client.AccessError(403, "unknown_target")
@@ -321,7 +323,14 @@ class Service:
             # Параметры из подписанного ответа проверяются до открытия сети.
             self.session_id = os.urandom(6).hex()
             config = route.prepare(self, grant, key_pem)
-            poa_launch.client_command(grant["target"])
+            if "program" in grant["target"]:
+                import poa_program
+                try:
+                    grant["_program"] = poa_program.resolve(grant["target"])
+                except (ValueError, KeyError, OSError):
+                    raise poa_client.AccessError(409, "program_missing") from None
+            else:
+                poa_launch.client_command(grant["target"])
             self.entry, self.grant = entry, grant
             self.catalog["targets"] = grant["targets"]
             self._apply_grant(grant, token)
@@ -340,7 +349,10 @@ class Service:
             self._invalidate("selection_failed")
             raise
         self.work_result = self.last_error = ""
-        return {"target": {k: grant["target"].get(k, "") for k in ("id", "name", "type", "user", "domain")},
+        visible = {k: grant["target"].get(k, "") for k in ("id", "name", "type", "user", "domain")}
+        if "_program" in grant:
+            visible["type"] = "program"
+        return {"target": visible,
                 "generation": self.generation}
 
     @property
@@ -498,7 +510,19 @@ class Service:
         if self.grant.get("work_addresses"):
             field = "host" if target["type"] == "rdp" else "_address"
             target = {**target, field: self.grant["work_addresses"][0]}
-        argv, needs_password = poa_launch.client_command(target)
+        profile = self.grant.get("_program")
+        if profile:
+            import poa_program
+            if getattr(self, "_preparing", False):
+                raise poa_client.AccessError(409, "selection_changed")
+            self._preparing = True
+            try:
+                self._actions("prepare", self.grant)
+            finally:
+                self._preparing = False
+            argv, needs_password = ["/usr/bin/" + profile["binary"]], False
+        else:
+            argv, needs_password = poa_launch.client_command(target)
         unit = f"poa-work-{self.session_id}"
         command = ["systemd-run", "--collect", "--wait",
                    "--service-type=exec", f"--unit={unit}", f"--uid={account.pw_uid}",
@@ -520,6 +544,11 @@ class Service:
                 channel.bind("\0" + name)
                 channel.listen(4)
                 argv = ["/usr/bin/python3", "-I", poa_launch.__file__, name, *argv]
+            elif profile:
+                command.extend(["-p", "PrivateTmp=yes", "-p", "KillMode=control-group",
+                                "-p", "ProtectSystem=strict", "-p", "InaccessiblePaths=/etc/poa /var/lib/poa",
+                                "-p", "TemporaryFileSystem=/run/poa-client:mode=0700,uid=" + str(account.pw_uid),
+                                "--setenv=HOME=/run/poa-client", "--setenv=POA_TARGET_JSON=" + poa_program.context(target)])
             elif target["type"] == "rudesktop":
                 command.extend(poa_rudesktop.work_options(target["server"], account.pw_uid))
                 argv = ["/usr/bin/python3", "-I", poa_rudesktop.__file__, "--operator", target["server"],
@@ -536,6 +565,8 @@ class Service:
                 channel.close()
             raise
         self.work_process = proc
+        if profile:
+            self._actions("ready", self.grant)
         self.debug("started")
         self._event("W01")
 
@@ -596,7 +627,36 @@ class Service:
                         connection.sendall(password.encode("utf-8") + b"\n")
                 return
 
+    def _actions(self, stage, grant):
+        import poa_program
+        def active():
+            return (self.grant is grant and not self._revoked()
+                    and poa_client.boottime() < grant["_deadline"])
+        try:
+            self.lock.release()
+            try:
+                poa_program.execute(grant["_program"], stage, grant["target"], active, self.debug)
+            finally:
+                self.lock.acquire()
+            self.enforce()
+            if not active() or stage == "ready" and self.work_process.poll() is not None:
+                raise ValueError
+        except (ValueError, OSError, subprocess.SubprocessError):
+            if self.grant is grant:
+                self.disconnect()
+            raise poa_client.AccessError(409, "program_failed") from None
+
+    def _cleanup_program(self, previous):
+        import poa_program
+        try:
+            poa_program.execute(previous["_program"], "cleanup", previous["target"], lambda: True, self.debug)
+        except Exception:
+            self._dirty = True
+        finally:
+            self._cleaning = False
+
     def _close_local(self) -> None:
+        previous = self.grant
         try:
             if self.firewall:
                 self.firewall.close_session()
@@ -611,6 +671,9 @@ class Service:
                 if route:
                     route.stop(self)
                 self.session_id = ""
+            if previous and previous.get("_program"):
+                self._cleaning = True
+                threading.Thread(target=self._cleanup_program, args=(previous,), daemon=True).start()
 
     def _invalidate(self, reason: str) -> None:
         active = self.entry

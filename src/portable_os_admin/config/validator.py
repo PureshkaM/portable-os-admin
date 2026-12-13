@@ -98,6 +98,11 @@ class BuiltinConfigValidator:
     def validate(self, config: InstallConfig) -> ValidationResult:
         errors: list[str] = []
 
+        from ..install.access.runtime.poa_program import validate
+        try:
+            validate(config.programs, config.packages)
+        except ValueError as exc:
+            errors.append(str(exc))
         if config.target_os not in supported_target_os():
             errors.append(
                 f"неподдерживаемая целевая ОС: {config.target_os!r} "

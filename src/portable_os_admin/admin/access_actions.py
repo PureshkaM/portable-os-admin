@@ -39,6 +39,13 @@ def set_targets(container, media_id: str, targets: list[dict]) -> int:
     record = _require_media_service(container, media_id)
     if any(target.get("type") not in ("rdp", "vnc", "rudesktop") for target in targets):
         raise AccessActionError("Носителю можно назначить только графическое рабочее место.")
+    if record:
+        for target in targets:
+            if target.get("program") and target["program"] not in record.program_refs:
+                raise AccessActionError("Профиль отсутствует на носителе.")
+            if target["type"] == "rudesktop" and not any(
+                    name.lower().startswith("rudesktop") for name in record.installed_clients):
+                raise AccessActionError("Установка RuDesktop на этом носителе не подтверждена.")
     recipient_b64 = record.assignment_public_key_b64 if record is not None else ""
     count = client(container).set_targets(media_id, targets, recipient_b64=recipient_b64)
     container.record_event("access_targets", media_id, f"рабочих мест: {count}")

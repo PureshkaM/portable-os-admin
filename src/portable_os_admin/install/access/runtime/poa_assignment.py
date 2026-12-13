@@ -115,6 +115,12 @@ def checked_target(target):
                 spec["type"] == "rdp" and not re.fullmatch(r"sha256:[a-f0-9]{64}", spec["pin"])):
         raise AssignmentError("bad_target")
     spec.update(port=port, smartcard=smartcard, security=security)
+    if "program" in target:
+        ref = target["program"]
+        if (not isinstance(ref, str) or not re.fullmatch(r"[a-zA-Z0-9_.+-]{1,63}@[a-zA-Z0-9_.+-]{1,63}#[a-f0-9]{64}", ref)
+                or spec["type"] != "rdp" or spec["smartcard"]):
+            raise AssignmentError("bad_program")
+        spec["program"] = ref
     if "openvpn" in target:
         try:
             spec["transport"] = EXTERNAL_OPENVPN
