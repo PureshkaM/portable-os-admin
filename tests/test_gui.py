@@ -53,9 +53,8 @@ def _pump(app, condition, timeout=20.0, interval=0.05):
 
 
 @pytest.mark.skipif(not using_gtk(), reason="GTK entry and button signals")
-def test_gtk_password_fields_and_button_create_a_container(gui_app, tmp_path):
+def test_gtk_password_fields_and_button_create_a_container(gui_app, tmp_path, monkeypatch):
     from gi.repository import Gtk
-    from portable_os_admin.gui.screens.startup import MODE_CREATE
 
     def descendants(widget):
         for child in widget.winfo_children():
@@ -64,7 +63,9 @@ def test_gtk_password_fields_and_button_create_a_container(gui_app, tmp_path):
 
     startup = gui_app._current_frame
     destination = tmp_path / "new.container"
-    startup._chosen(str(destination), MODE_CREATE)
+    monkeypatch.setattr(Gtk.FileChooserDialog, "run", lambda self: Gtk.ResponseType.ACCEPT)
+    monkeypatch.setattr(Gtk.FileChooserDialog, "get_filename", lambda self: str(destination))
+    startup.create_btn.widget.emit("clicked")
     gui_app.update()
     masked_entries = [
         item.widget for item in descendants(startup)

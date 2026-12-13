@@ -47,7 +47,7 @@ def showerror(title, message, *, parent=None):
 
 
 def _choose(action, *, parent=None, title="", filetypes=(), initialdir=None, initialfile=None,
-            defaultextension="", multiple=False):
+            defaultextension="", multiple=False, confirmoverwrite=True):
     window = _parent_window(parent)
     dialog = Gtk.FileChooserDialog(title=title, transient_for=window, action=action)
     dialog.set_modal(True)
@@ -80,7 +80,7 @@ def _choose(action, *, parent=None, title="", filetypes=(), initialdir=None, ini
                 if defaultextension and not os.path.splitext(path)[1]:
                     path += defaultextension if defaultextension.startswith(".") else "." + defaultextension
                 # Проверяется окончательное имя, включая расширение из параметров диалога.
-                if os.path.lexists(path) and not askyesno(
+                if confirmoverwrite and os.path.lexists(path) and not askyesno(
                     "Заменить файл?", f"Файл «{os.path.basename(path)}» уже существует.",
                     parent=dialog, icon="warning",
                 ):
