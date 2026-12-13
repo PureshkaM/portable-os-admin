@@ -43,6 +43,11 @@ class ConnectWindow(Gtk.Window):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         outer.pack_start(self.update_label, False, False, 0)
         outer.pack_start(self.stack, True, True, 0)
+        self.controls = Gtk.Box(spacing=10, margin=12)
+        self.exit_button = Gtk.Button(label="Выйти")
+        self.exit_button.connect("clicked", self._logout)
+        self.controls.pack_end(self.exit_button, False, False, 0)
+        outer.pack_end(self.controls, False, False, 0)
         self.add(outer)
         self.generation = None
         self.working = False
@@ -150,8 +155,35 @@ class ConnectWindow(Gtk.Window):
             self.stack.set_visible_child_name("totp" if status.get("activated") else "activate")
         return True
 
+    def _logout(self, *_):
+        self.working = False
+        self.targets = []
+        self.qr_modules = None
+        self.totp_entry.set_text("")
+        self.code_entry.set_text("")
+        self.stack.set_visible_child_name("busy")
+        self.busy_label.set_text("Закрываем доступ…")
+
+        def done(reply):
+            self.totp_error.set_text("Выход подтверждён." if reply.get("confirmed") else
+                                     "Локальный доступ закрыт. Сервер не подтвердил выход." if reply.get("local")
+                                     else "Служба не подтвердила закрытие. Выключите компьютер.")
+            self.stack.set_visible_child_name("totp")
+        self._background({"cmd": "logout"}, done)
+
     def _poll_update(self) -> bool:
-        status = poa_launch.ask({"cmd": "status"}, timeout=5)
+        request = {"cmd": "status"}
+        try:
+            request["idle_ms"] = int(subprocess.check_output(["/usr/bin/xprintidle"], timeout=1))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+        status = poa_launch.ask(request, timeout=5)
+        if status.get("reason") == "idle" and not status.get("authenticated") and (
+                self.working or self.stack.get_visible_child_name() in ("targets", "again", "rudesktop")):
+            self.working = False
+            self.show_all()
+            self.totp_error.set_text("Доступ закрыт из-за бездействия. Войдите снова.")
+            self.stack.set_visible_child_name("totp")
         if self.working and status.get("working") is False:
             self.working = False
             self._session_over(status.get("result") or (poa_launch.explain({"error": status["reason"]})

@@ -545,7 +545,28 @@ def _selection(h, action):
         db.execute("UPDATE employee_sessions SET target_id = ?, revision = ?, lease_until = ?, generation = ?"
                    " WHERE media_id = ?", (chosen_id, entry["revision"], expires, generation, media))
         common.update(target_id=chosen_id, revision=entry["revision"], not_after=expires)
+        Store.log(db, "lease_" + action, media, resource=chosen_id, generation=generation,
+                  employee=h.employee, version=entry["version"])
         return 200, signed_grant(h, common)
+
+    run_step(h, step)
+
+
+def logout(h):
+    try:
+        media, nonce_value, obj = authenticate(h, "/v3/session/logout")
+        challenge = _challenge(obj)
+        session_id = obj.get("session")
+        if not isinstance(session_id, str) or not re.fullmatch("[a-f0-9]{32}", session_id):
+            raise Refused(400, FORBIDDEN)
+    except Refused as refusal:
+        send_json(h, refusal.code, refusal.body)
+        return
+
+    def step(db):
+        begin_step(h, db, media, nonce_value)
+        db.execute("DELETE FROM employee_sessions WHERE media_id=? AND session_id=?", (media, session_id))
+        return 200, signed_grant(h, dict(purpose="logout", media=media, session=session_id, nonce=challenge))
 
     run_step(h, step)
 
@@ -594,7 +615,11 @@ def events(h) -> None:
             Store.log(db, "events_gap", media, first=acked + 1, last=good[0]["seq"] - 1)
             acked = good[0]["seq"] - 1
         for item in good:
-            params = item.get("p") if isinstance(item.get("p"), dict) else {}
+            raw = item.get("p") if isinstance(item.get("p"), dict) else {}
+            params = {k: v for k, v in raw.items() if k in {
+                "resource", "generation", "employee", "reason", "result", "slot", "serial", "vid",
+                "pid", "addr", "virt", "n", "fails", "version", "provider", "count", "delta"}
+                and type(v) in (str, int) and len(str(v)) <= 128}
             db.execute("INSERT INTO device_events (media_id, seq, code, t, boot, params,"
                        " received) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                        (media, item["seq"], item["code"],

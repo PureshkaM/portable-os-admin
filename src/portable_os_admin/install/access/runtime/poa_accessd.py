@@ -97,6 +97,7 @@ class Service:
         self.grant: dict | None = None
         self.generation = 0
         self.next_renew = 0.0
+        self.input_deadline = self.window_deadline = 0.0
         self._renewal: threading.Thread | None = None
         self.route_state = "down"
         self.work_process = None
@@ -259,6 +260,8 @@ class Service:
             self.state.save({**data, "activated": True})
         self._fix_clock(catalog.get("server_time"))
         self.catalog = catalog
+        self.input_deadline = poa_client.boottime() + self.config.get("idle_seconds", 900)
+        self.window_deadline = poa_client.boottime() + 15
         self.generation = 0
         self.flush_events()
         self.refresh_descriptor()
@@ -339,9 +342,45 @@ class Service:
         if self.firewall:
             self.route.open_network(self, answer["_deadline"], token)
         self.grant.update(_deadline=answer["_deadline"], not_after=answer["not_after"])
-        self.next_renew = poa_client.boottime() + 60
+        self.next_renew = poa_client.boottime() + min(30, self.config.get("renew_seconds", 30))
+
+    def observe_idle(self, milliseconds):
+        if self.catalog and type(milliseconds) is int and milliseconds >= 0:
+            now = poa_client.boottime()
+            self.window_deadline = now + 15
+            self.input_deadline = now + self.config.get("idle_seconds", 900) - milliseconds / 1000
+            self.enforce()
+
+    def _event(self, code, **fields):
+        try:
+            import poa_events
+            params = dict(generation=self.generation, **fields)
+            if self.entry:
+                params["resource"] = self.entry["id"]
+            if self.catalog and self.catalog.get("employee"):
+                params["employee"] = self.catalog["employee"]
+            poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR)).append(code, params)
+        except Exception:
+            pass
+
+    def logout(self, reason="logout"):
+        session = (self.catalog or {}).get("session")
+        self._invalidate(reason)
+        self._event("W04", reason=reason)
+        if not session:
+            return {"local": True, "confirmed": False}
+        try:
+            confirmed = self.client().logout(session)
+            self._event("W05")
+        except Exception:
+            confirmed = False
+        return {"local": True, "confirmed": confirmed}
 
     def enforce(self) -> None:
+        if self.catalog and self.config.get("idle_seconds") and poa_client.boottime() >= min(
+                self.window_deadline, self.input_deadline):
+            self.logout("idle")
+            return
         if self.catalog and self._revoked():
             self._invalidate("blocked")
             return
@@ -479,6 +518,7 @@ class Service:
                 channel.close()
             raise
         self.work_process = proc
+        self._event("W01")
 
         def finish():
             nonlocal password
@@ -554,13 +594,19 @@ class Service:
                 self.session_id = ""
 
     def _invalidate(self, reason: str) -> None:
+        active = self.entry
         self.catalog = None
         self.last_error = reason
         self._close_local()
+        if active:
+            self._event("W02", resource=active["id"], reason=reason)
 
     def disconnect(self) -> dict:
-        active = self.entry is not None
+        active = self.entry
         self._close_local()
+        if active:
+            self._event("W03", resource=active["id"], result="unsupported")
+            self._event("W02", resource=active["id"], reason="disconnect")
         if active and self.catalog:
             try:
                 result = self.client().release(self.catalog["session"], self.generation)
@@ -795,7 +841,10 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
             command = request.get("cmd")
             with service.lock:
                 if command == "status":
+                    service.observe_idle(request.get("idle_ms"))
                     answer = service.status()
+                elif command == "logout":
+                    answer = service.logout()
                 elif command == "activate":
                     answer = service.activate(str(request.get("code", "")))
                 elif command == "login":

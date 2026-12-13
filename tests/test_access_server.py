@@ -727,3 +727,12 @@ def test_audit_failure_cannot_restore_revoked_selection(server, device, monkeypa
         raise OSError("journal unavailable")
     monkeypatch.setattr(Store, "log", failed)
     assert server.admin_cmd("targets", media=MEDIA, targets=[])[0] == 200
+
+
+def test_logout_retry_cannot_close_a_new_session(server, device):
+    old = device.login()["grant"]["session"]
+    request = {"session": old, "nonce": secrets.token_hex(16)}
+    assert device.post("/v3/session/logout", request)[0] == 200
+    new = device.login()["grant"]["session"]
+    assert device.post("/v3/session/logout", request)[0] == 200
+    assert device.post("/v3/session/catalog", {"session": new, "nonce": secrets.token_hex(16)})[0] == 200

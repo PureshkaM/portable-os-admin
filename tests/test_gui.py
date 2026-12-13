@@ -2864,7 +2864,11 @@ def test_access_tab_issues_a_code_and_saves_workplaces(gui_app, tmp_path, monkey
     monkeypatch.setattr(access_actions, "get_targets", lambda c, m: [
         {"id": "rdp-1", "name": "РМ", "type": "rdp", "host": "10.0.0.5", "port": 3389,
          "user": "u", "domain": "", "pin": "sha256:" + "a" * 64, "smartcard": False}])
-    monkeypatch.setattr(access_actions, "issue_activation", lambda c, m: "ABCDE-FGHJK")
+    from types import SimpleNamespace
+    record.employee_id = "staff-1"
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **kw: True)
+    monkeypatch.setattr(access_actions, "client", lambda c: SimpleNamespace(
+        activation_expires=1800000000, issue_activation=lambda m, replace: "ABCDE-FGHJK", overview=lambda: {}))
     monkeypatch.setattr(access_actions, "set_targets",
                         lambda c, m, t: saved.setdefault("targets", t) and len(t))
 

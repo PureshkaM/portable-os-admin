@@ -438,6 +438,14 @@ class Client:
         self._checked_selection(grant, entry)
         return grant
 
+    def logout(self, session):
+        nonce = secrets.token_hex(16)
+        reply = self._verified_grant(self._signed_post("/v3/session/logout", dict(nonce=nonce, session=session)))
+        if any(reply.get(k) != v for k, v in dict(purpose="logout", media=self.media,
+                                                  session=session, nonce=nonce).items()):
+            raise AccessError(403, "grant_binding")
+        return True
+
     def release(self, session: str, generation: int) -> dict:
         return self._work_request("release", {"session": session, "generation": generation})
 

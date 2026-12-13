@@ -471,6 +471,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                          "/v3/session": v3.session, "/v3/session/confirm": v3.confirm,
                          "/v3/session/catalog": v3.current_catalog,
                          "/v3/session/select": v3.select_target, "/v3/session/renew": v3.renew,
+                         "/v3/session/logout": v3.logout,
                          "/v3/session/release": v3.release_selection, "/v3/events": v3.events}
         if parsed.path in device_routes:
             device_routes[parsed.path](self)

@@ -260,6 +260,7 @@ def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
         "device_key": "/etc/poa/device.key",
         "state": STATE_PATH,
         "kiosk_user": config.account.username,
+        "idle_seconds": 900, "renew_seconds": 30, "verify_slot": True,
         "label": media_id,
         # Корни организации (Э18): по ним носитель проверяет описатели сервера.
         # Хранилище LUKS -- не образ: образ не может нести собственный якорь.

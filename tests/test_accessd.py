@@ -657,3 +657,19 @@ def test_direct_selection_and_expiry_close_the_entire_rudesktop_group(tmp_path, 
     assert not (tmp_path / "grant").exists()
     assert operations[-3:] == ["close", ["systemctl", "stop", f"poa-work-{sid}.service"],
                                ["systemctl", "stop", "poarudesktop.slice"]]
+
+
+def test_idle_is_measured_from_input_and_logout_closes_locally_on_failure(tmp_path, monkeypatch):
+    service = accessd.Service({"state": str(tmp_path / "s"), "events_dir": str(tmp_path / "events"),
+                               "idle_seconds": 900}, firewall=FirewallLog())
+    now = [900.0]
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: now[0])
+    service.catalog = {"session": "a"*32}
+    service.observe_idle(899000)
+    assert service.catalog
+    service.observe_idle(0)
+    now[0] += 1
+    service.enforce()
+    assert service.catalog
+    service.observe_idle(900000)
+    assert service.catalog is None and service.last_error == "idle"

@@ -587,7 +587,7 @@ class RedOSInstallBackend(InstallBackend):
         return arguments
 
     #: Пакеты доступа (Э8), имена сверены по образам (Э0).
-    ACCESS_PACKAGES = ("openvpn", "freerdp", "python3-gobject", "gtk3", "gtk-vnc2", "gvnc", "webkit2gtk4.1",
+    ACCESS_PACKAGES = ("xprintidle", "setxkbmap", "openvpn", "freerdp", "python3-gobject", "gtk3", "gtk-vnc2", "gvnc", "webkit2gtk4.1",
                        "python3-cryptography")
 
     #: Политика Sequoia для dnf сборки, если подключены сетевые репозитории.
