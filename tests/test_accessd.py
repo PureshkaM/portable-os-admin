@@ -356,7 +356,12 @@ def test_rdp_stdio_keeps_the_password_private_and_closes_the_vpn(tmp_path, monke
             consumer = [sys.executable, "-c",
                         "import hashlib,sys; assert hashlib.sha256(sys.stdin.buffer.read()).hexdigest()==sys.argv[1]; "
                         "sys.exit(141)", expected_input]
-            process = real_popen([*argv[:4], *consumer], user=500, **options)
+            # Каталог исходников может быть закрыт для UID 500. Даём чтение
+            # только обёртки, сохраняя проверку UID и реальный запуск Python.
+            with open(argv[2], "rb") as wrapper:
+                fd = wrapper.fileno()
+                process = real_popen([*argv[:2], f"/proc/self/fd/{fd}", argv[3], *consumer],
+                                     pass_fds=(fd,), user=500, **options)
         launched.append(process)
         return process
 

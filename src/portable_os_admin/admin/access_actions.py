@@ -15,8 +15,9 @@ def is_connected(container) -> bool:
 
 
 def client(container) -> access_client.AccessClient:
-    return access_client.AccessClient(container.data.revocation_server_url,
-                                      container.admin_authority_secret)
+    records = {r.media_id: r for r in getattr(container.data, "media_records", [])}
+    return access_client.AccessClient(container.data.revocation_server_url, container.admin_authority_secret,
+                                      records=records, sources={k: r.assignment_source for k, r in records.items()})
 
 
 def _require_media_service(container, media_id: str) -> MediaRecord | None:

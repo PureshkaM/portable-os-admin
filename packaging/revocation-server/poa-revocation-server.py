@@ -235,6 +235,10 @@ class Database:
                 " assignment_key = COALESCE(excluded.assignment_key, media.assignment_key)",
                 (media_id, owner, state, counter, utc_now_iso(), device_key, assignment_key),
             )
+            if state == "revoked" and db.columns("employee_sessions"):
+                for table in ("employee_sessions", "approvals", "targets", "work_assignments"):
+                    db.execute(f"DELETE FROM {table} WHERE media_id=?", (media_id,))
+                Store.revoke_certs_of(db, media_id)
             return 201 if current is None else 204
 
     def remember_contact(self, media_id: str, nonce: str, version: str,

@@ -140,6 +140,10 @@ def begin_step(h, db, media: str, nonce: str):
         raise Refused(403, FORBIDDEN)
     if record["blocked"]:
         raise Refused(423, {"error": "blocked"})
+    if not getattr(h, "legacy_lab", False) or record["assignment_key"]:
+        h.employee = _evidence(h, db, record)["employee"]
+    else:
+        h.employee = media
     return record
 
 
@@ -161,6 +165,8 @@ def run_step(h, step) -> None:
 
 
 def signed_grant(h, grant: dict) -> dict:
+    if hasattr(h, "employee"):
+        grant["employee"] = h.employee
     grant["server_time"] = int(time.time())
     return canon.signed("grant", grant, h.secrets.sign_key)
 
@@ -221,20 +227,20 @@ def activate(h) -> None:
         if access["activated"]:
             Store.log(db, "activation_repeated", media)
             raise Refused(409, {"error": "already_activated"})
-        # До первого подтверждённого входа повтор с тем же кодом разрешён:
-        # пользователь мог не дойти до QR. Прежнее L0 уходит в историю -- его
-        # предъявление дальше будет клоном.
-        if access["link_c"]:
-            db.execute("INSERT INTO link_history (media_id, h) VALUES (?, ?) ON CONFLICT DO NOTHING",
-                       (media, access["link_c"]))
-        secret = totp.new_secret()
-        link, link_h = new_link()
-        db.execute("UPDATE access SET totp = ?, last_step = 0, link_c = ?, link_p = NULL,"
-                   " fails = 0 WHERE media_id = ?",
-                   (h.secrets.seal("totp", media, secret.encode("ascii")), link_h, media))
-        db.execute("UPDATE activations SET used_by = ? WHERE code_hash = ?",
-                   (media, row["code_hash"]))
-        Store.log(db, "activation", media)
+        pending = db.execute("SELECT * FROM pending_factor WHERE media_id=?", (media,)).fetchone()
+        if row["used_by"]:
+            raise Refused(409, {"error": "already_activated"})
+        if pending and pending["code_hash"] == row["code_hash"]:
+            secret = h.secrets.unseal("totp", media, access["totp"]).decode("ascii")
+            link = h.secrets.unseal("activation", media, pending["link"]).decode("ascii")
+        else:
+            secret = totp.new_secret()
+            link, link_h = new_link()
+            db.execute("UPDATE access SET totp=?,last_step=0,link_c=?,link_p=NULL WHERE media_id=?",
+                       (h.secrets.seal("totp", media, secret.encode("ascii")), link_h, media))
+            db.execute("INSERT INTO pending_factor VALUES (?,?,?)",
+                       (media, row["code_hash"], h.secrets.seal("activation", media, link.encode("ascii"))))
+            Store.log(db, "activation", media)
         grant = {"totp": {"secret": secret, "digits": totp.DIGITS, "period": totp.PERIOD,
                           "algorithm": "SHA1"},
                  "link": link}
@@ -275,6 +281,8 @@ def session(h) -> None:
     def step(db):
         record = begin_step(h, db, media, nonce_value)
         access = Store.access(db, media)
+        if not access["activated"]:
+            _pending(db, media)
         if not access["totp"]:
             raise Refused(403, FORBIDDEN)
 
@@ -367,6 +375,8 @@ def _work_catalog(h, db, media, settings):
             raise Refused(409, {"error": "assignment_changed"}) from exc
         entries = []
         for item in manifest["entries"]:
+            if not _approved(db, media, h.employee, item):
+                continue
             entry = {key: item[key] for key in ("id", "name", "version")}
             if "transport" in item:
                 entry["transport"] = item["transport"]
@@ -426,6 +436,10 @@ def confirm(h) -> None:
                 or pending["mfa_until"] <= time.time():
             raise Refused(403, FORBIDDEN)
         targets, _, bundle = _work_catalog(h, db, media, _vpn_settings(h))
+        if not access["activated"]:
+            code_hash = _pending(db, media)
+            db.execute("UPDATE activations SET used_by=? WHERE code_hash=?", (media, code_hash))
+            db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
         session_id = secrets.token_hex(16)
         db.execute("INSERT INTO link_history (media_id, h) VALUES (?, ?) ON CONFLICT DO NOTHING",
                    (media, access["link_c"]))
@@ -517,7 +531,7 @@ def _selection(h, action):
         if entry is None or obj.get("revision") != entry["revision"]:
             raise Refused(409, {"error": "assignment_changed"})
         if action == "select":
-            if generation <= state["generation"]:
+            if active or generation <= state["generation"]:
                 raise Refused(409, {"error": "selection_changed"})
             if "transport" not in entry:
                 common["vpn"] = _openvpn_for_stand(h, db, media, obj.get("vpn"), settings)
@@ -736,16 +750,118 @@ def _cmd_activation(h, db, obj):
     if not isinstance(code_hash, str) or not HEX64_RE.match(code_hash) \
             or not isinstance(expires, int) or expires <= time.time():
         raise Refused(400, {"error": "bad_activation"})
-    db.execute("DELETE FROM activations WHERE media_id = ? AND used_by IS NULL", (obj["media"],))
-    # Как прежний INSERT OR REPLACE: совпавший код -- заново, неиспользованным.
-    db.execute("INSERT INTO activations (code_hash, media_id, expires, issued_at) VALUES (?, ?, ?, ?)"
-               " ON CONFLICT(code_hash) DO UPDATE SET media_id = excluded.media_id,"
-               " expires = excluded.expires, issued_at = excluded.issued_at, used_by = NULL",
-               (code_hash, obj["media"], expires, int(time.time())))
-    # Новая активация -- новый человек или новый телефон: прежняя привязка гаснет.
-    db.execute("UPDATE access SET activated = 0, totp = NULL WHERE media_id = ?", (obj["media"],))
-    db.execute("DELETE FROM employee_sessions WHERE media_id = ?", (obj["media"],))
+    media = obj["media"]
+    record = Store.media(db, media)
+    if record["state"] != "ok" or record["blocked"]:
+        raise Refused(403, FORBIDDEN)
+    if record["assignment_key"] or not getattr(h, "legacy_lab", False):
+        _evidence(h, db, record)
+        if obj.get("verified") is not True:
+            raise Refused(403, FORBIDDEN)
+    if bool(Store.access(db, media)["activated"]) != (obj["cmd"] == "replace_factor"):
+        raise Refused(409, {"error": "factor_state"})
+    if db.execute("SELECT 1 FROM activations WHERE code_hash=?", (code_hash,)).fetchone():
+        raise Refused(409, {"error": "code_reused"})
+    db.execute("UPDATE activations SET expires=0 WHERE media_id=? AND used_by IS NULL", (media,))
+    db.execute("INSERT INTO activations (code_hash,media_id,expires,issued_at) VALUES (?,?,?,?)",
+               (code_hash, media, expires, int(time.time())))
+    db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
+    db.execute("UPDATE access SET activated=0,totp=NULL,link_c=NULL,link_p=NULL WHERE media_id=?", (media,))
+    db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
+    Store.revoke_certs_of(db, media)
+    return {"expires": expires}
+
+
+def _pending(db, media):
+    row = db.execute("SELECT a.code_hash FROM activations a JOIN pending_factor p"
+                     " ON a.code_hash=p.code_hash AND a.media_id=p.media_id"
+                     " WHERE a.media_id=? AND a.expires>? AND a.used_by IS NULL",
+                     (media, int(time.time()))).fetchone()
+    if not row:
+        raise Refused(403, FORBIDDEN)
+    return row[0]
+
+
+def _verify_issue(h, record, evidence, signature):
+    try:
+        if not record["assignment_key"] or record["state"] != "ok" or record["blocked"]:
+            raise ValueError
+        expected = dict(media=record["media_id"], device=record["device_key"],
+                        recipient=record["assignment_key"], employee=evidence["employee"])
+        if evidence != expected or not authority.OBJECT.fullmatch(evidence["employee"]):
+            raise ValueError
+        h.admins[record["owner"]].verify(canon.unb64(signature), b"issue " + canon.canonical(evidence))
+    except Exception:
+        raise Refused(403, {"error": "issuance_required"}) from None
+
+
+def _evidence(h, db, record):
+    row = db.execute("SELECT * FROM issuance WHERE media_id=?", (record["media_id"],)).fetchone()
+    if not row:
+        raise Refused(403, {"error": "issuance_required"})
+    data = json.loads(row["evidence"])
+    _verify_issue(h, record, data, row["signature"])
+    if data["employee"] != row["employee"]:
+        raise Refused(403, FORBIDDEN)
+    return data
+
+
+def _cmd_issue(h, db, obj):
+    media, data = obj["media"], obj.get("evidence")
+    _verify_issue(h, Store.media(db, media), data, obj.get("signature"))
+    old = db.execute("SELECT employee FROM issuance WHERE media_id=?", (media,)).fetchone()
+    if old and old[0] != data["employee"]:
+        raise Refused(409, {"error": "reissue_required"})
+    db.execute("INSERT INTO issuance VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+               (media, data["employee"], json.dumps(data), obj["signature"]))
     return {}
+
+
+def _pair(h, db, obj):
+    employee = _evidence(h, db, Store.media(db, obj["media"]))["employee"]
+    resource = obj.get("resource")
+    if employee != obj.get("employee") or not isinstance(resource, str) or not assignment.ID.fullmatch(resource):
+        raise Refused(403, FORBIDDEN)
+    return employee, resource
+
+
+def _cmd_decision(h, db, obj):
+    employee, resource = _pair(h, db, obj)
+    if type(obj.get("allowed")) is not bool:
+        raise Refused(400, FORBIDDEN)
+    scope = authority.policy(db, h.command_key)["objects"]
+    if "*" not in scope and any(r[0] not in scope for r in db.execute(
+            "SELECT media_id FROM issuance WHERE employee=?", (employee,))):
+        raise Refused(403, FORBIDDEN)
+    db.execute("INSERT INTO decisions VALUES (?,?,?,1) ON CONFLICT(employee,resource) DO UPDATE"
+               " SET allowed=excluded.allowed,revision=decisions.revision+1 WHERE decisions.allowed<>excluded.allowed",
+               (employee, resource, int(obj["allowed"])))
+    if not obj["allowed"]:
+        db.execute("DELETE FROM employee_sessions WHERE target_id=? AND media_id IN"
+                   " (SELECT media_id FROM issuance WHERE employee=?)", (resource, employee))
+    row = db.execute("SELECT revision FROM decisions WHERE employee=? AND resource=?", (employee, resource)).fetchone()
+    return {"revision": row[0]}
+
+
+def _cmd_approve(h, db, obj):
+    employee, resource = _pair(h, db, obj)
+    bundle = _assignment_bundle(db, obj["media"])
+    decision = db.execute("SELECT revision FROM decisions WHERE employee=? AND resource=? AND allowed=1",
+                          (employee, resource)).fetchone()
+    if not decision or decision[0] != obj.get("decision") or not bundle or not any(
+            e["id"] == resource and e["version"] == obj.get("version")
+            for e in bundle["document"]["manifest"]["entries"]):
+        raise Refused(409, {"error": "assignment_changed"})
+    db.execute("INSERT INTO approvals VALUES (?,?,?,?) ON CONFLICT(media_id,resource) DO UPDATE SET"
+               " version=excluded.version,decision=excluded.decision",
+               (obj["media"], resource, obj["version"], decision[0]))
+    return {}
+
+
+def _approved(db, media, employee, entry):
+    return db.execute("SELECT 1 FROM approvals a JOIN decisions d ON d.resource=a.resource"
+                      " AND d.revision=a.decision WHERE a.media_id=? AND d.employee=? AND a.resource=?"
+                      " AND a.version=? AND d.allowed=1", (media, employee, entry["id"], entry["version"])).fetchone()
 
 
 def _assignment_bundle(db, media):
@@ -762,6 +878,9 @@ def _set_assignment(h, db, obj, record):
         manifest = assignment.verify_bundle(bundle, h.admins[record["owner"]], media, record["assignment_key"])
     except assignment.AssignmentError as exc:
         raise Refused(400, {"error": "bad_assignment"}) from exc
+    _evidence(h, db, record)
+    if any("admin" in packet for packet in bundle["packets"].values()):
+        raise Refused(400, {"error": "bad_assignment"})
     stored = _assignment_bundle(db, media)
     old_manifest = stored["document"]["manifest"] if stored else {"version": 0, "entries": []}
     if previous != old_manifest["version"] or manifest["version"] != previous + 1:
@@ -781,7 +900,7 @@ def _cmd_targets(h, db, obj):
     record = Store.media(db, obj["media"])
     if record["assignment_key"]:
         return _set_assignment(h, db, obj, record)
-    if "assignment" in obj:
+    if not getattr(h, "legacy_lab", False) or "assignment" in obj:
         raise Refused(400, {"error": "bad_assignment"})
     targets = obj.get("targets")
     if not isinstance(targets, list) or len(targets) > 64:
@@ -806,7 +925,9 @@ def _cmd_targets(h, db, obj):
 
 def _cmd_get_targets(h, db, obj):
     if Store.media(db, obj["media"])["assignment_key"]:
-        return {"assignment": _assignment_bundle(db, obj["media"])}
+        evidence = _evidence(h, db, Store.media(db, obj["media"]))
+        signature = db.execute("SELECT signature FROM issuance WHERE media_id=?", (obj["media"],)).fetchone()[0]
+        return {"assignment": _assignment_bundle(db, obj["media"]), "evidence": evidence, "signature": signature}
     return {"targets": [target for target in _targets(db, obj["media"]) if target.get("type") in TARGET_TYPES]}
 
 
@@ -1021,7 +1142,8 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
-    "permissions": _cmd_permissions,
+    "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
+    "approve": _cmd_approve, "replace_factor": _cmd_activation,
     "overview": _cmd_overview,
     "activation": _cmd_activation, "targets": _cmd_targets, "unblock": _cmd_unblock,
     "group": _cmd_group, "media_group": _cmd_media_group, "assign": _cmd_assign,
@@ -1030,7 +1152,7 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
-MEDIA_ACTIONS = {"activation", "targets", "get_targets", "unblock", "media_group", "dst"}
+MEDIA_ACTIONS = {"issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
 READ_ONLY = {"log", "get_targets", "overview"}
 
 
@@ -1084,7 +1206,13 @@ def admin_command(h, name: str) -> None:
             if not lookup and name not in READ_ONLY:
                 db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
                            (key_id, obj["counter"], digest, json.dumps(result)))
-                Store.log(db, f"admin_{name}", obj.get("media"), admin=key_id)
+        if not lookup and name not in READ_ONLY:
+            try:
+                with h.store.tx() as db:
+                    Store.log(db, f"admin_{name}", obj.get("media"), admin=key_id,
+                              resource=obj.get("resource") if name in ("decision", "approve") else None)
+            except Exception:
+                print("Не удалось записать событие административной операции", flush=True)
         send_json(h, 200, {"ok": True, **result})
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)

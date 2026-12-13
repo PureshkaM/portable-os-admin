@@ -24,7 +24,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from copy import deepcopy
 
 from ..errors import PortableOSAdminError
 from ..install.access.runtime import poa_assignment
@@ -106,6 +107,9 @@ class AccessClient:
     url: str
     seed: bytes
     opener: object = urllib.request.urlopen
+    sources: dict = field(default_factory=dict, repr=False)
+    records: dict = field(default_factory=dict, repr=False)
+    activation_expires: int = 0
 
     def _counter(self) -> int:
         global _LAST_COUNTER
@@ -142,17 +146,48 @@ class AccessClient:
         return json.loads(raw) if raw else {}
 
     # -- носители -------------------------------------------------------------
-    def issue_activation(self, media: str, ttl: int = ACTIVATION_TTL_SECONDS) -> str:
+    def issue_activation(self, media: str, ttl: int = ACTIVATION_TTL_SECONDS, *, replace=False) -> str:
         """Новый код активации носителя. Возвращает код -- показать администратору."""
         shown, digest = new_activation_code()
-        self.command("activation", media=media, code_hash=digest, expires=int(time.time()) + ttl)
+        reply = self.command("replace_factor" if replace else "activation", media=media, verified=True,
+                             code_hash=digest, expires=int(time.time()) + ttl)
+        self.activation_expires = reply["expires"]
         return shown
 
-    def _get_assignment(self, media: str) -> dict | None:
+    def issue_identity(self, media, employee, device, recipient):
+        data = dict(media=media, employee=employee, device=device, recipient=recipient)
+        signature = signing_key(self.seed).sign(b"issue " + poa_assignment.canonical(data))
+        self.command("issue", media=media, evidence=data, signature=poa_assignment.encode(signature))
+
+    def _get_assignment(self, media: str, recipient: str) -> dict | None:
         response = self.command("get_targets", media=media)
         if not isinstance(response, dict) or "assignment" not in response or "targets" in response:
             raise AccessServerError("сервер доступа должен вернуть зашифрованные назначения носителя")
-        return response["assignment"]
+        bundle = response["assignment"]
+        try:
+            public = signing_key(self.seed).public_key()
+            if bundle is not None:
+                poa_assignment.verify_bundle(bundle, public, media, recipient)
+            evidence = response["evidence"]
+            public.verify(poa_assignment.decode(response["signature"], 64),
+                          b"issue " + poa_assignment.canonical(evidence))
+            record = self.records.get(media)
+            if evidence["recipient"] != recipient or evidence["media"] != media or record and (
+                    record.device_public_key_b64 != evidence["device"] or record.employee_id != evidence["employee"]):
+                raise ValueError
+        except Exception as exc:
+            raise AccessServerError(f"Не подтверждены выдача или подпись назначения ({exc})") from exc
+        return bundle
+
+    def _source(self, media, recipient, bundle):
+        if bundle is None:
+            return []
+        saved = self.sources.get(media, {})
+        if saved.get("digest") == poa_assignment.sha256(bundle):
+            return deepcopy(saved["targets"])
+        if all("admin" in packet for packet in bundle["packets"].values()):
+            return poa_assignment.admin_targets(bundle, signing_key(self.seed), media, recipient)
+        raise AccessServerError("Нет исходных параметров этой версии. Требуется сверка контейнера.")
 
     def set_targets(self, media: str, targets: list[dict], *, recipient_b64: str = "") -> int:
         if not recipient_b64:
@@ -161,7 +196,7 @@ class AccessClient:
                                         "Перевыпустите носитель.")
             return self.command("targets", media=media, targets=targets).get("count", 0)
         owner_key = signing_key(self.seed)
-        old_bundle = self._get_assignment(media)
+        old_bundle = self._get_assignment(media, recipient_b64)
         previous = 0
         if old_bundle is not None:
             try:
@@ -171,17 +206,22 @@ class AccessClient:
                 raise AccessServerError(f"прежние назначения не прошли проверку ({exc})") from exc
         try:
             bundle = poa_assignment.create_bundle(
-                owner_key, media, recipient_b64, previous + 1, targets, old_bundle=old_bundle)
+                owner_key, media, recipient_b64, previous + 1, targets, old_bundle=old_bundle,
+                source=self._source(media, recipient_b64, old_bundle))
         except poa_assignment.AssignmentError as exc:
             raise AccessServerError(f"не удалось подготовить зашифрованные назначения ({exc})") from exc
-        return self.command("targets", media=media, assignment=bundle, previous=previous).get("count", 0)
+        count = self.command("targets", media=media, assignment=bundle, previous=previous)["count"]
+        source = self.sources.setdefault(media, {})
+        source.update(digest=poa_assignment.sha256(bundle), targets=deepcopy(targets),
+                      versions={e["id"]: e["version"] for e in bundle["document"]["manifest"]["entries"]})
+        return count
 
     def get_targets(self, media: str, *, recipient_b64: str = "") -> list[dict]:
         if not recipient_b64:
             return self.command("get_targets", media=media).get("targets", [])
-        bundle = self._get_assignment(media)
+        bundle = self._get_assignment(media, recipient_b64)
         try:
-            return poa_assignment.admin_targets(bundle, signing_key(self.seed), media, recipient_b64)
+            return self._source(media, recipient_b64, bundle)
         except poa_assignment.AssignmentError as exc:
             raise AccessServerError(f"не удалось открыть зашифрованные назначения ({exc})") from exc
 

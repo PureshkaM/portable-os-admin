@@ -199,7 +199,8 @@ class Service:
         keys = tuple(base64.b64decode(k) for k in server["server_sign_keys"])
         endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
         return poa_client.Client(endpoint, self.config["media"],
-                                 poa_client.FileSigner(self.config["device_key"]), keys, self.assignment)
+                                 poa_client.FileSigner(self.config["device_key"]), keys, self.assignment,
+                                 (self.catalog or {}).get("employee", ""))
 
     # -- команды ----------------------------------------------------------
     def _revoked(self) -> bool:

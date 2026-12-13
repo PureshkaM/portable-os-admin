@@ -15,7 +15,7 @@ from __future__ import annotations
 from secrets import token_hex
 
 from ..ui import tk
-from ..ui import filedialog, ttk
+from ..ui import filedialog, ttk, messagebox
 
 from ...admin import access_actions
 from .. import theme
@@ -54,13 +54,20 @@ class AccessTab:
 
         activation = ttk.LabelFrame(page, text="Активация", padding=theme.SPACE_SM)
         activation.pack(fill="x")
-        ttk.Button(activation, text="Выдать код активации", command=self._issue).pack(anchor="w")
+        row = ttk.Frame(activation)
+        row.pack(fill="x")
+        ttk.Label(row, text="ID сотрудника").pack(side="left")
+        self.employee = tk.StringVar(value=window.record.employee_id)
+        ttk.Entry(row, textvariable=self.employee, width=18).pack(side="left", padx=6)
+        ttk.Button(row, text="Подтвердить выдачу", command=self._bind).pack(side="left")
+        ttk.Button(row, text="Выдать код", command=self._issue).pack(side="left")
+        ttk.Button(row, text="Заменить фактор", command=lambda: self._issue(True)).pack(side="left")
         self.code_var = tk.StringVar()
         ttk.Entry(activation, textvariable=self.code_var, state="readonly", width=16,
                   font=theme.FONT_SECTION).pack(anchor="w", pady=(theme.SPACE_XS, 0))
-        ttk.Label(activation, style="Hint.TLabel", wraplength=theme.TEXT_WRAP,
-                  text="Код действует 72 часа и один раз. Передайте его другим каналом, "
-                       "не вместе с носителем.").pack(anchor="w")
+        self.expiry = ttk.Label(activation, style="Hint.TLabel", wraplength=theme.TEXT_WRAP,
+                                text="Одноразовый код передайте отдельно от носителя.")
+        self.expiry.pack(anchor="w")
 
         places = ttk.LabelFrame(page, text="Рабочие места", padding=theme.SPACE_SM)
         places.pack(fill="both", expand=True, pady=(theme.SPACE_SM, 0))
@@ -73,6 +80,8 @@ class AccessTab:
         ttk.Button(row, text="Удалить", command=self._remove).pack(side="left")
         ttk.Button(row, text="Сохранить на сервере", command=self._save).pack(side="right")
 
+        ttk.Button(row, text="Сверить право", command=lambda: self._decision(True)).pack(side="left")
+        ttk.Button(row, text="Отозвать право", command=lambda: self._decision(False)).pack(side="left")
         service = ttk.Frame(page)
         service.pack(fill="x", pady=(theme.SPACE_SM, 0))
         ttk.Label(service, text="Группа").pack(side="left")
@@ -87,7 +96,7 @@ class AccessTab:
         self.events = tk.Text(page, height=7, state="disabled")
         self.events.pack(fill="both", expand=True, pady=(theme.SPACE_XS, 0))
         run_in_background(
-            window, lambda: access_actions.get_targets(self.container, self.media_id),
+            window, lambda: access_actions.get_targets(self.container, self.media_id) if window.record.employee_id else [],
             on_success=lambda targets: (self.targets.extend(targets), self._render()),
             on_error=lambda exc: window.message_bar.error(f"Рабочие места не получены: {exc}"))
         run_in_background(window, lambda: access_actions.overview(self.container),
@@ -110,13 +119,73 @@ class AccessTab:
                                    bar.success(f"Носитель в группе {group}.")),
             on_error=lambda exc: bar.error(f"Не перенесён: {exc}"))
 
-    def _issue(self) -> None:
-        bar = self.window.message_bar
-        run_in_background(
-            self.window, lambda: access_actions.issue_activation(self.container, self.media_id),
-            on_success=lambda code: (self.code_var.set(code), self.window.app.save_container(),
-                                     bar.success("Код выдан. Прежняя привязка телефона погашена.")),
-            on_error=lambda exc: bar.error(f"Код не выдан: {exc}"))
+    def _bind(self):
+        record = self.window.record
+        employee = self.employee.get().strip()
+        if not employee or not messagebox.askyesno("Выдача носителя",
+                f"Личность {employee} и устройство {record.label} ({self.media_id}) проверены?",
+                parent=self.window):
+            return
+
+        def saved(_):
+            record.employee_id = employee
+            self.window.app.save_container()
+            self.window.message_bar.success("Выдача подтверждена.")
+
+        run_in_background(self.window, lambda: access_actions.client(self.container).issue_identity(
+            self.media_id, employee, record.device_public_key_b64, record.assignment_public_key_b64),
+            on_success=saved, on_error=lambda exc: self.window.message_bar.error(str(exc)))
+
+    def _decision(self, allowed):
+        selected = self.tree.selection()
+        record = self.window.record
+        if not selected or not record.employee_id:
+            self.window.message_bar.error("Подтвердите выдачу и выберите сохранённое назначение.")
+            return
+        target = self.targets[self.tree.index(selected[0])]
+        source = record.assignment_source
+        resource = target["id"]
+        version = source.get("versions", {}).get(resource)
+        if not version or target not in source.get("targets", []):
+            self.window.message_bar.error("Сначала сохраните назначение.")
+            return
+        question = ("Подтвердить действующее решение организации и сверку назначения"
+                    if allowed else "Отозвать право на всех носителях сотрудника")
+        if not messagebox.askyesno("Право сотрудника",
+                f"{question}?\n{record.employee_id} · {target['name']} · {resource} · версия {version}",
+                parent=self.window):
+            return
+
+        def update():
+            api = access_actions.client(self.container)
+            pair = dict(media=self.media_id, employee=record.employee_id, resource=resource)
+            decision = api.command("decision", **pair, allowed=allowed)
+            if allowed:
+                api.command("approve", **pair, decision=decision["revision"], version=version)
+
+        run_in_background(self.window, update,
+            on_success=lambda _: self.window.message_bar.success("Назначение сверено." if allowed else "Право отозвано."),
+            on_error=lambda exc: self.window.message_bar.error(f"Результат неизвестен. {exc}"))
+
+    def _issue(self, replace=False):
+        from datetime import datetime
+        prompt = "Личность получателя проверена?"
+        if replace:
+            prompt += " Прежний фактор и служебный сеанс будут отменены."
+        if not messagebox.askyesno("Проверка личности", prompt, parent=self.window):
+            return
+        api = access_actions.client(self.container)
+        self.code_var.set("")
+
+        def issued(code):
+            self.code_var.set(code)
+            end = datetime.fromtimestamp(api.activation_expires).strftime("%d.%m.%Y %H:%M")
+            self.expiry.configure(text=f"Действует один раз до {end}. Передайте отдельно от носителя.")
+            self.container.record_event("access_activation", self.media_id, "замена" if replace else "активация")
+            self.window.app.save_container()
+
+        run_in_background(self.window, lambda: api.issue_activation(self.media_id, replace=replace),
+                          on_success=issued, on_error=lambda exc: self.window.message_bar.error(str(exc)))
 
     def _render(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -243,10 +312,8 @@ class TargetDialog(tk.Toplevel):
                                                variable=self.always_relay)
             self.relay_check.grid(row=2, column=1, sticky="w")
             ttk.Label(self.direct_fields, style="Hint.TLabel", wraplength=theme.TEXT_WRAP,
-                      text="Без ID откроется окно RuDesktop для входа в аккаунт и выбора устройства. "
-                           "Права задаются на сервере RuDesktop. При потере связи с «Якорем» "
-                           "весь рабочий обмен закроется в пределах 300 с от последнего допуска. "
-                           "В выпуске носителя требуется Linux-клиент RuDesktop.").grid(
+                      text="Без ID сотрудник выбирает устройство в RuDesktop. "
+                           "Права назначает администратор RuDesktop.").grid(
                                row=3, column=0, columnspan=2, sticky="w")
             self.vpn_controls = ttk.Frame(form)
             self.openvpn_status = ttk.Label(self.vpn_controls)

@@ -85,6 +85,13 @@ def organization_ovpn():
             f"<key>\n{private.decode()}</key>\n")
 
 
+def _approve(admin, media):
+    for resource, version in admin.sources[media]["versions"].items():
+        pair = dict(media=media, employee="staff-1", resource=resource)
+        decision = admin.command("decision", **pair, allowed=True)
+        admin.command("approve", **pair, decision=decision["revision"], version=version)
+
+
 def _activate(server, client, state):
     grant = client.activate(server.issue_code(client.media), {"virt": "none"})
     state.save({"link": grant["link"], "totp": grant["totp"]})
@@ -117,6 +124,7 @@ def test_protected_assignments_through_admin_server_and_medium(world, monkeypatc
     with pytest.raises(AccessServerError, match="bad_assignment"):
         admin.command("targets", media=client.media, targets=targets)
     assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    _approve(admin, client.media)
     assert [t["host"] for t in admin.get_targets(client.media, recipient_b64=recipient)] == ["10.0.0.5", "10.0.0.6"]
     first = admin.command("get_targets", media=client.media)["assignment"]
     with server.handler.store.tx() as db:
@@ -158,6 +166,7 @@ def test_protected_assignments_through_admin_server_and_medium(world, monkeypatc
 
     targets[1]["host"] = "10.0.0.8"
     assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    _approve(admin, client.media)
     renewed = client.renew(catalog["session"], alpha, 1)
     assert renewed["targets"][0] == alpha
     assert renewed["targets"][1]["version"] == 2
@@ -175,6 +184,7 @@ def test_protected_assignments_through_admin_server_and_medium(world, monkeypatc
     monkeypatch.setattr(client, "_signed_post", post)
     targets[0]["host"] = "10.0.0.9"
     assert admin.set_targets(client.media, targets, recipient_b64=recipient) == 2
+    _approve(admin, client.media)
     with pytest.raises(rt.AccessError, match="assignment_changed"):
         client.renew(catalog["session"], alpha, 1)
 
@@ -190,6 +200,7 @@ def test_external_openvpn_selection_with_no_ca_on_access_server(world, organizat
     target = {"id": "alpha", "name": "alpha", "type": "rdp", "host": "10.0.0.5",
               "port": 3389, "pin": "sha256:" + "a" * 64, "openvpn": profile}
     assert admin.set_targets(client.media, [target], recipient_b64=client.assignment.recipient) == 1
+    _approve(admin, client.media)
     assert admin.get_targets(client.media, recipient_b64=client.assignment.recipient)[0]["openvpn"] == profile
     activated = client.activate(admin.issue_activation(client.media), {"virt": "none"})
     secret = activated["totp"]["secret"]
@@ -351,6 +362,9 @@ def test_direct_assignment_binds_server_and_remote_id_and_requires_mfa(world):
     state.save({"link": activation["link"]})
     secret = activation["totp"]["secret"]
     catalog = client.login(state, harness.totp.code_at(secret, int(server.clock.now // 30)), {})
+    assert not catalog["targets"]
+    _approve(admin, client.media)
+    catalog = client.catalog(catalog["session"])
     entry, = catalog["targets"]
     grant = client.select(catalog["session"], entry, 1, None)
     assert grant["target"] == peer and "vpn" not in grant
@@ -383,3 +397,29 @@ def test_rudesktop_account_window_does_not_require_a_peer():
     parsed = poa_assignment.checked_target(target)
     assert parsed["server"] == "rd.example.org:443"
     assert parsed["peer_id"] == ""
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_employee_decision_revoke_and_recipient_substitution(world, monkeypatch):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media, recipient = client.media, client.assignment.recipient
+    peer = dict(id="desk", name="Цех", type="rudesktop", peer_id="",
+                transport=poa_assignment.DIRECT, server="rd.example.test:8443")
+    admin.set_targets(media, [peer], recipient_b64=recipient)
+    assert "admin" not in admin.command("get_targets", media=media)["assignment"]["packets"]["desk"]
+    _approve(admin, media)
+    activated = client.activate(admin.issue_activation(media), {"virt": "none"})
+    state.save({"link": activated["link"]})
+    code = harness.totp.code_at(activated["totp"]["secret"], int(server.clock.now // 30))
+    session = client.login(state, code, {})
+    entry, = session["targets"]
+    client.select(session["session"], entry, 1, None)
+    admin.command("decision", media=media, employee="staff-1", resource="desk", allowed=False)
+    with pytest.raises(rt.AccessError):
+        client.renew(session["session"], entry, 1)
+    with server.handler.store.tx() as db:
+        db.execute("UPDATE media SET assignment_key=? WHERE media_id=?", ("bad", media))
+    monkeypatch.setattr(poa_assignment, "create_bundle", lambda *a, **k: pytest.fail("unverified recipient"))
+    with pytest.raises(AccessServerError):
+        admin.set_targets(media, [peer], recipient_b64=recipient)

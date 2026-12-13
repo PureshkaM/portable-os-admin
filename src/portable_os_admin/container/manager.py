@@ -292,6 +292,7 @@ class AdminContainer:
         data.exchange_seed_b64 = ""
         for record in data.media_records:
             record.service_key_b64 = ""
+            record.assignment_source.clear()
         data.media_records.clear()
         data.recovery_records.clear()
         data.configs.clear()

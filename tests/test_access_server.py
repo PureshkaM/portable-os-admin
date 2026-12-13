@@ -94,6 +94,7 @@ class _Server:
         db_path, self._drop_db = _database(root)
         self.db_path = db_path
         handler = type("TestHandler", (srv.Handler,), {
+            "legacy_lab": True,
             "key": self.sign_key,
             "db": srv.Database(db_path),
             "store": Store(db_path),
@@ -160,10 +161,14 @@ class _Server:
             "Content-Length": str(len(body)),
         }, body)
         assert status == 201
+        if assignment_recipient:
+            data = dict(employee="staff-1", media=media, device=canon.b64(raw), recipient=assignment_recipient)
+            signature = canon.b64(self.admin.sign(b"issue " + canon.canonical(data)))
+            assert self.admin_cmd("issue", media=media, evidence=data, signature=signature)[0] == 200
 
-    def issue_code(self, media: str) -> str:
+    def issue_code(self, media: str, replace=False) -> str:
         code = secrets.token_hex(5).upper()
-        status, _ = self.admin_cmd("activation", media=media,
+        status, _ = self.admin_cmd("replace_factor" if replace else "activation", media=media, verified=True,
                                    code_hash=hashlib.sha256(code.encode()).hexdigest(),
                                    expires=int(time.time()) + 3600)
         assert status == 200
@@ -336,6 +341,8 @@ def test_login_returns_a_signed_catalog_and_selection_grants_one_workplace(serve
     status, renewed = device.post("/v3/session/renew", {**params, "nonce": secrets.token_hex(16)})
     assert status == 200 and "vpn" not in renewed["grant"]
     assert renewed["grant"]["revision"] == params["revision"]
+    assert device.post("/v3/session/select", device.selection_request(catalog, 2, 1))[0] == 409
+    assert device.post("/v3/session/release", {**params, "nonce": secrets.token_hex(16)})[0] == 200
     device.choose(catalog, generation=2, index=1)
     status, _ = device.post("/v3/session/renew", {**params, "nonce": secrets.token_hex(16)})
     assert status == 409
@@ -522,7 +529,7 @@ def test_a_foreign_signature_is_refused(server, device):
 # -- активация ----------------------------------------------------------------------
 def test_activation_twice_after_first_login_is_reported(server, device):
     device.login()
-    code = server.issue_code(MEDIA)
+    code = server.issue_code(MEDIA, replace=True)
     status, _ = device.activate(code)
     assert status == 200
     device.login()
@@ -700,3 +707,23 @@ def test_reader_scope_and_revoked_command_key(server, device):
     with server.handler.store.tx() as db:
         assert Store.media(db, MEDIA)["state"] == "revoked"
         assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+
+
+def test_pending_activation_is_stable_until_confirmed(server):
+    dev = Device(server)
+    server.register(MEDIA, dev.key)
+    code = server.issue_code(MEDIA)
+    first = dev.activate(code)[1]["grant"]
+    second = dev.activate(code)[1]["grant"]
+    assert first["link"] == second["link"] and first["totp"] == second["totp"]
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT used_by FROM activations").fetchone()[0] is None
+    dev.login()
+    assert server.admin_cmd("activation", media=MEDIA, code_hash="a"*64, expires=int(time.time())+60)[0] == 409
+
+
+def test_audit_failure_cannot_restore_revoked_selection(server, device, monkeypatch):
+    def failed(*args, **kwargs):
+        raise OSError("journal unavailable")
+    monkeypatch.setattr(Store, "log", failed)
+    assert server.admin_cmd("targets", media=MEDIA, targets=[])[0] == 200

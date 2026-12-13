@@ -156,10 +156,10 @@ def verify_manifest(document, owner_public, media, recipient_b64):
 
 
 def _check_packet(packet, entry):
-    if not isinstance(packet, dict) or set(packet) != {"ephemeral", "device", "admin"}:
+    if not isinstance(packet, dict) or set(packet) not in ({"ephemeral", "device"}, {"ephemeral", "device", "admin"}):
         raise AssignmentError("bad_packet")
     decode(packet["ephemeral"], 32)
-    for name in ("device", "admin"):
+    for name in set(packet) - {"ephemeral"}:
         if not 28 <= len(decode(packet[name])) <= 64 * 1024:
             raise AssignmentError("bad_packet")
     if sha256(packet) != entry["packet_hash"]:
@@ -224,21 +224,22 @@ def admin_targets(bundle, owner_key, media, recipient_b64):
             for entry in manifest["entries"]]
 
 
-def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=None):
+def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=None, *, source=None):
     if type(version) is not int or not 1 <= version <= MAX_VERSION or len(targets) > 64:
         raise AssignmentError("bad_version")
     recipient = x25519.X25519PublicKey.from_public_bytes(decode(recipient_b64, 32))
-    old_targets = {t["id"]: t for t in admin_targets(old_bundle, owner_key, media, recipient_b64)}
+    if old_bundle:
+        verify_bundle(old_bundle, owner_key.public_key(), media, recipient_b64)
+    old_targets = {t["id"]: checked_target(t) for t in source or []}
     previous = {e["id"]: e for e in old_bundle["document"]["manifest"]["entries"]} if old_bundle else {}
     manifest = {"format": FORMAT, "media": media, "recipient": recipient_b64,
                 "owner_generation": 1, "version": version, "entries": []}
     packets = {}
-    secret = _admin_secret(owner_key)
     for target in sorted(map(checked_target, targets), key=lambda t: t["id"]):
         target_id = target["id"]
         if target_id in packets:
             raise AssignmentError("duplicate_target")
-        if old_targets.get(target_id) == target:
+        if target_id in previous and old_targets.get(target_id) == target and "admin" not in old_bundle["packets"][target_id]:
             packets[target_id] = old_bundle["packets"][target_id].copy()
             manifest["entries"].append(previous[target_id].copy())
             continue
@@ -251,8 +252,7 @@ def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=
         except ValueError as exc:
             raise AssignmentError("bad_recipient") from exc
         packet = {"ephemeral": encode(raw_public(ephemeral.public_key())),
-                  "device": _seal(shared, target, manifest, entry, "device"),
-                  "admin": _seal(secret, target, manifest, entry, "admin")}
+                  "device": _seal(shared, target, manifest, entry, "device")}
         packets[target_id] = packet
         manifest["entries"].append({**entry, "packet_hash": sha256(packet)})
     return {"document": {"manifest": manifest, "signature": encode(owner_key.sign(canonical(manifest)))},

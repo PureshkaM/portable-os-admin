@@ -106,6 +106,8 @@ class MediaRecord:
     device_public_key_b64: str = ""
     #: Открытый ключ X25519 для назначений. Пусто у носителей прежних выпусков.
     assignment_public_key_b64: str = ""
+    employee_id: str = ""
+    assignment_source: dict = field(default_factory=dict)
 
     @property
     def service_key(self) -> bytes:

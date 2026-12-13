@@ -266,7 +266,8 @@ class AssignmentTrust:
                 if previous is not None and (manifest["version"] < previous["version"] or
                                              (manifest["version"] == previous["version"] and manifest != previous)):
                     raise self.format.AssignmentError("assignment_rollback")
-                signed = manifest["entries"]
+                visible = {item["id"] for item in entries}
+                signed = [item for item in manifest["entries"] if item["id"] in visible]
                 if [{k: entry[k] for k in ("id", "name", "version")} for entry in signed] != [
                     {k: entry[k] for k in ("id", "name", "version")} for entry in entries
                 ]:
@@ -306,6 +307,7 @@ class Client:
     signer: FileSigner
     server_keys: tuple[bytes, ...]     # открытые ключи подписи сервера (сырые 32 байта)
     assignment: AssignmentTrust | None = None
+    employee: str = ""
 
     def _json(self, method: str, path: str, obj: dict | None = None, headers=None):
         body = canonical(obj) if obj is not None else b""
@@ -365,7 +367,11 @@ class Client:
         data["link"] = answer["proposal"]
         data["release"] = answer.get("release")
         state.save(data)                                   # до подтверждения -- обязательно
-        return self._work_request("confirm", {"link": data["link"]})
+        self.employee = data.get("employee", "")
+        result = self._work_request("confirm", {"link": data["link"]})
+        data["employee"] = result["employee"]
+        state.save(data)
+        return result
 
     def _work_request(self, action: str, obj: dict) -> dict:
         challenge = secrets.token_hex(16)
@@ -401,6 +407,10 @@ class Client:
             self.assignment.check(self.media, grant, entries, action)
         elif "assignment" in grant or any("transport" in entry for entry in entries):
             raise AccessError(409, "assignment_invalid")
+        if not isinstance(grant.get("employee"), str) or not grant["employee"] or (
+                self.employee and self.employee != grant["employee"]):
+            raise AccessError(0, "grant_binding")
+        self.employee = grant["employee"]
         return grant
 
     def _checked_selection(self, grant: dict, entry: dict) -> None:
