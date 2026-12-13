@@ -1013,3 +1013,55 @@ def test_device_event_never_saves_free_form_secret_or_foreign_employee(server, d
         assert code not in json.dumps(raw)
         assert "another" not in raw["params"]
         assert json.loads(raw["params"])["resource"] == "office"
+
+
+def test_recovery_keeps_denials_and_used_slots_after_checkpoint(server, tmp_path):
+    """Ф10.2. После снимка права, ключ, выпуск и носитель теряют силу независимо."""
+    from poa_access import checkpoint, history
+
+    active, lost = (Device(server, name) for name in ("face0001-12345678", "face0002-12345678"))
+    for dev in (active, lost):
+        public = x25519.X25519PrivateKey.generate().public_key()
+        server.register(dev.media, dev.key, assignment.encode(assignment.raw_public(public)))
+    reader = ed25519.Ed25519PrivateKey.generate()
+    rid = srv.fingerprint(reader.public_key())
+    trusted = server.handler.admins
+    trusted[rid] = reader.public_key()
+    assert server.admin_cmd("permissions", key=rid, roles=["reader"], read=[active.media])[0] == 200
+    pair = dict(employee="staff-1", media=active.media, resource="alpha")
+    assert server.admin_cmd("decision", **pair, allowed=True)[0] == 200
+    dist = dict(id="d1", family="redos", arch="x86_64", layout=3)
+    assert server.admin_cmd("distribution", **dist)[0] == 200
+    digest = hashlib.sha256(b"release").hexdigest()
+    assert server.upload_release_file("d1", 1, "release.json", b"release")[0] == 200
+    assert server.admin_cmd("release", distribution="d1", serial=1, files={"release.json": digest})[0] == 200
+    assert server.admin_cmd("assign", group="root", distribution="d1")[0] == 200
+    update = dict(media=active.media, serial=1, digest=digest)
+    assert server.admin_cmd("update_allowed", **update)[0] == 200
+
+    folder = tmp_path / "independent"
+    folder.mkdir(mode=0o700)
+    ledger = history.History(folder, secrets.token_bytes(32))
+    key = secrets.token_bytes(32)
+    old = tmp_path / "base.aes"
+    store = server.handler.store
+    base = checkpoint.checkpoint(store, server.admin, key, old)
+    ledger.initialize(store, [old], base, key, trusted)
+    server.handler.db.database.history = ledger
+    assert server.admin_cmd("decision", **pair, allowed=False)[0] == 200
+    assert server.admin_cmd("recovery", media=active.media, slot=2, request_hash="a"*64)[0] == 200
+    assert server.admin_cmd("permissions", key=rid, revoke=True)[0] == 200
+    assert server.admin_cmd("distribution", **dist, min_serial=2)[0] == 200
+    server.handler.db.put(lost.media, server.admin_id, "revoked", 2, None)
+    with recovery_destination(tmp_path) as destination:
+        recovered = ledger.reconcile([old], base, key, trusted, server.admin, destination, ledger.token())
+        ledger.resume(recovered.database, trusted, server.admin)
+        server.handler.store = Store(destination, history=ledger)
+        server.handler.db = srv.Database(destination, history=ledger)
+        assert server.admin_cmd("decision_status", **pair)[0] == 409
+        assert server.admin_cmd("recovery", media=active.media, slot=2, request_hash="b"*64)[0] == 409
+        assert server.admin_cmd("recovery", media=lost.media, slot=3, request_hash="c"*64)[0] == 403
+        assert server.admin_cmd("update_allowed", **update)[0] == 403
+        assert server.admin_cmd("get_permissions", key=rid)[1]["revoked"]
+        server.admin_id, server.admin = rid, reader
+        assert server.admin_cmd("log", media=active.media)[0] == 403
