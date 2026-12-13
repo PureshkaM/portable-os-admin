@@ -198,5 +198,6 @@ def test_the_running_slot_is_checked_against_its_signed_release(world):
     assert any("корневым хешем" in p for p in update.check_running_slot([root.entry], str(boot), bad_hash))
     (boot / "slot-b" / "vmlinuz").write_bytes(b"evil")
     assert any("vmlinuz" in p for p in update.check_running_slot([root.entry], str(boot), good))
-    assert update.check_running_slot([], str(boot), good) == []   # нет корня -- нечем сверять
+    assert update.check_running_slot([], str(boot), good)
+    assert update.check_running_slot([root.entry], str(boot), "poa.slot=unknown")
 

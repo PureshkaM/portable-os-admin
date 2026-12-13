@@ -211,6 +211,11 @@ class Service:
     def _may_work(self) -> None:
         if self._revoked():
             raise poa_client.AccessError(403, "blocked")
+        if self.config.get("verify_slot"):
+            import poa_update
+            if (not os.path.exists(self.config.get("authorized", AUTHORIZED))
+                    or poa_update.check_running_slot(self.anchors())):
+                raise poa_client.AccessError(403, "untrusted_boot")
 
     def status(self) -> dict:
         self.enforce()

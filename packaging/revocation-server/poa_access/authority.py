@@ -11,6 +11,7 @@ SCHEMA = (
     " result TEXT NOT NULL, PRIMARY KEY(key_id,counter))",
 )
 ROLES = {
+    "vault": {"vault_read", "vault_save"},
     "chief": {"permissions"},
     "system": {"vpn", "descriptor", "restore", "backup"},
     "media": {"register", "query", "activation", "replace_factor", "unblock", "media_group",
@@ -33,6 +34,8 @@ def allows(db, key, action, media=None):
     if not any(action in ROLES.get(role, ()) for role in rights.get("roles", [])):
         return False
     scope = rights.get("read" if action == "log" else "objects", [])
+    if action in ("vault_read", "vault_save"):
+        return key in scope or "*" in scope
     if action in ("permissions", "restore", "backup", "vpn", "descriptor"):
         return "*" in scope
     if action == "log" and media is None or action == "overview":

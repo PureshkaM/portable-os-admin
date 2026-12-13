@@ -736,3 +736,43 @@ def test_logout_retry_cannot_close_a_new_session(server, device):
     new = device.login()["grant"]["session"]
     assert device.post("/v3/session/logout", request)[0] == 200
     assert device.post("/v3/session/catalog", {"session": new, "nonce": secrets.token_hex(16)})[0] == 200
+
+
+def test_recovery_checkpoint_needs_complete_chain_and_external_head(server, device, tmp_path):
+    from poa_access.checkpoint import checkpoint, restore
+    key = secrets.token_bytes(32)
+    store = server.handler.store
+    first, last = tmp_path / "first", tmp_path / "last"
+    old = checkpoint(store, server.admin, key, first)
+    device.login()
+    server.handler.db.put(MEDIA, server.admin_id, "revoked", 2, None)
+    head = checkpoint(store, server.admin, key, last, old)
+    assert MEDIA.encode() not in last.read_bytes()
+    args = head, key, server.handler.admins, server.admin, tmp_path / "restored.sqlite"
+    for files in ([first], [last], []):
+        with pytest.raises(ValueError):
+            restore(files, *args)
+    result = restore([first, last], *args)
+    with result.tx() as db:
+        assert Store.media(db, MEDIA)["state"] == "revoked"
+        assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+    first.write_bytes(b"{}")
+    with pytest.raises(KeyError):
+        restore([first, last], *args)
+
+
+def test_separate_vault_login_and_conflicting_updates(server, tmp_path):
+    from portable_os_admin.container import ContainerManager
+    manager = ContainerManager()
+    password = "Test-Password-8821!"
+    container = manager.create(tmp_path / "local", password)
+    encrypted = manager.envelope(container)
+    assert server.admin_cmd("vault_save", previous=0, envelope=encrypted)[1]["version"] == 1
+    assert server.admin_cmd("vault_save", previous=0, envelope=encrypted)[1]["version"] == 1
+    assert server.admin_cmd("vault_save", previous=0, envelope=manager.envelope(container))[0] == 409
+    received = server.admin_cmd("vault_read")[1]
+    opened = manager.open_envelope(received["envelope"], password, tmp_path / "copy")
+    assert opened.admin_secret == container.admin_secret
+    assert not opened.path.exists()
+    assert server.admin_cmd("permissions", key=server.admin_id, roles=["media"], objects=["*"])[0] == 200
+    assert server.admin_cmd("vault_read")[0] == 403

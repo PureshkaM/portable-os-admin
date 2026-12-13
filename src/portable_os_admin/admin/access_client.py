@@ -296,3 +296,24 @@ class AccessClient:
 
     def log(self, since: int = 0, events_since: int = 0, *, media=None) -> dict:
         return self.command("log", since=since, events_since=events_since, media=media)
+
+
+def load_vault(login: AccessClient, password: str, local_path, minimum_version: int):
+    """login использует отдельное средство входа, доступное до открытия контейнера."""
+    from ..container import ContainerManager
+    answer = login.command("vault_read")
+    if not answer["version"] or answer["version"] < minimum_version:
+        raise AccessServerError("Актуальная версия контейнера не подтверждена.")
+    container = ContainerManager().open_envelope(answer["envelope"], password, local_path)
+    if key_id(container.admin_authority_secret) == key_id(login.seed):
+        container.scrub()
+        raise AccessServerError("Для получения контейнера нужен отдельный ключ входа.")
+    return container, answer["version"]
+
+
+def save_vault(login: AccessClient, container, version: int):
+    from ..container import ContainerManager
+    if key_id(container.admin_authority_secret) == key_id(login.seed):
+        raise AccessServerError("Для хранения контейнера нужен отдельный ключ входа.")
+    envelope = ContainerManager().envelope(container)
+    return login.command("vault_save", previous=version, envelope=envelope)["version"]

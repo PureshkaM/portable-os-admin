@@ -218,6 +218,7 @@ class DistributionMetadata:
     built_under_emulation: bool = False
     #: Старые образы без этого поля не распознают зашифрованные назначения.
     assignment_protocol: int = 0
+    release_sha256: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -702,3 +703,18 @@ def unpack_command(archive: str, root: str) -> list[str]:
         "--directory",
         root,
     ]
+
+
+def verify_slot_files(payload, images, boot):
+    """Проверить файлы на целевых разделах после sync, до сохранения карточки."""
+    from pathlib import Path
+    from ..errors import InstallError
+    for component, root, filename in (
+        ("image", images, ARCHIVE_NAME), ("verity", images, VERITY_NAME),
+        ("kernel", boot, "vmlinuz"), ("initrd", boot, "initrd.img"),
+    ):
+        path = Path(root) / filename
+        expected = payload[component]
+        if (path.is_symlink() or not path.is_file() or path.stat().st_size != expected["size"]
+                or sha256_of(str(path)) != expected["sha256"]):
+            raise InstallError(f"Файл {filename} не совпадает с утверждённым выпуском. Выдача запрещена.")

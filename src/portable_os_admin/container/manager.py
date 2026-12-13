@@ -356,7 +356,13 @@ class ContainerManager:
             raise ContainerCorruptedError(f"файл контейнера не найден: {path}")
 
         try:
-            envelope = json.loads(path.read_text(encoding="utf-8"))
+            return self.open_envelope(path.read_text(encoding="utf-8"), password, path)
+        except OSError as exc:
+            raise ContainerCorruptedError("Контейнер не прочитан") from exc
+
+    def open_envelope(self, text: str, password: str, path: Path) -> AdminContainer:
+        try:
+            envelope = json.loads(text)
         except (OSError, json.JSONDecodeError) as exc:
             raise ContainerCorruptedError(f"не удалось прочитать контейнер: {exc}") from exc
 
@@ -411,6 +417,9 @@ class ContainerManager:
         self.save(container)
 
     def save(self, container: AdminContainer) -> None:
+        _atomic_write(container.path, self.envelope(container))
+
+    def envelope(self, container: AdminContainer) -> str:
         plaintext = json.dumps(container.data.to_dict()).encode("utf-8")
         nonce, ciphertext = crypto.encrypt(container.key, plaintext)
         envelope = {
@@ -421,7 +430,7 @@ class ContainerManager:
             "nonce": _b64encode(nonce),
             "ciphertext": _b64encode(ciphertext),
         }
-        _atomic_write(container.path, json.dumps(envelope, indent=2))
+        return json.dumps(envelope, indent=2)
 
 
 def _b64encode(data: bytes) -> str:

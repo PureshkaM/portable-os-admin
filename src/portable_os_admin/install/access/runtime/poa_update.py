@@ -221,8 +221,8 @@ def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | Non
     система на самом деле загрузилась (командная строка ядра).
     """
     slot = cmdline_value("poa.slot", cmdline)
-    if not slot or not anchors:
-        return []   # без корня организации выпуски не подписаны -- сверять не с чем
+    if slot not in ("a", "b") or not anchors:
+        return ["Не подтверждены слот загрузки или корень доверия организации"]
     directory = os.path.join(boot, f"slot-{slot}")
     try:
         with open(os.path.join(directory, "release.json"), encoding="utf-8") as handle:
@@ -230,6 +230,8 @@ def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | Non
     except (OSError, ValueError, poa_trust.TrustError) as exc:
         return [f"выпуск слота {slot} не проверен: {exc}"]
     problems = []
+    if payload.get("employee_profile") != poa_trust.EMPLOYEE_PROFILE:
+        problems.append("Не подтверждён обязательный профиль сотрудника")
     for name, key in (("vmlinuz", "kernel"), ("initrd.img", "initrd")):
         path = os.path.join(directory, name)
         if not os.path.exists(path) or sha256_file(path) != payload[key]["sha256"]:

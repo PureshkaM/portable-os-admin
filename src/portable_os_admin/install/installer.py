@@ -647,6 +647,7 @@ class OSInstaller:
             metadata.sha256 = digest
             if generic_initramfs:
                 self._write_release(destination, root, metadata)
+                metadata.release_sha256 = distribution.sha256_of(os.path.join(destination, distribution.RELEASE_NAME))
             distribution.write_metadata(destination, metadata)
         return metadata
 
@@ -805,6 +806,27 @@ class OSInstaller:
             # Before anything is erased. This is the whole point of doing it
             # here rather than discovering a truncated archive mid-unpack.
             distribution.verify_archive(directory, metadata)
+            import json
+            from ..admin import org_root
+            from .access.runtime import poa_trust
+            with open(os.path.join(directory, distribution.RELEASE_NAME), "rb") as stream:
+                raw = stream.read()
+            import hashlib
+            if hashlib.sha256(raw).hexdigest() != metadata.release_sha256:
+                raise InstallError("Не подтверждён состав выпуска. Пересоберите дистрибутив.")
+            document = json.loads(raw)
+            self._verified_release = document
+            payload = document["release"]
+            if access_enabled(config):
+                try:
+                    poa_trust.verify_document(org_root.anchors(self.session.container), document, "release")
+                except poa_trust.TrustError as exc:
+                    raise InstallError("Не подтверждена подпись организации.") from exc
+            if (payload["serial"] != metadata.release_serial or payload["employee_profile"] != EMPLOYEE_PROFILE
+                    or payload["image"]["sha256"] != metadata.sha256
+                    or payload["verity_root_hash"] != metadata.verity_root_hash):
+                raise InstallError("Описание образа не соответствует выпуску.")
+            distribution.verify_slot_files(payload, directory, directory)
             if metadata.verity_salt:
                 verity_archive = _release_verity_archive(directory, metadata)
 
@@ -1001,6 +1023,13 @@ class OSInstaller:
 
         self._progress.step("Завершение записи и отключение носителя")
         run(["sync"])
+        if not dry_run:
+            import json
+            with open(os.path.join(slot_boot, distribution.RELEASE_NAME), encoding="utf-8") as stream:
+                if json.load(stream) != self._verified_release:
+                    raise InstallError("Описание выпуска на носителе изменилось.")
+            distribution.verify_slot_files(self._verified_release["release"],
+                                           os.path.join(layout.images_root, "slot-a"), slot_boot)
 
     def _write_revocation_key(self, config, identity, plan, dry_run, confirm_device) -> None:
         """Открытый ключ ресурса отзыва -- на носитель, обоими путями.

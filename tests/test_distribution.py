@@ -890,3 +890,19 @@ def test_clean_rudesktop_identity_without_following_symlinks(tmp_path):
     subprocess.run(command, check=True)
     assert not list(root.rglob("test-state"))
     assert outside.is_dir()
+
+
+def test_slot_readback_rejects_modified_written_image(tmp_path):
+    import hashlib
+    from portable_os_admin.install import distribution
+    from portable_os_admin.errors import InstallError
+    payload = {}
+    for key, name in (("image", "rootfs.squashfs"), ("verity", "rootfs.verity"),
+                      ("kernel", "vmlinuz"), ("initrd", "initrd.img")):
+        data = name.encode()
+        (tmp_path / name).write_bytes(data)
+        payload[key] = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+    distribution.verify_slot_files(payload, tmp_path, tmp_path)
+    (tmp_path / "vmlinuz").write_bytes(b"badfile")
+    with pytest.raises(InstallError):
+        distribution.verify_slot_files(payload, tmp_path, tmp_path)

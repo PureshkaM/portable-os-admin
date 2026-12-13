@@ -1115,6 +1115,31 @@ def _cmd_descriptor(h, db, obj):
     return {"serial": document["descriptor"].get("serial")}
 
 
+def _cmd_vault(h, db, obj):
+    row = db.execute("SELECT * FROM vaults WHERE key_id=?", (h.command_key,)).fetchone()
+    version = row["version"] if row else 0
+    if obj["cmd"] == "vault_read":
+        return {"version": version, "envelope": row["envelope"] if row else ""}
+    text = obj.get("envelope")
+    try:
+        envelope = json.loads(text)
+        if set(envelope) != {"format", "version", "cipher", "kdf", "nonce", "ciphertext"} or (
+                envelope["cipher"] != "AES-256-GCM" or len(canon.unb64(envelope["nonce"])) != 12
+                or len(canon.unb64(envelope["ciphertext"])) < 16):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise Refused(400, {"error": "bad_envelope"}) from None
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    if obj.get("previous") != version:
+        if row and row["digest"] == digest and obj.get("previous") == version-1:
+            return {"version": version}
+        raise Refused(409, {"error": "concurrent_change"})
+    db.execute("INSERT INTO vaults VALUES (?,?,?,?) ON CONFLICT(key_id) DO UPDATE SET"
+               " version=excluded.version,envelope=excluded.envelope,digest=excluded.digest",
+               (h.command_key, version+1, text, digest))
+    return {"version": version+1}
+
+
 def _cmd_permissions(h, db, obj):
     try:
         authority.configure(db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
@@ -1178,6 +1203,7 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
+    "vault_read": _cmd_vault, "vault_save": _cmd_vault,
     "recovery": _cmd_recovery, "permissions": _cmd_permissions, "issue": _cmd_issue, "decision": _cmd_decision,
     "approve": _cmd_approve, "replace_factor": _cmd_activation,
     "overview": _cmd_overview,
@@ -1198,7 +1224,7 @@ def admin_command(h, name: str) -> None:
         h.send_error(404, "unknown command")
         return
     try:
-        body = read_body(h, ASSIGNMENT_LIMIT if name == "targets" else BODY_LIMIT)
+        body = read_body(h, ASSIGNMENT_LIMIT if name in ("targets", "vault_save", "result") else BODY_LIMIT)
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
         return
@@ -1239,7 +1265,7 @@ def admin_command(h, name: str) -> None:
                 raise Refused(409, {"error": "stale_counter"})
             else:
                 result = command(h, db, obj)
-            if not lookup and name not in READ_ONLY:
+            if not lookup and name not in READ_ONLY and name != "vault_read":
                 db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
                            (key_id, obj["counter"], digest, json.dumps(result)))
         if not lookup and name not in READ_ONLY:
