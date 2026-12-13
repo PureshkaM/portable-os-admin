@@ -136,7 +136,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             app,
             step_titles=[title for _key, title, _hint in plan],
             step_hints=[hint for _key, _title, hint in plan],
-            finish_label="К панели",
+            finish_label="К носителям",
         )
 
     # -- план шагов --------------------------------------------------------
@@ -530,7 +530,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                 wraplength=600,
                 justify="left",
             ).pack(anchor="w", pady=(4, 4))
-            ttk.Button(body, text="Перейти к конфигурациям", command=self._go_to_configs).pack(
+            ttk.Button(body, text="К конфигурациям", command=self._go_to_configs).pack(
                 anchor="w"
             )
             return
@@ -1067,8 +1067,8 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
         self.start_btn = ttk.Button(
             body,
-            text="Стереть носитель и записать систему",
-            style="Accent.TButton",
+            text="Стереть и записать",
+            style="Danger.TButton",
             command=self._start_write,
             state="disabled",
         )

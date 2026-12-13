@@ -53,6 +53,7 @@ if phase.startswith("after"):
     assert preferences.get("theme") == mode
     app.show_section("releases")
     app.show_section("recovery")
+    capture(app.widget, "recovery")
     app.show_section("configs")
     from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame
     app.show_frame(ReleaseWizardFrame)
@@ -63,11 +64,22 @@ if phase.startswith("after"):
     editor = ProgramEditor(app, config, lambda: None)
     for k, v in dict(package="customer-client", binary="customer-client", name="office").items():
         editor.variables[k].set(v)
+    import hashlib
+    editor.actions = [dict(event="prepare", version="1", timeout=5, enabled=True,
+                           sha256=hashlib.sha256(b"pass").hexdigest(), python="pass")]
+    editor._render()
+    editor.items.selection_set(0)
+    assert editor.step_buttons[0].cget("text") == "Отключить"
     capture(editor.widget, "program")
     editor.destroy()
 app.widget.hide()
 employee = poa_connect.ConnectWindow()
 capture(employee, "employee")
+assert not employee.exit_button.get_sensitive()
+employee.targets = [dict(id="office", name="Рабочее место")]
+employee._show_targets()
+assert employee.exit_button.get_sensitive()
+capture(employee, "targets")
 initial = employee.dark
 employee.theme_button.clicked()
 employee.stack.set_visible_child_name("wifi")

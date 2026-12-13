@@ -67,7 +67,7 @@ class ConfigsShareWindow(PropertiesWindow):
             style="Hint.TLabel",
             wraplength=theme.TEXT_WRAP,
         ).pack(anchor="w", pady=(theme.SPACE_XS, theme.SPACE_SM))
-        button_row(card, (("Принять посылку…", self._receive),), pady=(0, theme.SPACE_SM))
+        button_row(card, (("Импортировать…", self._receive),), pady=(0, theme.SPACE_SM))
 
     def _say_what_is_selected(self) -> None:
         if self.config_name:

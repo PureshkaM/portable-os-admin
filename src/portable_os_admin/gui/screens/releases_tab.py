@@ -92,7 +92,7 @@ class ReleasesTab:
         row.pack(fill="x", pady=(theme.SPACE_XS, 0))
         self.publish_btn = ttk.Button(row, text="Опубликовать выпуск…", command=self._publish)
         self.publish_btn.pack(side="left")
-        ttk.Button(row, text="Не ниже…", command=self._min_serial).pack(
+        ttk.Button(row, text="Мин. версия…", command=self._min_serial).pack(
             side="left", padx=theme.SPACE_XS)
         ttk.Button(row, text="Обновить", command=self.refresh).pack(side="right")
         self.progress_text = tk.StringVar()
@@ -106,7 +106,7 @@ class ReleasesTab:
         ttk.Button(row, text="Новая группа…", command=self._new_group).pack(side="left")
         ttk.Button(row, text="Назначить дистрибутив…", command=self._assign).pack(
             side="left", padx=theme.SPACE_XS)
-        ttk.Button(row, text="Виртуальные машины…", command=self._vm_policy).pack(side="left")
+        ttk.Button(row, text="Запуск в ВМ…", command=self._vm_policy).pack(side="left")
         #: Поток выгрузки пишет сюда «файл i из n»; окно забирает по таймеру.
         self._upload_state = ""
         self.refresh()

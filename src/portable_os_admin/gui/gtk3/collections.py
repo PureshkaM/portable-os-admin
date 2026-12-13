@@ -365,6 +365,7 @@ class Listbox(_Scrolled):
     def __init__(self, master=None, *, height=10, width=0, selectmode="browse", **options):
         view = Gtk.ListBox(selection_mode=_selection_mode(selectmode))
         super().__init__(master, view, **options)
+        view.connect("selected-rows-changed", lambda *_: self._dispatch("<<ListboxSelect>>"))
         self._scrolled.set_min_content_height(max(height, 1) * 21)
         if width:
             self._scrolled.set_min_content_width(width * 8)

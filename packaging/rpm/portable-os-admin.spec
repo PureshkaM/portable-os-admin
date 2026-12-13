@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,10 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-8
+- Distinguish session logout and power off, clarify administrator actions.
+- Check admission on directly connected networks without a default gateway.
+
 * Thu Sep 17 2026 PureshkaM <xripmax@gmail.com> - 1.2.0-1
 - One release wizard instead of three: the first step asks for the source (an
   installation image or a ready distribution) and the release path follows from

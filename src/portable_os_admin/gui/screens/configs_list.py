@@ -72,7 +72,7 @@ class ConfigsListFrame(ttk.Frame):
 
         create_row = ttk.Frame(card)
         create_row.pack(fill="x", pady=(theme.SPACE_SM, theme.SPACE_XS))
-        ttk.Button(create_row, text="Создать новую конфигурацию", command=self._create_new).pack(side="left")
+        ttk.Button(create_row, text="Новая конфигурация", command=self._create_new).pack(side="left")
 
         self.message_bar = MessageBar(card, on_card=True)
         self.message_bar.pack(fill="x")

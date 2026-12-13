@@ -25,7 +25,7 @@ class DeviceStepMixin:
     """Шаг выбора блочного устройства для мастера выпуска."""
 
     def _build_step_device(self, body: ttk.Frame) -> None:
-        ttk.Button(body, text="Обновить список устройств", command=self._refresh_devices).pack(anchor="w")
+        ttk.Button(body, text="Обновить список", command=self._refresh_devices).pack(anchor="w")
 
         # Модель тянется за счёт свободного места: имена вроде «Kingston
         # DataTraveler 3.0» длиннее любой разумной ширины, а путь и размер

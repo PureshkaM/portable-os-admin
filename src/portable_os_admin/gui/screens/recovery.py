@@ -36,12 +36,17 @@ class RecoveryFrame(ttk.Frame):
         # Кнопка была наследием времён, когда экран открывался из панели.
         actions = ttk.Frame(card)
         actions.pack(fill="x", pady=theme.SPACE_SM)
-        ttk.Button(actions, text="Выдать код", style="Accent.TButton", command=self._issue).pack(
-            side="left"
-        )
+        self.issue_btn = ttk.Button(actions, text="Проверить запрос", style="Accent.TButton", command=self._issue)
+        self.issue_btn.pack(side="left")
+        self.request_var.trace_add("write", self._reset_request)
 
         self.message_bar = MessageBar(card, on_card=True)
         self.message_bar.pack(fill="x")
+
+    def _reset_request(self, *_args):
+        self._confirmed_request = ""
+        self.issue_btn.configure(text="Проверить запрос")
+        self.message_bar.var.set("")
 
     def _issue(self) -> None:
         request_text = self.request_var.get().strip()
@@ -72,6 +77,9 @@ class RecoveryFrame(ttk.Frame):
                         f"сведения о переносной системе не найдены (media_id={request.media_id})"
                     )
                 self._confirmed_request = request_text
+                self.issue_btn.configure(text="Выдать код")
+                purpose = ("Сброс всех привязок к компьютерам." if request.kind == KIND_MACHINES
+                           else "Восстановление пароля.")
                 owner = record.owner.strip()
                 whose = (
                     f"Владелец: {owner}."
@@ -79,11 +87,12 @@ class RecoveryFrame(ttk.Frame):
                     else "Владелец не указан — это носитель, выданный до того, как поле появилось."
                 )
                 self.message_bar.info(
-                    f"Носитель «{record.display_name}». {whose} "
-                    "Убедитесь, что говорите именно с ним, и нажмите «Выдать код» ещё раз."
+                    f"Носитель «{record.display_name}». {whose} {purpose} "
+                    "Убедитесь, что говорите именно с ним, и нажмите «Выдать код»."
                 )
             return
 
+        self._reset_request()
         service = RecoveryService(self.app.session)
         with error_guard(self.message_bar):
             # Вид запроса разбирается отдельно и до выдачи: администратор

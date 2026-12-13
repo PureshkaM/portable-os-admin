@@ -300,7 +300,7 @@ class MediaPropertiesWindow(PropertiesWindow):
         row = ttk.Frame(page, style="Card.TFrame")
         row.pack(anchor="w", pady=(theme.SPACE_SM, theme.SPACE_SM))
         ttk.Button(row, text="Выбрать дистрибутив…", command=self._choose_release).pack(side="left")
-        self.update_btn = ttk.Button(row, text="Записать в свободный слот",
+        self.update_btn = ttk.Button(row, text="Записать обновление",
                                      command=self._write_release, state="disabled")
         self.update_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
         self.update_progress = ttk.Progressbar(page, mode="determinate", length=420, maximum=100)
@@ -435,9 +435,9 @@ class MediaPropertiesWindow(PropertiesWindow):
 
         marks = ttk.Frame(page, style="Card.TFrame")
         marks.pack(anchor="w", pady=(theme.SPACE_XS, 0))
-        self.mark_btn = ttk.Button(marks, text="Пометить отозванным", command=self._mark)
+        self.mark_btn = ttk.Button(marks, text="Отозвать носитель", style="Danger.TButton", command=self._mark)
         self.mark_btn.pack(side="left")
-        self.restore_btn = ttk.Button(marks, text="Снять отметку", command=self._restore)
+        self.restore_btn = ttk.Button(marks, text="Отменить пометку", command=self._restore)
         self.restore_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
 
         ttk.Separator(page).pack(fill="x", pady=theme.SPACE_MD)
@@ -469,7 +469,7 @@ class MediaPropertiesWindow(PropertiesWindow):
                   width=32)
 
         self.erase_btn = ttk.Button(
-            page, text="Стереть заголовки LUKS", command=self._erase, state="disabled"
+            page, text="Стереть заголовки LUKS", style="Danger.TButton", command=self._erase, state="disabled"
         )
         self.erase_btn.pack(anchor="w", pady=(theme.SPACE_SM, 0))
         # Недоступна, пока путь не повторён верно -- как на шаге записи
@@ -646,7 +646,7 @@ class MediaPropertiesWindow(PropertiesWindow):
         ttk.Entry(top, textvariable=self.log_filter, width=28).pack(
             side="left", padx=(theme.SPACE_SM, theme.SPACE_MD)
         )
-        self.load_logs_btn = ttk.Button(top, text="Загрузить", command=self._load_logs)
+        self.load_logs_btn = ttk.Button(top, text="Открыть журнал", command=self._load_logs)
         self.load_logs_btn.pack(side="left")
         ttk.Button(top, text="Сохранить в файл…", command=self._save_logs).pack(
             side="left", padx=(theme.SPACE_SM, 0)
@@ -733,10 +733,10 @@ class MediaPropertiesWindow(PropertiesWindow):
 
         top = ttk.Frame(page, style="Card.TFrame")
         top.pack(fill="x")
-        self.connect_btn = ttk.Button(top, text="Подключить", command=self._connect_exchange)
+        self.connect_btn = ttk.Button(top, text="Открыть раздел", command=self._connect_exchange)
         self.connect_btn.pack(side="left")
         self.disconnect_btn = ttk.Button(
-            top, text="Отключить", command=self._disconnect_exchange, state="disabled"
+            top, text="Закрыть раздел", command=self._disconnect_exchange, state="disabled"
         )
         self.disconnect_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
         ttk.Button(top, text="Обновить", command=self._after_exchange_change).pack(
@@ -760,7 +760,7 @@ class MediaPropertiesWindow(PropertiesWindow):
 
         write_row = ttk.Frame(page, style="Card.TFrame")
         write_row.pack(fill="x")
-        ttk.Label(write_row, text="Записать:", style="Card.TLabel").pack(side="left")
+        ttk.Label(write_row, text="Источник:", style="Card.TLabel").pack(side="left")
         self.write_path = tk.StringVar()
         ttk.Entry(write_row, textvariable=self.write_path).pack(
             side="left", fill="x", expand=True, padx=(theme.SPACE_SM, 0)
@@ -770,7 +770,7 @@ class MediaPropertiesWindow(PropertiesWindow):
             (
                 ("Выбрать файл…", lambda: self._choose_file()),
                 ("Выбрать каталог…", lambda: self._choose_dir()),
-                ("Записать", lambda: self._write_file()),
+                ("Копировать на USB", lambda: self._write_file()),
             ),
             pady=(theme.SPACE_SM, 0),
         )
@@ -798,7 +798,7 @@ class MediaPropertiesWindow(PropertiesWindow):
             page,
             (
                 ("Куда сохранить…", lambda: self._choose_destination()),
-                ("Прочитать", lambda: self._read_file()),
+                ("Копировать с USB", lambda: self._read_file()),
                 ("Удалить из раздела", lambda: self._delete_file()),
             ),
             pady=(theme.SPACE_SM, 0),

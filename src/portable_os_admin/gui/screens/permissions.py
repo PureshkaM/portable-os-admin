@@ -24,7 +24,7 @@ class PermissionsDialog(tk.Toplevel):
         self.identity = tk.StringVar(value=revocation_client.key_id(app.container.admin_authority_secret))
         self.objects, self.read, self.signer = tk.StringVar(), tk.StringVar(), tk.StringVar()
         _, row = add_field(body, 0, "ID ключа", self.identity, width=36)
-        ttk.Button(body, text="Получить права", command=self._load).grid(row=0, column=2, padx=4)
+        ttk.Button(body, text="Показать права", command=self._load).grid(row=0, column=2, padx=4)
         roles = ttk.Frame(body)
         roles.grid(row=row, column=0, columnspan=3, sticky="w", pady=theme.SPACE_SM)
         self.roles = {}
@@ -40,7 +40,7 @@ class PermissionsDialog(tk.Toplevel):
         actions.pack(fill="x")
         ttk.Button(actions, text="Отозвать ключ", style="Danger.TButton",
                    command=lambda: self._apply(True)).pack(side="left")
-        ttk.Button(actions, text="Применить права", style="Accent.TButton",
+        ttk.Button(actions, text="Сохранить права", style="Accent.TButton",
                    command=lambda: self._apply(False)).pack(side="right")
 
     def _load(self):

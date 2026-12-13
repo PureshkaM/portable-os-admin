@@ -200,8 +200,10 @@ def apply(root: tk.Misc, mode=None):
         style.map(style_name, background=[("active", p.SIDEBAR_ACTIVE)], foreground=[("active", p.SELECTED_TEXT)])
     style.configure("Danger.TButton", background=p.EXIT_BG, foreground=p.TEXT_ON_ACCENT,
                     focuscolor=p.TEXT_ON_ACCENT, bordercolor=p.EXIT_BG, font=FONT_SECTION)
-    style.map("Danger.TButton", background=[("pressed", p.EXIT_DOWN), ("active", p.EXIT_HOVER)],
-              foreground=[("active", p.TEXT_ON_ACCENT)])
+    style.map("Danger.TButton", background=[("disabled", p.SURFACE_SUNKEN), ("pressed", p.EXIT_DOWN),
+                                           ("active", p.EXIT_HOVER)],
+              bordercolor=[("disabled", p.BORDER)],
+              foreground=[("disabled", p.TEXT_MUTED), ("active", p.TEXT_ON_ACCENT)])
     style.configure("Tip.TLabel", background=p.TEXT, foreground=p.SURFACE, padding=SPACE_SM)
 
     # -- вкладки -------------------------------------------------------

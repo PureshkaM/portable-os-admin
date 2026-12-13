@@ -40,9 +40,9 @@ class OrgRootTab:
         row.pack(anchor="w", pady=(theme.SPACE_SM, 0))
         self.create_button = ttk.Button(row, text="Создать резервный корень…", command=self._create)
         self.create_button.pack(side="left")
-        ttk.Button(row, text="Сертификат этому контейнеру…", command=self._certify_self).pack(
+        ttk.Button(row, text="Заверить свой ключ…", command=self._certify_self).pack(
             side="left", padx=theme.SPACE_XS)
-        ttk.Button(row, text="Выпустить по запросу…", command=self._certify_request).pack(side="left")
+        ttk.Button(row, text="Подписать запрос…", command=self._certify_request).pack(side="left")
         row2 = ttk.Frame(page, style="Card.TFrame")
         row2.pack(anchor="w", pady=(theme.SPACE_XS, 0))
         ttk.Button(row2, text="Запрос сертификата…", command=self._export_request).pack(side="left")

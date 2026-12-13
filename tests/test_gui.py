@@ -235,6 +235,14 @@ def test_the_code_is_not_issued_until_the_owner_has_been_named(gui_app, tmp_path
     screen._issue()
     app.update()
     first = screen.message_bar.var.get()
+    assert screen.issue_btn.cget("text") == "Выдать код"
+    request = screen.request_var.get()
+    screen.request_var.set("")
+    assert screen.issue_btn.cget("text") == "Проверить запрос"
+    assert screen.message_bar.var.get() == ""
+    screen.request_var.set(request)
+    screen.issue_btn.invoke()
+    assert screen.issue_btn.cget("text") == "Выдать код"
     assert "Петрова Анна Сергеевна" in first, "администратору не назвали владельца"
     record = app.session.container.find_recovery(media_id, 3)
     assert record.status == "available", "слот сожжён до того, как звонящего опознали"
@@ -243,6 +251,7 @@ def test_the_code_is_not_issued_until_the_owner_has_been_named(gui_app, tmp_path
     screen._issue()
     app.update()
     assert app.session.container.find_recovery(media_id, 3).status == "used"
+    assert screen.issue_btn.cget("text") == "Проверить запрос"
 
 
 def test_the_handover_step_refuses_a_medium_without_an_owner(gui_app, tmp_path):
@@ -3084,7 +3093,14 @@ def test_program_editor_embeds_actions_without_executing_them(gui_app, tmp_path,
     monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(source))
     for k, v in dict(package="customer-client", binary="customer-client", name="office").items():
         editor.variables[k].set(v)
+    toggle = editor.step_buttons[0]
+    assert str(toggle.cget("state")) == "disabled"
     editor._add()
+    assert toggle.cget("text") == "Отключить"
+    toggle.invoke()
+    assert toggle.cget("text") == "Включить" and not editor.actions[0]["enabled"]
+    toggle.invoke()
+    assert toggle.cget("text") == "Отключить" and editor.actions[0]["enabled"]
     editor._save()
     assert saved and config.validation_status == "unchecked"
     old = poa_program.reference(config.programs[0])

@@ -30,7 +30,7 @@ def action_icon(button):
     from gi.repository import Gtk
     icon = {"Настройки": "emblem-system-symbolic", "Закрыть сеанс": "system-log-out-symbolic",
             "Светлая тема": "weather-clear-symbolic", "Тёмная тема": "weather-clear-night-symbolic",
-            "Выйти": "system-log-out-symbolic"}.get(button.get_label())
+            "Завершить сеанс": "system-log-out-symbolic", "Завершить работу": "system-shutdown-symbolic"}.get(button.get_label())
     if icon and Gtk.IconTheme.get_default().has_icon(icon):
         image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
         image.set_margin_end(6)
@@ -73,7 +73,9 @@ def css(p):
     tooltip label {{ color: {p.SURFACE}; padding: 3px 6px; }}
     button.Danger-TButton:focus, button.destructive-action:focus,
     button.suggested-action:focus, button.Accent-TButton:focus {{ outline-color: {p.TEXT_ON_ACCENT}; outline-offset: -4px; }}
-    button:disabled, button.Accent-TButton:disabled {{ color: {p.TEXT_MUTED}; background: {p.SURFACE_SUNKEN}; }}
+    button:disabled, button.Accent-TButton:disabled, button.Danger-TButton:disabled, button.destructive-action:disabled {{
+        color: {p.TEXT_MUTED}; background: {p.SURFACE_SUNKEN}; border-color: {p.BORDER};
+    }}
     treeview, notebook, menu, list, popover {{ background: {p.SURFACE}; color: {p.TEXT}; }}
     .access-card, .login-card {{ background: {p.SURFACE}; border-radius: 14px; padding: 32px; }}
     .access-heading, .Title-TLabel {{ font-size: 16pt; font-weight: bold; }}

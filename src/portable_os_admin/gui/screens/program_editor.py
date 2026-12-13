@@ -55,21 +55,27 @@ class ProgramEditor(tk.Toplevel):
         for label, variable in (("Версия", self.version), ("Секунды", self.timeout)):
             ttk.Label(row, text=label).pack(side="left", padx=4)
             ttk.Entry(row, textvariable=variable, width=5).pack(side="left")
-        ttk.Button(row, text="Добавить .py", command=self._add).pack(side="left", padx=4)
+        ttk.Button(row, text="Добавить скрипт…", command=self._add).pack(side="left", padx=4)
         row = ttk.Frame(self.form)
         row.pack(fill="x", pady=6)
-        for label, op in (("Выше", -1), ("Ниже", 1), ("Вкл. / выкл.", 0), ("Убрать", None)):
-            ttk.Button(row, text=label, command=lambda n=op: self._edit(n)).pack(side="left", padx=2)
+        self.step_buttons = {}
+        for label, op in (("Выше", -1), ("Ниже", 1), ("Отключить", 0), ("Убрать шаг", None)):
+            button = ttk.Button(row, text=label, command=lambda n=op: self._edit(n))
+            button.pack(side="left", padx=2)
+            self.step_buttons[op] = button
+        self.items.bind("<<ListboxSelect>>", self._sync_step)
         self.error = ttk.Label(self.form, foreground=theme.DANGER, wraplength=540)
         self.error.pack(fill="x")
         ttk.Button(self.form, text="Сохранить профиль", style="Accent.TButton", command=self._save).pack(side="right")
-        ttk.Button(self.form, text="Удалить профиль", command=lambda: self._save(True)).pack(side="left")
+        self.remove = ttk.Button(self.form, text="Удалить профиль", command=lambda: self._save(True))
+        self.remove.pack(side="left")
         self._load()
 
     def _load(self, *_):
         old = next((p for p in self.profiles if p["name"] == self.current.get()), {})
         for key, var in self.variables.items():
             var.set(old.get(key, "1" if key == "version" else ""))
+        self.remove.configure(state="normal" if old else "disabled")
         self.actions = old.get("actions", [])
         self._render()
 
@@ -79,6 +85,18 @@ class ProgramEditor(tk.Toplevel):
             stage = next(label for label, code in STAGES.items() if code == a["event"])
             self.items.insert("end", f"{stage}   v{a['version']}   {a['timeout']} с   {a['sha256'][:12]}   "
                                      + ("включено" if a["enabled"] else "выключено"))
+
+        self._sync_step()
+
+    def _sync_step(self, *_):
+        selection = self.items.curselection()
+        i = selection[0] if selection else -1
+        selected = 0 <= i < len(self.actions)
+        for op, button in self.step_buttons.items():
+            allowed = selected and 0 <= i + (op or 0) < len(self.actions)
+            button.configure(state="normal" if allowed else "disabled")
+        can_enable = selected and not self.actions[i]["enabled"]
+        self.step_buttons[0].configure(text="Включить" if can_enable else "Отключить")
 
     def _edit(self, op):
         if not self.items.curselection():
@@ -94,6 +112,7 @@ class ProgramEditor(tk.Toplevel):
         self._render()
         if self.actions:
             self.items.selection_set(min(i, len(self.actions)-1))
+            self._sync_step()
 
     def _add(self):
         path = filedialog.askopenfilename(parent=self, title="Действие Python", filetypes=(("Python", "*.py"),))
@@ -112,6 +131,8 @@ class ProgramEditor(tk.Toplevel):
             self.error.configure(text="Нужен файл UTF-8 до 32 КиБ и время от 1 до 30 секунд.")
             return
         self._render()
+        self.items.selection_set(len(self.actions) - 1)
+        self._sync_step()
 
     def _save(self, remove=False):
         items = [p for p in self.profiles if p["name"] != self.current.get()]

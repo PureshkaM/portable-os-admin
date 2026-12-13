@@ -646,7 +646,7 @@ class ConfigWizardFrame(WizardFrame):
             sources, text="Перечитать из образа", command=self._load_packages_from_image
         )
         self.image_packages_btn.pack(side="left")
-        self.connect_btn = ttk.Button(sources, text="Подключиться к репозиторию", command=self._connect_repo)
+        self.connect_btn = ttk.Button(sources, text="Загрузить каталог", command=self._connect_repo)
         self.connect_btn.pack(side="left", padx=(theme.SPACE_SM, 0))
 
         self.filter_var = tk.StringVar()
@@ -701,7 +701,7 @@ class ConfigWizardFrame(WizardFrame):
         # шаг оказывался неработоспособным, пока окно не растянут вручную.
         for col in ("name", "version", "summary"):
             self.catalog_table.heading(col, command=lambda c=col: self._sort_catalog(c))
-        ttk.Button(left, text="Добавить выбранные ->", command=self._add_package).pack(anchor="w", pady=(4, 0))
+        ttk.Button(left, text="Добавить пакеты", command=self._add_package).pack(anchor="w", pady=(4, 0))
 
         right = ttk.Frame(lists)
         # Не expand: место сначала получает таблица каталога -- в ней ищут, а
@@ -714,7 +714,7 @@ class ConfigWizardFrame(WizardFrame):
         self.selected_list.pack(fill="both", expand=True)
         for name in self.config.packages:
             self.selected_list.insert("end", name)
-        ttk.Button(right, text="<- Убрать выбранные", command=self._remove_package).pack(anchor="w", pady=(4, 0))
+        ttk.Button(right, text="Убрать пакеты", command=self._remove_package).pack(anchor="w", pady=(4, 0))
 
     def _sort_catalog(self, column: str) -> None:
         """Sorts the whole fetched catalogue, not just the rows on screen.

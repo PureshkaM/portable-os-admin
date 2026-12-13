@@ -243,7 +243,10 @@ def test_employee_theme_survives_page_switch_and_keeps_code(monkeypatch, connect
         window.stack.set_visible_child_name("wifi")
         window.stack.set_visible_child_name("totp")
         assert window.dark != initial and window.theme_button.get_tooltip_text()
-        assert window.exit_button.get_style_context().has_class("destructive-action")
+        assert not window.exit_button.get_style_context().has_class("destructive-action")
+        assert window.power_button.get_style_context().has_class("destructive-action")
+        assert window.exit_button.get_label() == "Завершить сеанс"
+        assert window.power_button.get_label() == "Завершить работу"
         assert window.exit_button.get_tooltip_text()
     finally:
         window.destroy()
@@ -277,5 +280,38 @@ def test_connection_actions_fit_the_actual_display(monkeypatch, connect_module):
             width, height = window.get_size()
             assert width <= screen.width and height <= screen.height, (page, width, height, screen)
             assert window.controls.get_allocation().y + window.controls.get_allocated_height() <= screen.height
+    finally:
+        window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+@pytest.mark.parametrize("local,rc", [(True, 0), (False, 0), (True, 1)])
+def test_end_session_never_powers_off_and_shutdown_waits_for_local_ack(monkeypatch, connect_module, local, rc):
+    import subprocess
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: dict(authorized=True, activated=True))
+    window = connect_module.ConnectWindow()
+    commands, calls = [], []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, rc)
+
+    def complete(request, done):
+        commands.append(request)
+        done(dict(local=local, confirmed=local))
+
+    monkeypatch.setattr(connect_module.subprocess, "run", run)
+    monkeypatch.setattr(window, "_background", complete)
+    try:
+        assert not window.exit_button.get_sensitive()
+        window._show_targets()
+        assert window.exit_button.get_sensitive()
+        window.exit_button.clicked()
+        assert window.stack.get_visible_child_name() == "totp"
+        assert not calls and not window.exit_button.get_sensitive()
+        window.power_button.clicked()
+        assert commands == [{"cmd": "logout"}] * 2
+        assert calls == ([["/usr/bin/systemctl", "poweroff"]] if local else [])
+        assert window.stack.get_visible_child_name() == ("busy" if local and not rc else "power_error")
     finally:
         window.destroy()

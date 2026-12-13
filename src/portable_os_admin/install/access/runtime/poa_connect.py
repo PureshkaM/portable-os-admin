@@ -57,21 +57,31 @@ class ConnectWindow(Gtk.Window):
         viewport.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         viewport.add(self.stack)
         outer.pack_start(viewport, True, True, 0)
-        self.controls = Gtk.Box(spacing=5 if self.compact else 10)
+        self.controls = Gtk.Box(spacing=6)
+        self.tools = Gtk.Box(spacing=6)
+        self.session_actions = Gtk.Box(spacing=8)
+        self.controls.pack_start(self.tools, False, False, 0)
+        self.controls.pack_end(self.session_actions, False, False, 0)
         self.controls.get_style_context().add_class("access-footer")
         self.theme_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.theme_provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.theme_button = Gtk.Button()
-        self.controls.pack_end(self.theme_button, False, False, 0)
+        self.tools.pack_end(self.theme_button, False, False, 0)
         self._theme(poa_palette.system_mode(Gtk.Settings.get_default()))
         self.theme_button.connect("clicked", lambda *_: self._theme("light" if self.dark else "dark"))
-        self.exit_button = Gtk.Button(label="Выйти")
-        self.exit_button.get_style_context().add_class("destructive-action")
+        self.exit_button = Gtk.Button(label="Завершить сеанс")
         poa_palette.action_icon(self.exit_button)
-        self.exit_button.set_tooltip_text("Закрыть рабочий доступ и завершить сеанс")
+        self.exit_button.set_tooltip_text("Закрыть доступ и вернуться ко входу. Компьютер останется включён.")
+        self.exit_button.set_sensitive(False)
         self.exit_button.connect("clicked", self._logout)
-        self.controls.pack_end(self.exit_button, False, False, 0)
+        self.session_actions.pack_start(self.exit_button, False, False, 0)
+        self.power_button = Gtk.Button(label="Завершить работу")
+        self.power_button.get_style_context().add_class("destructive-action")
+        poa_palette.action_icon(self.power_button)
+        self.power_button.set_tooltip_text("Завершить сеанс и выключить компьютер")
+        self.power_button.connect("clicked", self._power)
+        self.session_actions.pack_end(self.power_button, False, False, 0)
         outer.pack_end(self.controls, False, False, 0)
         self.add(outer)
         self.generation = None
@@ -81,6 +91,13 @@ class ConnectWindow(Gtk.Window):
         self.connect("delete-event", self._close_window)
         self.connect("destroy", Gtk.main_quit)
         self._build()
+        self.controls.show_all()
+        # При крупном шрифте обе группы должны оставаться видимыми целиком.
+        needed = sum(group.get_preferred_width()[1] for group in (self.tools, self.session_actions))
+        if needed + (24 if self.compact else 56) > bounds.width:
+            self.controls.set_orientation(Gtk.Orientation.VERTICAL)
+            self.tools.set_halign(Gtk.Align.CENTER)
+            self.session_actions.set_halign(Gtk.Align.CENTER)
         # Gtk.Stack не переключается на страницу, чьё содержимое ещё не
         # показано, а первый опрос идёт до show_all() окна: без этой строки
         # окно открывалось пустым (найдено тестом под Xvfb 01.10.2026).
@@ -120,12 +137,11 @@ class ConnectWindow(Gtk.Window):
 
     def _build(self) -> None:
         self.wait_label = self._label("Ожидаем ответ сервера", big=True)
-        for text, action in (("Wi-Fi", self._wifi), ("РУ / EN", self._layout), ("Выключить", self._power)):
+        for text, action in (("Wi-Fi", self._wifi), ("РУ / EN", self._layout)):
             button = Gtk.Button(label=text)
-            button.set_tooltip_text({"Wi-Fi": "Выбрать беспроводную сеть", "РУ / EN": "Сменить раскладку клавиатуры",
-                                     "Выключить": "Закрыть доступ и выключить компьютер"}[text])
+            button.set_tooltip_text("Выбрать беспроводную сеть" if text == "Wi-Fi" else "Сменить раскладку клавиатуры")
             button.connect("clicked", action)
-            self.controls.pack_start(button, False, False, 0)
+            self.tools.pack_start(button, False, False, 0)
         self.networks = Gtk.ComboBoxText()
         self.wifi_key = Gtk.Entry(placeholder_text="Пароль Wi-Fi", visibility=False)
         self.wifi_error = self._label()
@@ -137,10 +153,11 @@ class ConnectWindow(Gtk.Window):
                    self.wifi_key, self.wifi_error, join, cancel)
         # Только когда проба нашла портал (Э14): гостиничная или аэропортовая
         # сеть пускает в интернет после своей страницы входа.
-        self.portal_button = Gtk.Button(label="Открыть страницу входа в сеть")
+        self.portal_button = Gtk.Button(label="Войти в сеть")
         self.portal_button.connect("clicked", lambda *_: self._open_portal())
         self.portal_button.set_no_show_all(True)
         self._page("wait", self.wait_label, self.portal_button)
+        self._page("power_error", self._label("Выключение не подтверждено. Повторите попытку."))
 
         self.code_entry = Gtk.Entry(placeholder_text="XXXXX-XXXXX")
         self.code_entry.connect("activate", self._on_activate)
@@ -169,7 +186,7 @@ class ConnectWindow(Gtk.Window):
         self.totp_error = self._label()
         self.totp_error.get_style_context().add_class("access-error")
         self.activate_error.get_style_context().add_class("access-error")
-        replace = Gtk.Button(label="Ввести код замены от администратора")
+        replace = Gtk.Button(label="Сменить аутентификатор")
         replace.connect("clicked", lambda *_: self.stack.set_visible_child_name("activate"))
         self._page("totp", self._label("Код из приложения-аутентификатора", big=True),
                    self.totp_entry, login_button, replace, self.totp_error)
@@ -187,12 +204,12 @@ class ConnectWindow(Gtk.Window):
         self._page("targets", self._label("Рабочее место", big=True), self.targets_box,
                    self.targets_error, recheck)
 
-        finish = Gtk.Button(label="Завершить подключение RuDesktop")
+        finish = Gtk.Button(label="Отключиться")
         finish.connect("clicked", self._disconnect_rudesktop)
         self.rd_status = self._label()
         self._page("rudesktop", self._label("Работа в RuDesktop", big=True), self.rd_status, finish)
 
-        again = Gtk.Button(label="Подключиться снова")
+        again = Gtk.Button(label="К рабочим местам")
         again.connect("clicked", lambda *_: self._refresh_targets())
         self.again_title = self._label("Подключение завершено.", big=True)
         self.again_error = self._label()
@@ -234,11 +251,7 @@ class ConnectWindow(Gtk.Window):
         return True
 
     def _power(self, *_):
-        def done(reply):
-            if reply.get("local"):
-                subprocess.run(["/usr/bin/systemctl", "poweroff"], check=False)
-            self.update_label.set_text("Выключение не подтверждено.")
-        self._background({"cmd": "logout"}, done)
+        self._logout(poweroff=True)
 
     def _layout(self, button):
         layout = "ru" if button.get_label() != "РУ" else "us"
@@ -278,7 +291,11 @@ class ConnectWindow(Gtk.Window):
                 self.wifi_error.set_text("Не удалось подключиться. Проверьте сеть и пароль.")
         self._background({"cmd": "join_wifi", "id": network, "password": password}, done)
 
-    def _logout(self, *_):
+    def _logout(self, *_, poweroff=False):
+        if not self.power_button.get_sensitive():
+            return
+        self.power_button.set_sensitive(False)
+        self.exit_button.set_sensitive(False)
         self.working = False
         self.targets = []
         self.qr_modules = None
@@ -288,6 +305,17 @@ class ConnectWindow(Gtk.Window):
         self.busy_label.set_text("Закрываем доступ…")
 
         def done(reply):
+            self.power_button.set_sensitive(True)
+            if poweroff:
+                if reply.get("local"):
+                    try:
+                        if subprocess.run(["/usr/bin/systemctl", "poweroff"], check=False, timeout=5).returncode == 0:
+                            self.busy_label.set_text("Выключаем компьютер…")
+                            return
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                self.stack.set_visible_child_name("power_error")
+                return
             self.totp_error.set_text("Выход подтверждён." if reply.get("confirmed") else
                                      "Локальный доступ закрыт. Сервер не подтвердил выход." if reply.get("local")
                                      else "Служба не подтвердила закрытие. Выключите компьютер.")
@@ -302,6 +330,7 @@ class ConnectWindow(Gtk.Window):
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
         status = poa_launch.ask(request, timeout=5)
+        self.exit_button.set_sensitive(self.power_button.get_sensitive() and bool(status.get("authenticated") or self.working))
         if status.get("reason") == "idle" and not status.get("authenticated") and (
                 self.working or self.stack.get_visible_child_name() in ("targets", "again", "rudesktop")):
             self.working = False
@@ -371,6 +400,7 @@ class ConnectWindow(Gtk.Window):
         self._background({"cmd": "catalog"}, done)
 
     def _show_targets(self) -> None:
+        self.exit_button.set_sensitive(True)
         for child in self.targets_box.get_children():
             self.targets_box.remove(child)
         self.targets_error.set_text(getattr(self, "_protection_message", "") if self.targets
