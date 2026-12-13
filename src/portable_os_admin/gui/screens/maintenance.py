@@ -32,16 +32,16 @@ class MaintenanceFrame(ttk.Frame):
         admin = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
         notebook.add(admin, text="Администратор")
         ttk.Label(admin, text="Контейнер", style="Section.TLabel").pack(anchor="w")
-        ttk.Label(admin, text=self.app.container.path.name, style="Card.TLabel",
+        container = self.app.container
+        caption = (f"{container.remote.login.url}  ·  Версия {container.data.vault_version}"
+                   if container.remote else container.path.name)
+        ttk.Label(admin, text=caption, style="Card.TLabel",
                   wraplength=theme.TEXT_WRAP).pack(anchor="w", pady=theme.SPACE_SM)
         buttons = ttk.Frame(admin, style="Card.TFrame")
         buttons.pack(anchor="w", pady=(0, theme.SPACE_MD))
         ttk.Button(buttons, text="Сменить пароль…", command=self._open_password).pack(side="left")
         self.code_btn = ttk.Button(buttons, text="Мой код обмена", command=self._show_my_code)
         self.code_btn.pack(side="left", padx=theme.SPACE_SM)
-        from .vault import VaultDialog
-        self.vault_btn = ttk.Button(buttons, text="На сервер…", command=lambda: VaultDialog(self, app, uploading=True))
-        self.vault_btn.pack(side="left")
         from .permissions import PermissionsDialog
         self.rights_btn = ttk.Button(admin, text="Полномочия…", command=lambda: PermissionsDialog(self, app))
         self.rights_btn.pack(anchor="w", pady=(0, theme.SPACE_SM))
@@ -59,7 +59,7 @@ class MaintenanceFrame(ttk.Frame):
         form = ttk.Frame(revocation_page, style="Card.TFrame")
         form.pack(anchor="w", fill="x")
         self.revocation_url = tk.StringVar(
-            value=self.app.session.container.data.revocation_server_url
+            value=(container.data.revocation_server_url or (container.remote.login.url if container.remote else ""))
         )
         self.revocation_code = tk.StringVar()
         _, row = add_field(form, 0, "Адрес", self.revocation_url)

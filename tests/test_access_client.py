@@ -348,3 +348,200 @@ def test_vault_open_with_separate_encrypted_login_and_protected_version(setup, t
     monkeypatch.setattr(login, "command", lambda *a, **k: {**genuine, "version":3})
     with pytest.raises(access_client.AccessServerError, match="Владелец"):
         access_client.load_vault(login, password, tmp_path/"copy", 2)
+
+
+@pytest.fixture
+def tls_vault(setup, tmp_path, monkeypatch):
+    """Отдельный HTTPS-вход на том же обработчике с сертификатом для 127.0.0.1."""
+    import datetime
+    import http.server
+    import ipaddress
+    import ssl
+    import threading
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    server, chief = setup
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "test-vault")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    private = ec.generate_private_key(ec.SECP256R1())
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(private.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now-datetime.timedelta(minutes=1))
+            .not_valid_after(now+datetime.timedelta(hours=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
+            .sign(private, hashes.SHA256()))
+    pub_path, priv_path = tmp_path/"tls.crt", tmp_path/"tls.key"
+    pub_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    priv_path.write_bytes(private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                serialization.NoEncryption()))
+    monkeypatch.setenv("SSL_CERT_FILE", str(pub_path))
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(pub_path, priv_path)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.handler) as tls:
+        tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
+        thread = threading.Thread(target=tls.serve_forever, daemon=True)
+        thread.start()
+        import urllib.request
+        chief.opener = urllib.request.build_opener().open
+        chief.url = f"https://127.0.0.1:{tls.server_port}"
+        try:
+            yield chief
+        finally:
+            tls.shutdown()
+            thread.join(3)
+
+
+def test_personal_vault_server_isolation_and_rotation(tls_vault, tmp_path):
+    from portable_os_admin.admin import vault
+    from portable_os_admin.container import ContainerManager
+    from portable_os_admin.errors import ContainerAuthenticationError
+    chief = tls_vault
+    password = "PrivateTest-2026!"
+    a, b = tmp_path/"alice.pem", tmp_path/"bob.pem"
+    public = [vault.public_login(vault.generate_login(path, password)) for path in (a, b)]
+
+    def enter(path, secret=password, **kwargs):
+        return vault.connect(chief.url.removeprefix("https://"), path, secret, **kwargs)
+
+    with pytest.raises(access_client.AccessServerError):
+        enter(a, mode="create")
+    for fp, raw in public:
+        assert chief.command("permissions", key=fp[:16], login_public=raw)["key"] == fp[:16]
+    with pytest.raises(access_client.AccessServerError):
+        enter(a, "invalid password")
+    first = enter(a, mode="create")
+    assert first.path is None
+    original = first.admin_secret
+    assert first.data.vault_version == 1
+    with pytest.raises(access_client.AccessServerError):
+        enter(a, mode="create")
+    other = enter(b, mode="create")
+    assert other.admin_secret != original
+    with pytest.raises(access_client.AccessServerError):
+        other.remote.login.command("vault_read", key=public[0][0][:16])
+    with pytest.raises(access_client.AccessServerError):
+        chief.command("permissions", key=public[0][0][:16], roles=["chief"], objects=["*"])
+    stale = enter(a)
+    manager = ContainerManager()
+    first.data.revocation_server_url = "https://192.0.2.10"
+    manager.save(first)
+    manager.save(first)
+    assert first.data.vault_version == 2
+    stale.data.revocation_server_url = "https://192.0.2.2"
+    with pytest.raises(access_client.AccessServerError, match="concurrent_change"):
+        manager.save(stale)
+    stale.scrub()
+    envelope = first.remote.login.command("vault_read")["envelope"]
+    with pytest.raises(ContainerAuthenticationError):
+        manager.open_envelope(envelope, password)
+    updated = tmp_path/"changed.pem"
+    first.remote.change_password(first, "New-Password-123", updated)
+    first.scrub()
+    assert first.remote is None and not any(first._key)
+    with pytest.raises(access_client.AccessServerError):
+        enter(a)
+    reopened = enter(updated, "New-Password-123")
+    assert reopened.admin_secret == original
+    assert reopened.data.revocation_server_url == "https://192.0.2.10"
+    assert not list(tmp_path.rglob("*.container"))
+    chief.command("permissions", key=public[0][0][:16], revoke=True)
+    reopened.data.revocation_server_url = ""
+    with pytest.raises(access_client.AccessServerError):
+        manager.save(reopened)
+    with pytest.raises(access_client.AccessServerError):
+        enter(updated, "New-Password-123")
+    assert enter(b).admin_secret == other.admin_secret
+    reopened.scrub()
+    other.scrub()
+
+
+@pytest.mark.parametrize("old_server", [False, True])
+def test_one_time_migration_without_new_local_copy(tls_vault, tmp_path, old_server):
+    from portable_os_admin.admin import vault
+    from portable_os_admin.container import ContainerManager
+    password, previous = "PrivateTest-2026!", "OldTest-2026!"
+    path = tmp_path/"login.pem"
+    fp, raw = vault.public_login(vault.generate_login(path, password))
+    tls_vault.command("permissions", key=fp[:16], login_public=raw)
+    old = tmp_path/"prior.container"
+    manager = ContainerManager()
+    original = manager.create(old, previous)
+    disk = old.read_bytes()
+    if old_server:
+        login = access_client.vault_login(tls_vault.url, path, password)
+        access_client.save_vault(login, original, 0)
+    migrated = vault.connect(tls_vault.url, path, password, mode="migrate",
+                             source=None if old_server else old, previous=previous)
+    assert migrated.path is None
+    migrated.scrub()
+    current = vault.connect(tls_vault.url, path, password)
+    assert current.admin_secret == original.admin_secret
+    assert old.read_bytes() == disk and list(tmp_path.glob("*.container")) == [old]
+    with pytest.raises(access_client.AccessServerError):
+        vault.connect(tls_vault.url, path, password, mode="migrate", source=old, previous=previous)
+    current.scrub()
+    original.scrub()
+
+
+def test_vault_accepts_only_an_ip_and_https():
+    from portable_os_admin.admin.vault import server_address
+    assert server_address("192.0.2.1:4443") == "https://192.0.2.1:4443"
+    assert server_address("2001:db8::1") == "https://[2001:db8::1]"
+    for value in ("", "http://192.0.2.1", "https://user@192.0.2.1", "bad", "192.0.2.1/path", "127.0.0.1:99999"):
+        with pytest.raises(access_client.AccessServerError):
+            server_address(value)
+
+
+def test_gui_personal_vault_over_tls(tls_vault, tmp_path, monkeypatch):
+    import os
+    import time
+    if not os.environ.get("DISPLAY"):
+        pytest.skip("нужен X11")
+    from portable_os_admin.gui.app import PortableOSAdminGUI
+    from portable_os_admin.gui import preferences
+    from portable_os_admin.admin import vault
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path/"settings"))
+    identity, password = tmp_path/"qa.pem", "Login-Password-123"
+    fp, raw = vault.public_login(vault.generate_login(identity, password))
+    app = PortableOSAdminGUI()
+
+    def submit(create):
+        frame = app._current_frame
+        frame.path_var.set(str(identity))
+        if create:
+            frame._switch("create")
+            frame.confirm_var.set(password)
+        frame.password_var.set(password)
+        frame.open_btn.invoke()
+        until = time.monotonic() + 10
+        while frame.busy and time.monotonic() < until:
+            app.update()
+            time.sleep(.025)
+        assert not frame.busy
+
+    try:
+        assert not app._current_frame.url.get()
+        app._current_frame.url.set(tls_vault.url.removeprefix("https://"))
+        submit(True)
+        assert app.session is None and app._current_frame.message_bar.var.get()
+        tls_vault.command("permissions", key=fp[:16], login_public=raw)
+        submit(True)
+        assert app.session and app.container.path is None
+        app.config_manager.create(app.container, "private-profile")
+        app.save_container()
+        assert app.end_session()
+        assert preferences.get("vault_url") == tls_vault.url.removeprefix("https://")
+        submit(False)
+        assert app.config_manager.list_configs(app.container) == ["private-profile"]
+        assert app.end_session()
+        assert not list(tmp_path.rglob("*.container"))
+        for path in (tmp_path/"settings").rglob("*"):
+            if path.is_file():
+                assert all(word not in path.read_bytes() for word in (password.encode(), b"private-profile",
+                                                                       b"ciphertext", b"PRIVATE KEY"))
+    finally:
+        app.destroy()

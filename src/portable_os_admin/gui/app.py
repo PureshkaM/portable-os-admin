@@ -23,6 +23,7 @@ from .. import ADMIN_APP_NAME, SYSTEM_NAME
 from ..config import ConfigManager
 from ..container import AdminContainer, ContainerManager
 from ..session import AdminSession
+from ..errors import PortableOSAdminError
 from . import theme
 from .elevate import elevate_or_exit
 
@@ -158,16 +159,23 @@ class PortableOSAdminGUI(tk.Tk):
         """Список носителей -- он же раздел, с которого начинается работа."""
         self.show_section("media")
 
-    def open_session(self, container: AdminContainer, path: Path) -> None:
+    def open_session(self, container: AdminContainer, path: Path | None) -> None:
         self.session = AdminSession(container)
         self.container_path = path
         self.show_dashboard()
 
     def save_container(self) -> None:
         if self.session is not None:
-            self.container_manager.save(self.session.container)
+            try:
+                self.container_manager.save(self.session.container)
+            except (PortableOSAdminError, OSError, ValueError):
+                if self.session.container.remote is not None:
+                    bar = getattr(self._current_frame, "message_bar", None)
+                    if bar is not None:
+                        bar.error("Сервер не подтвердил сохранение. Проверьте связь и версию контейнера.")
+                raise
 
-    def end_session(self) -> None:
+    def end_session(self, *, force=False) -> bool:
         """Закрыть сеанс: сохранить, освободить тома, затереть секреты.
 
         Отделено от выхода намеренно, и это не лазейка мимо `close_session`:
@@ -179,7 +187,14 @@ class PortableOSAdminGUI(tk.Tk):
         в своём `<Destroy>`. И только затем затираются секреты.
         """
         if self.session is not None:
-            self.save_container()
+            try:
+                self.save_container()
+            except (PortableOSAdminError, OSError, ValueError):
+                if not force and not messagebox.askyesno(
+                        "Сохранение не подтверждено",
+                        "Изменения могут быть потеряны. Закрыть сеанс без сохранения?",
+                        parent=self, icon="warning", default="no"):
+                    return False
         # Экран -- до затирания: он закрывает служебные тома, которые держит.
         self._teardown_current()
         if self._shell is not None:
@@ -190,6 +205,7 @@ class PortableOSAdminGUI(tk.Tk):
         self.session = None
         self.container_path = None
         self.show_startup()
+        return True
 
     def close_session(self) -> None:
         """Закрыть сеанс и завершить программу.
@@ -213,8 +229,8 @@ class PortableOSAdminGUI(tk.Tk):
         """
         if not self._may_stop_now():
             return
-        self.end_session()
-        self._quit()
+        if self.end_session():
+            self._quit()
 
     def _may_stop_now(self) -> bool:
         """Спрашивает, если прерывание испортит носитель.
@@ -252,10 +268,7 @@ class PortableOSAdminGUI(tk.Tk):
         памяти умирающего процесса на волю случая. Теперь оба пути сходятся в
         одном месте: закрыть сеанс, затереть, выйти.
         """
-        if not self._may_stop_now():
-            return
-        self.end_session()
-        self._quit()
+        self.close_session()
 
     def _on_termination(self, _signum, _frame):
         """Выход из системы и `kill` -- то же нештатное закрытие, что крестик.
@@ -265,7 +278,7 @@ class PortableOSAdminGUI(tk.Tk):
         `/dev/mapper`, то есть доступом к журналам и разделу обмена носителя
         без всякого пароля.
         """
-        self.end_session()
+        self.end_session(force=True)
         self._quit()
 
     def _quit(self) -> None:

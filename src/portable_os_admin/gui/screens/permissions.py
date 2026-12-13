@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .. import theme
-from ..ui import messagebox, tk, ttk
+from ..ui import filedialog, messagebox, tk, ttk
 from ..widgets import MessageBar, add_field, run_in_background
 from ...admin import access_actions, revocation_client
 
@@ -28,6 +28,7 @@ class PermissionsDialog(tk.Toplevel):
         roles = ttk.Frame(body)
         roles.grid(row=row, column=0, columnspan=3, sticky="w", pady=theme.SPACE_SM)
         self.roles = {}
+        self.login_only = False
         for i, (name, label) in enumerate(ROLES.items()):
             flag = self.roles[name] = tk.BooleanVar(value=False)
             ttk.Checkbutton(roles, text=label, variable=flag).grid(row=i//2, column=i%2, sticky="w", padx=6)
@@ -38,10 +39,34 @@ class PermissionsDialog(tk.Toplevel):
         self.bar.pack(fill="x", padx=theme.SPACE_MD)
         actions = ttk.Frame(self, padding=theme.SPACE_MD)
         actions.pack(fill="x")
+        ttk.Button(actions, text="Добавить ключ…", command=self._register_login).pack(side="left", padx=4)
         ttk.Button(actions, text="Отозвать ключ", style="Danger.TButton",
                    command=lambda: self._apply(True)).pack(side="left")
         ttk.Button(actions, text="Сохранить права", style="Accent.TButton",
                    command=lambda: self._apply(False)).pack(side="right")
+
+    def _register_login(self):
+        from ...admin.vault import public_login
+        filename = filedialog.askopenfilename(parent=self, title="Открытый ключ входа администратора",
+                                              filetypes=(("PEM", "*.pem"),))
+        if not filename:
+            return
+        try:
+            fingerprint, raw = public_login(filename)
+        except Exception:
+            self.bar.error("Требуется открытый ключ Ed25519 в формате PEM.")
+            return
+        if not messagebox.askyesno("Сверка открытого ключа",
+                f"SHA-256\n{fingerprint[:32]}\n{fingerprint[32:]}\n\nРазрешить доступ к личному контейнеру?",
+                parent=self, default="no"):
+            return
+
+        def done(reply):
+            self.identity.set(reply["key"])
+            self._load()
+
+        run_in_background(self, lambda: self.api.command("permissions", key=fingerprint[:16], login_public=raw),
+                          on_success=done, on_error=lambda exc: self.bar.error(str(exc)))
 
     def _load(self):
         key = self.identity.get().strip()
@@ -51,6 +76,7 @@ class PermissionsDialog(tk.Toplevel):
             if key != self.identity.get().strip():
                 return
             rights = reply["rights"]
+            self.login_only = bool(rights.get("login_public"))
             for name, flag in self.roles.items():
                 flag.set(name in rights.get("roles", ()))
             self.objects.set(", ".join(rights.get("objects", ())))
@@ -70,6 +96,9 @@ class PermissionsDialog(tk.Toplevel):
         if not self.loaded or key != self.loaded:
             self.bar.error("Сначала получите текущие права этого ключа.")
             return
+        if self.login_only and not revoke:
+            self.bar.error("Личный ключ служит только для входа. Для ролей выберите ключ команд.")
+            return
         roles = [k for k, v in self.roles.items() if v.get()]
         objects = self.objects.get().replace(",", " ").split()
         read = self.read.get().replace(",", " ").split()
@@ -81,6 +110,8 @@ class PermissionsDialog(tk.Toplevel):
             return
         question = (f"Необратимо отозвать ключ {key} и заблокировать все его носители?" if revoke else
                     f"Заменить полномочия ключа {key}?")
+        if self.login_only and revoke:
+            question = f"Необратимо отозвать личный ключ {key} и закрыть доступ к его контейнеру?"
         if not revoke and ("*" in objects or "*" in read):
             question += "\nЗвёздочка открывает всю соответствующую область."
         if not messagebox.askyesno("Полномочия", question, parent=self):

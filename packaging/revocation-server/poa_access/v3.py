@@ -1154,6 +1154,10 @@ def _cmd_descriptor(h, db, obj):
 
 
 def _cmd_vault(h, db, obj):
+    # Адресат определяется только проверенной подписью запроса.
+    fields = {"cmd", "counter"} if obj["cmd"] == "vault_read" else {"cmd", "counter", "previous", "envelope"}
+    if set(obj) != fields:
+        raise Refused(400, FORBIDDEN)
     row = db.execute("SELECT * FROM vaults WHERE key_id=?", (h.command_key,)).fetchone()
     version = row["version"] if row else 0
     if obj["cmd"] == "vault_read":
@@ -1168,13 +1172,18 @@ def _cmd_vault(h, db, obj):
     except (ValueError, KeyError, TypeError):
         raise Refused(400, {"error": "bad_envelope"}) from None
     digest = hashlib.sha256(text.encode()).hexdigest()
+    if type(obj.get("previous")) is not int:
+        raise Refused(400, FORBIDDEN)
     if obj.get("previous") != version:
         if row and row["digest"] == digest and obj.get("previous") == version-1:
             return {"version": version}
         raise Refused(409, {"error": "concurrent_change"})
-    db.execute("INSERT INTO vaults VALUES (?,?,?,?) ON CONFLICT(key_id) DO UPDATE SET"
-               " version=excluded.version,envelope=excluded.envelope,digest=excluded.digest",
-               (h.command_key, version+1, text, digest))
+    saved = db.execute("INSERT INTO vaults VALUES (?,?,?,?) ON CONFLICT(key_id) DO UPDATE SET"
+                       " version=excluded.version,envelope=excluded.envelope,digest=excluded.digest"
+                       " WHERE vaults.version=?",
+                       (h.command_key, version+1, text, digest, version))
+    if not saved.rowcount:
+        raise Refused(409, {"error": "concurrent_change"})
     return {"version": version+1}
 
 
@@ -1209,9 +1218,11 @@ def _cmd_retire(h, db, obj):
 
 def _cmd_get_permissions(h, db, obj):
     key = obj.get("key")
-    if not isinstance(key, str) or not authority.KEY.fullmatch(key) or key not in h.admins:
+    if not isinstance(key, str) or not authority.KEY.fullmatch(key):
         raise Refused(404, {"error":"unknown_key"})
-    row = db.execute("SELECT revoked FROM permissions WHERE key_id=?", (key,)).fetchone()
+    row = db.execute("SELECT revoked,policy FROM permissions WHERE key_id=?", (key,)).fetchone()
+    if key not in h.admins and not (row and json.loads(row["policy"]).get("login_public")):
+        raise Refused(404, {"error":"unknown_key"})
     signers = [r[0] for r in db.execute("SELECT signer FROM release_keys WHERE key_id=?", (key,))]
     return {"rights":authority.policy(db, key), "revoked":bool(row and row[0]), "signers":signers}
 
@@ -1243,6 +1254,13 @@ def _cmd_decision_status(h, db, obj):
 
 def _cmd_permissions(h, db, obj):
     try:
+        if "login_public" in obj:
+            key = obj.get("key")
+            if (not isinstance(key, str) or key in h.admins
+                    or set(obj) != {"cmd", "counter", "key", "login_public"}):
+                raise ValueError
+            authority.register_login(db, key, obj["login_public"])
+            return {"key": key}
         signer = obj.get("signer")
         if signer is not None:
             if (not isinstance(signer, str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", signer)

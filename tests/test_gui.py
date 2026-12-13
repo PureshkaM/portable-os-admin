@@ -52,8 +52,34 @@ def _pump(app, condition, timeout=20.0, interval=0.05):
     assert condition(), "timed out waiting for background operation to complete"
 
 
+@pytest.fixture
+def personal_login(tmp_path, monkeypatch):
+    from portable_os_admin.admin import vault, access_client
+    from portable_os_admin.gui import preferences
+    monkeypatch.setattr(preferences, "_path", lambda: tmp_path/"prefs.json")
+    path = tmp_path/"personal.pem"
+    vault.generate_login(path, "FixturePass123")
+    real = access_client.vault_login
+    state = {"version": 0, "envelope": ""}
+
+    def login(url, file, password):
+        actor = real(url, file, password)
+
+        def command(name, **options):
+            if name == "vault_read":
+                return dict(state)
+            assert name == "vault_save" and options["previous"] == state["version"]
+            state.update(version=state["version"]+1, envelope=options["envelope"])
+            return {"version": state["version"]}
+        actor.command = command
+        return actor
+
+    monkeypatch.setattr(access_client, "vault_login", login)
+    return path, state
+
+
 @pytest.mark.skipif(not using_gtk(), reason="GTK entry and button signals")
-def test_gtk_password_fields_and_button_create_a_container(gui_app, tmp_path, monkeypatch):
+def test_gtk_password_fields_and_button_create_a_container(gui_app, personal_login, monkeypatch):
     from gi.repository import Gtk
 
     def descendants(widget):
@@ -61,26 +87,23 @@ def test_gtk_password_fields_and_button_create_a_container(gui_app, tmp_path, mo
             yield child
             yield from descendants(child)
 
+    path, state = personal_login
     startup = gui_app._current_frame
-    destination = tmp_path / "new.container"
+    startup.url.set("192.0.2.21")
     monkeypatch.setattr(Gtk.FileChooserDialog, "run", lambda self: Gtk.ResponseType.ACCEPT)
-    monkeypatch.setattr(Gtk.FileChooserDialog, "get_filename", lambda self: str(destination))
+    monkeypatch.setattr(Gtk.FileChooserDialog, "get_filename", lambda self: str(path))
     startup.create_btn.widget.emit("clicked")
+    startup._browse()
     gui_app.update()
-    masked_entries = [
-        item.widget for item in descendants(startup)
-        if isinstance(item.widget, Gtk.Entry) and not item.widget.get_visibility()
-    ]
+    masked_entries = [item.widget for item in descendants(startup)
+                      if isinstance(item.widget, Gtk.Entry) and not item.widget.get_visibility()]
     assert len(masked_entries) == 2
     for entry in masked_entries:
         entry.set_text("FixturePass123")
-    create = next(
-        item.widget for item in descendants(startup)
-        if isinstance(item.widget, Gtk.Button) and item.cget("text") == "Создать"
-    )
-    create.emit("clicked")
-    _pump(gui_app, lambda: gui_app.container is not None)
-    assert destination.is_file()
+    startup.open_btn.widget.emit("clicked")
+    _pump(gui_app, lambda: gui_app.session is not None, timeout=8)
+    assert state["version"] == 1 and gui_app.container.path is None
+    assert not list(path.parent.glob("*.container"))
 
 
 def _allow_an_application(app, wizard, name: str = "mate-calc"):
@@ -126,9 +149,9 @@ def _advance_to(app, wizard, title: str, limit: int = 12):
 def _open_container(app, tmp_path):
     startup = app._current_frame
     assert isinstance(startup, StartupFrame)
-    startup.path_var.set(str(tmp_path / "admin.container"))
-    startup.password_var.set("CorrectHorse123")
-    startup._create()
+    # Изолированные тесты локальной совместимости не обходят сервер через экран входа.
+    path = tmp_path / "admin.container"
+    app.open_session(app.container_manager.create(path, "CorrectHorse123"), path)
     app.update()
     assert app.session is not None
 
@@ -296,36 +319,23 @@ def test_the_handover_step_refuses_a_medium_without_an_owner(gui_app, tmp_path):
     assert wizard.media_owner == "Сидоров Пётр Петрович"
 
 
-def test_a_mistyped_new_password_is_refused_before_the_container_is_made(gui_app, tmp_path):
-    """Опечатка при создании запирает контейнер навсегда.
-
-    Опечатка в пароле к существующему контейнеру обнаруживается сразу -- он
-    просто не откроется. Опечатка при создании не обнаруживается ничем: узнают
-    о ней при следующем запуске, когда в контейнере уже лежит работа.
-    """
-    from portable_os_admin.gui.screens.startup import MODE_CREATE
-
-    app = gui_app
-    startup = app._current_frame
-    target = tmp_path / "новый.container"
-
-    startup._chosen(target, MODE_CREATE)
-    startup.password_var.set("CorrectHorse123")
-    startup.confirm_var.set("CorrectHorse124")
-    startup._confirm()
-    app.update()
-
-    assert app.session is None, "контейнер создан с неподтверждённым паролем"
-    assert not target.exists()
+def test_a_mistyped_new_password_is_refused_before_the_container_is_made(gui_app, personal_login):
+    path, state = personal_login
+    startup = gui_app._current_frame
+    startup.create_btn.invoke()
+    startup.url.set("192.0.2.21")
+    startup.path_var.set(str(path))
+    startup.password_var.set("FixturePass123")
+    startup.confirm_var.set("FixturePass124")
+    startup._submit()
+    gui_app.update()
+    assert gui_app.session is None and state["version"] == 0
     assert "не совпадают" in startup.message_bar.var.get()
     assert startup.message_bar.winfo_manager() == "pack"
-
-    startup.confirm_var.set("CorrectHorse123")
-    startup._confirm()
-    app.update()
-
-    assert app.session is not None
-    assert target.exists()
+    startup.confirm_var.set("FixturePass123")
+    startup._submit()
+    _pump(gui_app, lambda: gui_app.session is not None, timeout=8)
+    assert state["version"] == 1
 
 
 def test_closing_the_session_ends_the_program(gui_app, tmp_path, monkeypatch):
@@ -414,21 +424,16 @@ def test_a_kill_signal_is_handled_like_the_window_cross(gui_app):
         assert handler.__func__ is type(app)._on_termination
 
 
-def test_startup_wrong_password_shows_error(gui_app, tmp_path):
-    app = gui_app
-    _open_container(app, tmp_path)
-    app.end_session()
-    app.update()
-
-    startup = app._current_frame
-    startup.path_var.set(str(tmp_path / "admin.container"))
+def test_startup_wrong_password_shows_error(gui_app, personal_login):
+    path, state = personal_login
+    startup = gui_app._current_frame
+    startup.path_var.set(str(path))
+    startup.url.set("192.0.2.21")
     startup.password_var.set("totally-wrong")
-    startup._open()
-    app.update()
-
-    assert "красн" not in startup.message_bar.var.get()  # sanity: no markup leaked into text
-    assert startup.message_bar.var.get() != ""
-    assert app.session is None
+    startup._submit()
+    _pump(gui_app, lambda: not startup.busy)
+    assert startup.message_bar.var.get() and not startup.password_var.get()
+    assert gui_app.session is None and state["version"] == 0
 
 
 def test_config_wizard_creates_and_validates(gui_app, tmp_path):
@@ -2604,10 +2609,8 @@ def test_a_configuration_survives_closing_and_reopening_the_container(gui_app, t
     app.save_container()
     app.end_session()
 
-    startup = app._current_frame
-    startup.path_var.set(str(tmp_path / "admin.container"))
-    startup.password_var.set("CorrectHorse123")
-    startup._open()
+    path = tmp_path / "admin.container"
+    app.open_session(app.container_manager.open(path, "CorrectHorse123"), path)
     app.update()
 
     assert app.config_manager.list_configs(app.container) == ["stick1"]
@@ -2672,10 +2675,8 @@ def test_configurations_travel_between_administrators_through_the_screen(gui_app
 
     # Приём — со стороны коллеги: тот же экран, другой контейнер.
     app.end_session()
-    startup = app._current_frame
-    startup.path_var.set(str(tmp_path / "colleague.container"))
-    startup.password_var.set("CorrectHorse456")
-    startup._open()
+    path = tmp_path / "colleague.container"
+    app.open_session(app.container_manager.open(path, "CorrectHorse456"), path)
     app.update()
     from portable_os_admin.gui.screens.configs_share import open_configs_share
 
@@ -3202,34 +3203,51 @@ def test_action_hints_are_delayed_without_dialogs(gui_app, tmp_path):
         assert not tips()
 
 
-def test_vault_download_from_start_creates_only_selected_encrypted_file(gui_app, tmp_path, monkeypatch):
-    from portable_os_admin.gui.screens.vault import VaultDialog
-    from portable_os_admin.admin import access_client
+def test_server_login_autosaves_without_local_container(gui_app, personal_login, monkeypatch):
     from portable_os_admin.gui import preferences
-    from portable_os_admin.container import ContainerManager
-    from types import SimpleNamespace
+    from portable_os_admin.admin.access_client import AccessServerError
+    path, state = personal_login
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **kw: pytest.fail("Запрошен локальный контейнер"))
     app = gui_app
-    manager = ContainerManager()
-    password = "Local-Container-123!"
-    source = manager.create(tmp_path/"local", password)
-    answer = manager.envelope(source, vault=("7"*16, 5))
-    monkeypatch.setattr(preferences, "_path", lambda: tmp_path/"prefs")
-    target = tmp_path / "received.container"
-    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **kw: str(target))
-    monkeypatch.setattr(access_client, "vault_login", lambda *a: SimpleNamespace(
-        identity=lambda: "7"*16, command=lambda action: dict(version=5, envelope=answer)))
-    frame = app._current_frame
-    frame.vault_btn.invoke()
-    dialog = next(c for c in frame.winfo_children() if isinstance(c, VaultDialog))
-    dialog.password.set(password)
-    dialog._submit()
-    _pump(app, lambda: app.session is not None, timeout=6)
-    assert app.container.admin_secret == source.admin_secret
-    assert app.container.path == target and app.container.data.vault_version == 5
-    assert password not in target.read_text() and target.stat().st_mode & 0o077 == 0
-    assert preferences.get("vault."+"7"*16) == 5
+    startup = app._current_frame
+    startup.path_var.set(str(path))
+    startup.password_var.set("FixturePass123")
+    startup.url.set("")
+    startup._submit()
+    assert not startup.busy and not app.session
+    startup.url.set("192.0.2.21")
+    startup.create_btn.invoke()
+    startup.password_var.set("FixturePass123")
+    startup.confirm_var.set("FixturePass123")
+    startup._submit()
+    _pump(app, lambda: app.session is not None, timeout=8)
+    assert app.container.path is None and app.container_path is None
+    app.config_manager.create(app.container, "private-profile")
+    app.save_container()
+    assert state["version"] == 2 and "private-profile" not in state["envelope"]
+    saved = app.container
+    assert app.end_session() and saved.closed and saved.remote is None
+    assert state["version"] == 2
+    startup = app._current_frame
+    assert startup.url.get() == "192.0.2.21" and not startup.path_var.get()
+    startup.path_var.set(str(path))
+    startup.password_var.set("FixturePass123")
+    startup.open_btn.invoke()
+    _pump(app, lambda: app.session is not None, timeout=8)
+    assert app.config_manager.list_configs(app.container) == ["private-profile"]
     app.show_section("settings")
-    assert app._current_frame.vault_btn.cget("text") == "На сервер…"
+    assert not hasattr(app._current_frame, "vault_btn")
+    assert not list(path.parent.glob("*.container"))
+    assert preferences.get("vault." + app.container.data.vault_owner) == 2
+    assert "FixturePass123" not in preferences._path().read_text()
+    app.config_manager.create(app.container, "pending")
+    def offline(*a, **kw):
+        raise AccessServerError("Нет сети")
+    monkeypatch.setattr(app.container.remote.login, "command", offline)
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **kw: False)
+    assert not app.end_session() and app.session is not None
+    assert state["version"] == 2 and not list(path.parent.glob("*.container"))
+    assert app.end_session(force=True) and app.session is None
 
 
 def test_permissions_and_resource_id_are_bound_to_selection(gui_app, tmp_path, monkeypatch):
@@ -3289,3 +3307,38 @@ def test_release_wizard_rebuilds_visible_steps_after_going_back(gui_app, tmp_pat
     gui_app.update()
     assert wizard.step_keys == ["source", "config", "packages", "destination", "run"]
     assert wizard._rail.winfo_manager() == "pack"
+
+
+def test_register_login_from_permissions_requires_public_pem_and_confirmation(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.admin import access_actions, vault
+    from portable_os_admin.gui.screens.permissions import PermissionsDialog
+    from types import SimpleNamespace
+    app = gui_app
+    _open_container(app, tmp_path)
+    app.show_section("settings")
+    key = tmp_path / "employee.pem"
+    public = vault.generate_login(key, "TestLogin-2026!")
+    digest, raw = vault.public_login(public)
+    calls = []
+
+    def command(name, **kwargs):
+        calls.append((name, kwargs))
+        if name == "permissions":
+            return {"key": digest[:16]}
+        return {"revoked":False, "signers":[], "rights":dict(roles=["vault"], login_public=raw)}
+
+    monkeypatch.setattr(access_actions, "client", lambda c: SimpleNamespace(command=command))
+    dialog = PermissionsDialog(app._current_frame, app)
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(key))
+    dialog._register_login()
+    assert not calls
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(public))
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **kw: False)
+    dialog._register_login()
+    assert not calls
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **kw: True)
+    dialog._register_login()
+    _pump(app, lambda: dialog.loaded == digest[:16])
+    assert calls == [("permissions", dict(key=digest[:16], login_public=raw)),
+                     ("get_permissions", dict(key=digest[:16]))]
+    dialog.destroy()

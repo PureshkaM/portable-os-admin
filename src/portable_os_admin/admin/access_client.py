@@ -319,8 +319,13 @@ class AccessClient:
         return self.command("log", since=since, events_since=events_since, media=media)
 
 
+class _NoVaultRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def vault_login(url, key_path, passphrase):
-    """Расшифровать выделенный ключ входа только на время операции."""
+    """Расшифровать личный ключ на время сеанса хранилища."""
     from pathlib import Path
     from urllib.parse import urlsplit
     from cryptography.hazmat.primitives import serialization
@@ -336,7 +341,8 @@ def vault_login(url, key_path, passphrase):
             raise ValueError
     except (OSError, ValueError, TypeError) as exc:
         raise AccessServerError("Не удалось открыть зашифрованный ключ входа Ed25519.") from exc
-    return AccessClient(url.rstrip("/"), b"", login_key=key)
+    direct = urllib.request.build_opener(_NoVaultRedirect())
+    return AccessClient(url.rstrip("/"), b"", login_key=key, opener=direct.open)
 
 
 def load_vault(login: AccessClient, password: str, local_path, minimum_version: int):
@@ -345,6 +351,8 @@ def load_vault(login: AccessClient, password: str, local_path, minimum_version: 
     answer = login.command("vault_read")
     version = answer.get("version")
     if type(version) is not int or version < max(1, minimum_version):
+        if type(version) is int and version == 0 and not minimum_version:
+            raise AccessServerError("Для этого ключа ещё нет контейнера на сервере.")
         raise AccessServerError("Актуальная версия контейнера не подтверждена.")
     try:
         kdf = crypto.KdfParams.from_dict(json.loads(answer["envelope"])["kdf"])

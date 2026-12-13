@@ -24,6 +24,11 @@ poa_connect.poa_launch.ask = lambda *a, **k: dict(authorized=True, activated=Tru
 
 def capture(window, label):
     window.show_all()
+    # На выделенном экране при первом запуске указатель стоит поверх кнопки.
+    # Увести его к краю, чтобы отдельное окно подсказки не перекрывало снимок.
+    display = Gdk.Display.get_default()
+    monitor = display.get_monitor(0).get_geometry()
+    display.get_default_seat().get_pointer().warp(Gdk.Screen.get_default(), monitor.width-2, monitor.height-2)
     for _ in range(35):
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)
@@ -36,17 +41,21 @@ def capture(window, label):
 app = PortableOSAdminGUI()
 capture(app.widget, "admin")
 if phase.startswith("after"):
-    from portable_os_admin.gui.screens.startup import MODE_CREATE, MODE_OPEN
-    for stage, name in ((MODE_OPEN, "password"), (MODE_CREATE, "new")):
-        app._current_frame._chosen("/home/admin/office.container", stage)
-        capture(app.widget, name)
-        app._current_frame._back()
+    from types import SimpleNamespace
     from portable_os_admin.container import ContainerManager
     from portable_os_admin.gui.screens.program_editor import ProgramEditor
     from portable_os_admin.config.schema import InstallConfig
     import secrets
-    path = Path(os.environ["XDG_CONFIG_HOME"]) / "demo.container"
-    app.open_session(ContainerManager().create(path, "Aa1!" + secrets.token_hex(16)), path)
+    app._current_frame.url.set("192.0.2.21")
+    app._current_frame.path_var.set("/media/key/admin.pem")
+    capture(app.widget, "password")
+    app._current_frame.create_btn.invoke()
+    capture(app.widget, "new")
+    container = ContainerManager().create_in_memory("Aa1!" + secrets.token_hex(16))
+    container.data.vault_version = 1
+    container.remote = SimpleNamespace(login=SimpleNamespace(url="https://192.0.2.21"),
+                                       save=lambda *_: None, close=lambda: None)
+    app.open_session(container, None)
     app.show_dashboard()
     capture(app.widget, "dashboard")
     app.show_section("settings")

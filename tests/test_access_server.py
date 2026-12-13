@@ -1065,3 +1065,30 @@ def test_recovery_keeps_denials_and_used_slots_after_checkpoint(server, tmp_path
         assert server.admin_cmd("get_permissions", key=rid)[1]["revoked"]
         server.admin_id, server.admin = rid, reader
         assert server.admin_cmd("log", media=active.media)[0] == 403
+
+
+def test_first_admin_requires_separate_keys_and_cannot_bootstrap_twice(tmp_path):
+    import subprocess
+    import sys
+    from portable_os_admin.admin.vault import generate_login, public_login
+    from poa_access import authority
+
+    db_file = tmp_path / "roles.sqlite"
+    public = generate_login(tmp_path / "personal.pem", "TestLogin-2026!")
+    fingerprint, _ = public_login(public)
+    key = fingerprint[:16]
+    command = [sys.executable, "-m", "poa_access.authority", str(db_file)]
+
+    def bootstrap(*args):
+        return subprocess.run(command + list(args), cwd=SERVER_DIR, capture_output=True).returncode
+
+    assert bootstrap("--first-login", str(public)) == 0
+    assert bootstrap("--first-login", str(public)) != 0
+    assert bootstrap(key) != 0
+    assert bootstrap("1"*16) == 0
+    assert bootstrap("2"*16) != 0
+    with Store(db_file).tx() as db:
+        assert authority.allows(db, key, "vault_read")
+        assert not authority.allows(db, key, "permissions")
+        assert authority.allows(db, "1"*16, "permissions")
+        assert not authority.allows(db, "1"*16, "vault_read")

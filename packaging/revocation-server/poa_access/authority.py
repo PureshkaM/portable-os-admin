@@ -1,6 +1,8 @@
 """Полномочия командных ключей. Все проверки внутри транзакции операции."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 
@@ -43,6 +45,21 @@ def allows(db, key, action, media=None):
     return "*" in scope or (media is not None and media in scope)
 
 
+def register_login(db, key, public, *, first=False):
+    """Главный администратор связывает открытый ключ только с его хранилищем."""
+    if not isinstance(public, str):
+        raise ValueError
+    raw = base64.b64decode(public, validate=True)
+    if len(raw) != 32 or hashlib.sha256(raw).hexdigest()[:16] != key:
+        raise ValueError
+    if first and db.execute("SELECT 1 FROM permissions").fetchone():
+        raise ValueError
+    data = json.dumps(dict(roles=["vault"], objects=[key], read=[], login_public=public, first_login=first))
+    if not db.execute("INSERT INTO permissions(key_id,policy,revoked) VALUES (?,?,0)"
+                      " ON CONFLICT(key_id) DO NOTHING", (key, data)).rowcount:
+        raise ValueError
+
+
 def configure(db, key, roles, objects, read, revoke=False):
     if not isinstance(key, str) or not KEY.fullmatch(key) or type(revoke) is not bool:
         raise ValueError
@@ -52,7 +69,11 @@ def configure(db, key, roles, objects, read, revoke=False):
             raise ValueError
     if set(roles) - ROLES.keys() or ("assign" in roles and "media" not in roles):
         raise ValueError
-    data = json.dumps(dict(roles=roles, objects=objects, read=read))
+    existing = policy(db, key)
+    if existing.get("login_public") and not revoke:
+        raise ValueError
+    data = json.dumps(existing if revoke and existing.get("login_public") else
+                      dict(roles=roles, objects=objects, read=read))
     changed = db.execute("INSERT INTO permissions(key_id,policy,revoked) VALUES (?,?,?)"
                          " ON CONFLICT(key_id) DO UPDATE SET policy=excluded.policy,revoked=excluded.revoked"
                          " WHERE permissions.revoked=0", (key, data, int(revoke))).rowcount
@@ -73,9 +94,26 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Первичная регистрация главного администратора")
     parser.add_argument("database")
-    parser.add_argument("key_id")
+    parser.add_argument("key_id", nargs="?")
+    parser.add_argument("--first-login", help="Открытый PEM личного ключа первого администратора")
     args = parser.parse_args()
+    if bool(args.first_login) == bool(args.key_id):
+        parser.error("Укажите либо --first-login, либо идентификатор командного ключа.")
     with Store(args.database).tx() as db:
-        if db.execute("SELECT 1 FROM permissions").fetchone():
-            parser.error("Полномочия уже настроены")
-        configure(db, args.key_id, ["chief"], ["*"], [])
+        if args.first_login:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            with open(args.first_login, "rb") as stream:
+                public = serialization.load_pem_public_key(stream.read(16384))
+            if not isinstance(public, Ed25519PublicKey):
+                parser.error("Нужен открытый ключ Ed25519.")
+            raw = public.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            fingerprint = hashlib.sha256(raw).hexdigest()[:16]
+            register_login(db, fingerprint, base64.b64encode(raw).decode(), first=True)
+            print(fingerprint)
+        else:
+            rows = list(db.execute("SELECT key_id,policy,revoked FROM permissions LIMIT 2"))
+            if rows and (len(rows) != 1 or rows[0]["revoked"] or rows[0]["key_id"] == args.key_id
+                         or not json.loads(rows[0]["policy"]).get("first_login")):
+                parser.error("Полномочия уже настроены")
+            configure(db, args.key_id, ["chief"], ["*"], [])

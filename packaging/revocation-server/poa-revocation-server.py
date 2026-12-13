@@ -316,7 +316,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _admin_signed(self, message: bytes) -> str | None:
         """Отпечаток администратора, если подпись `message` его. Иначе None."""
         key_id = (self.headers.get("X-POA-Key-Id") or "").strip()
+        if not authority.KEY.fullmatch(key_id):
+            return None
         admin = self.admins.get(key_id)
+        if admin is None and self.path in ("/admin/v3/vault_read", "/admin/v3/vault_save", "/admin/v3/result"):
+            with self.store.tx() as db:
+                public = authority.policy(db, key_id).get("login_public")
+            if public:
+                admin = device_key_from_b64(public)
+                if admin is None or fingerprint(admin) != key_id:
+                    return None
         if admin is None:
             print(f"отклонено: ключ {key_id or '(нет)'} не допущен", flush=True)
             return None

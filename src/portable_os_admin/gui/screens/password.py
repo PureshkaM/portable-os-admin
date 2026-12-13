@@ -1,19 +1,8 @@
-"""Смена пароля контейнера администратора.
-
-Отдельный экран, а не диалог поверх панели: смена пароля -- операция, после
-которой файл на диске становится другим, и ей место там же, где остальные
-действия администратора, а не во всплывающем окне, которое закрывают
-случайным щелчком.
-
-Носителей эта операция не касается вовсе. Пароль шифрует сам файл, а коды
-восстановления выводятся из секрета администратора, который лежит внутри и
-остаётся прежним: носитель, собранный вчера, после смены пароля откроется
-теми же кодами.
-"""
+"""Смена пароля без изменения секретов выданных носителей."""
 from __future__ import annotations
 
 from ..ui import tk
-from ..ui import ttk
+from ..ui import filedialog, ttk
 
 from ...errors import WeakPasswordError
 from .. import theme
@@ -67,13 +56,19 @@ class PasswordFrame(ttk.Frame):
         # не ошибка программы, а ответ ей.
         with error_guard(self.message_bar):
             try:
-                self.app.container_manager.change_password(
-                    self.app.session.container, password
-                )
+                container = self.app.session.container
+                if container.remote:
+                    path = filedialog.asksaveasfilename(parent=self, title="Новый файл личного ключа",
+                                                       defaultextension=".pem", confirmoverwrite=False)
+                    if not path:
+                        return
+                    container.remote.change_password(container, password, path)
+                else:
+                    self.app.container_manager.change_password(container, password)
             except WeakPasswordError as exc:
                 self.message_bar.error(str(exc))
                 return
-
-        self.password_var.set("")
-        self.repeat_var.set("")
-        self.message_bar.success("Пароль изменён.")
+            self.password_var.set("")
+            self.repeat_var.set("")
+            self.message_bar.success("Пароль изменён. Используйте новый файл ключа."
+                                     if container.remote else "Пароль изменён.")

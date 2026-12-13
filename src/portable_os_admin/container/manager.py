@@ -56,8 +56,9 @@ class AdminContainer:
     The key is held in memory only for the lifetime of the session; `close()`
     best-effort zeroes it out (Требования к безопасности-10)."""
 
-    def __init__(self, path: Path, key: bytes, kdf_params: crypto.KdfParams, data: AdminContainerData):
+    def __init__(self, path: Path | None, key: bytes, kdf_params: crypto.KdfParams, data: AdminContainerData):
         self.path = path
+        self.remote = None
         self._key = bytearray(key)
         self._kdf_params = kdf_params
         self.data = data
@@ -258,6 +259,9 @@ class AdminContainer:
         return None
 
     def close(self) -> None:
+        if self.remote is not None:
+            self.remote.close()
+            self.remote = None
         for i in range(len(self._key)):
             self._key[i] = 0
         self.closed = True
@@ -333,6 +337,12 @@ class ContainerManager:
         if path.exists():
             raise ContainerAlreadyExistsError(f"файл контейнера уже существует: {path}")
 
+        container = self.create_in_memory(password)
+        container.path = path
+        self.save(container)
+        return container
+
+    def create_in_memory(self, password: str) -> AdminContainer:
         problems = crypto.validate_password_strength(password)
         if problems:
             raise WeakPasswordError(problems)
@@ -346,9 +356,7 @@ class ContainerManager:
         data = AdminContainerData(
             admin_secret_b64=base64.b64encode(crypto.new_admin_secret()).decode()
         )
-        container = AdminContainer(path, key, kdf_params, data)
-        self.save(container)
-        return container
+        return AdminContainer(None, key, kdf_params, data)
 
     def open(self, path: Path, password: str) -> AdminContainer:
         path = Path(path)
@@ -360,7 +368,7 @@ class ContainerManager:
         except OSError as exc:
             raise ContainerCorruptedError("Контейнер не прочитан") from exc
 
-    def open_envelope(self, text: str, password: str, path: Path) -> AdminContainer:
+    def open_envelope(self, text: str, password: str, path: Path | None = None) -> AdminContainer:
         try:
             envelope = json.loads(text)
         except (OSError, json.JSONDecodeError) as exc:
@@ -408,6 +416,8 @@ class ContainerManager:
         видно, менялся пароль или нет, а перебор по обеим ведётся за одну
         цену.
         """
+        if container.remote is not None:
+            raise ContainerCorruptedError("Для смены пароля выберите новый файл личного ключа.")
         problems = crypto.validate_password_strength(new_password)
         if problems:
             raise WeakPasswordError(problems)
@@ -417,7 +427,14 @@ class ContainerManager:
         self.save(container)
 
     def save(self, container: AdminContainer) -> None:
-        _atomic_write(container.path, self.envelope(container))
+        if container.closed:
+            raise RuntimeError("container is closed")
+        if container.remote is not None:
+            container.remote.save(container)
+        elif container.path is None:
+            raise ContainerCorruptedError("Не задано хранилище контейнера.")
+        else:
+            _atomic_write(container.path, self.envelope(container))
 
     def envelope(self, container: AdminContainer, *, vault=None) -> str:
         data = container.data.to_dict()

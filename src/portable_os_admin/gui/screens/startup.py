@@ -1,45 +1,25 @@
-"""Вход администратора. Пароль запрашивается только после выбора файла."""
+"""Личный ключ открывает серверный контейнер. Локальный файл доступен только для переноса."""
 from __future__ import annotations
 
 from pathlib import Path
 
+from ...admin import vault
+from ...errors import PortableOSAdminError
+from .. import app_journal, preferences, theme
 from ..ui import filedialog, tk, ttk, using_gtk
-
-from .. import theme
-from ..elevate import invoking_user_home
-from ..widgets import MessageBar, add_field, error_guard
-
-DEFAULT_CONTAINER_NAME = "admin.container"
-
-#: Что делает экран прямо сейчас: спрашивает действие или пароль к выбранному
-#: файлу. Хранится строкой, а не флагом: шагов может стать больше, а «не первый»
-#: ничего не сказало бы о том, какой именно.
-STAGE_CHOICE = "choice"
-STAGE_PASSWORD = "password"
-
-MODE_OPEN = "open"
-MODE_CREATE = "create"
+from ..widgets import MessageBar, add_field, run_in_background
 
 
 class StartupFrame(ttk.Frame):
-    """Первый экран, и единственный, за которым ещё ничего нет.
-
-    Карточка по центру окна, а не форма, прижатая к левому верхнему углу: здесь
-    ровно одно дело, и по центру оно там, где уже находится взгляд.
-    """
-
-    FILE_TYPES = [("Контейнер администратора", "*.container"), ("Все файлы", "*")]
-
-    def __init__(self, parent: tk.Widget, app):
+    def __init__(self, parent, app):
         super().__init__(parent, style="Window.TFrame")
         self.app = app
-
+        self.mode = "open"
+        self.busy = False
+        self.url = tk.StringVar(value=preferences.get("vault_url", ""))
         self.path_var = tk.StringVar()
         self.password_var = tk.StringVar()
         self.confirm_var = tk.StringVar()
-        self.stage = STAGE_CHOICE
-        self.mode = MODE_OPEN
-
         self.theme_btn = theme.toggle_button(self, self.app)
         self.theme_btn.pack(anchor="e", padx=theme.SPACE_LG, pady=theme.SPACE_MD)
         self.card = ttk.Frame(self, style="Card.TFrame", padding=theme.SPACE_XL)
@@ -71,176 +51,101 @@ class StartupFrame(ttk.Frame):
                 mark.get_style_context().add_class("login-emblem")
                 Widget(self.card, mark).pack(anchor="center", pady=(0, theme.SPACE_MD))
 
-        if self.stage == STAGE_CHOICE:
-            self._render_choice()
-        else:
-            self._render_password()
-
-    def _render_choice(self) -> None:
-        from .vault import VaultDialog
-
-        ttk.Label(self.card, text="Контейнер администратора", style="Title.TLabel", anchor="center").pack(
-            fill="x", pady=(0, theme.SPACE_LG)
-        )
-        self.open_btn = ttk.Button(self.card, text="Открыть файл…", style="Accent.TButton", command=self._choose_open)
-        self.open_btn.pack(fill="x")
-        alternatives = ttk.Frame(self.card, style="Card.TFrame")
-        alternatives.pack(fill="x", pady=(12, 0))
-        self.create_btn = ttk.Button(alternatives, text="Создать…", command=self._choose_create)
-        self.vault_btn = ttk.Button(alternatives, text="С сервера…", command=lambda: VaultDialog(self, self.app))
-        self.create_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
-        self.vault_btn.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        if using_gtk():
-            from gi.repository import Gtk
-            group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-            for button, icon in ((self.open_btn, "document-open-symbolic"), (self.create_btn, "list-add-symbolic"),
-                                 (self.vault_btn, "network-server-symbolic")):
-                if button is not self.open_btn:
-                    group.add_widget(button.widget)
-                    button.widget.get_style_context().add_class("login-secondary")
-                if Gtk.IconTheme.get_default().has_icon(icon):
-                    image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
-                    image.set_margin_end(6)
-                    button.widget.set_image(image)
-                    button.widget.set_always_show_image(True)
-        else:
-            for button in (self.create_btn, self.vault_btn):
-                button.configure(width=16)
-        self.open_btn.focus_set()
-
-    def _render_password(self) -> None:
-        creating = self.mode == MODE_CREATE
-        ttk.Label(
-            self.card,
-            text="Новый контейнер" if creating else "Открытие контейнера",
-            style="Title.TLabel", anchor="center",
-        ).pack(fill="x")
-        # Путь показывается, а не редактируется: он уже выбран, и менять его
-        # здесь значило бы вернуть то самое поле, из-за которого контейнер
-        # оказывался неизвестно где.
-        ttk.Label(
-            self.card,
-            text=str(self._path()),
-            style="Muted.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="center", anchor="center",
-        ).pack(fill="x", pady=(theme.SPACE_XS, theme.SPACE_LG))
-
-        form = ttk.Frame(self.card)
+        titles = {"open": "Контейнер администратора", "create": "Новый контейнер"}
+        ttk.Label(self.card, text=titles[self.mode], style="Title.TLabel", anchor="center").pack(
+            fill="x", pady=(0, theme.SPACE_MD))
+        form = ttk.Frame(self.card, style="Card.TFrame")
         form.pack(anchor="center")
-        password, row = add_field(
-            form,
-            0,
-            "Пароль:" if not creating else "Придумайте пароль:",
-            self.password_var,
-            show="*",
-            width=40,
-            hint=("не короче 12 знаков, буквы и цифры" if creating else ""),
-        )
-        if creating:
-            # Повтор только при создании. Опечатка в пароле к существующему
-            # контейнеру обнаружится сразу -- он не откроется; опечатка при
-            # создании запирает контейнер навсегда, и узнается это при
-            # следующем запуске, когда в нём уже лежит работа.
-            add_field(form, row, "Повторите пароль:", self.confirm_var, show="*", width=40)
-        password.focus_set()
-        password.bind("<Return>", lambda _event: self._confirm())
-
-        buttons = ttk.Frame(self.card)
-        buttons.pack(anchor="center", pady=(theme.SPACE_LG, 0))
-        ttk.Button(
-            buttons,
-            text="Создать" if creating else "Открыть",
-            style="Accent.TButton",
-            command=self._confirm,
-        ).pack(side="left")
-        ttk.Button(buttons, text="Назад", command=self._back).pack(
-            side="left", padx=(theme.SPACE_SM, 0)
-        )
-
-    # -- выбор файла --------------------------------------------------------
-    def _choose_open(self) -> None:
-        chosen = filedialog.askopenfilename(
-            parent=self,
-            title="Выберите контейнер администратора",
-            filetypes=self.FILE_TYPES,
-            initialdir=self._initial_dir(),
-        )
-        if chosen:
-            self._chosen(chosen, MODE_OPEN)
-
-    def _choose_create(self) -> None:
-        chosen = filedialog.asksaveasfilename(
-            parent=self,
-            title="Куда сохранить новый контейнер",
-            filetypes=self.FILE_TYPES,
-            initialdir=self._initial_dir(),
-            initialfile=DEFAULT_CONTAINER_NAME,
-            defaultextension=".container",
-            # Перезапись отклоняет сам ContainerManager, и сообщение у него
-            # понятнее: «файл уже существует» против «перезаписать?».
-            confirmoverwrite=False,
-        )
-        if chosen:
-            self._chosen(chosen, MODE_CREATE)
-
-    def _chosen(self, path: "str | Path", mode: str) -> None:
-        """Файл выбран -- дальше спрашиваем пароль к нему."""
-        self.path_var.set(str(path))
-        self.mode = mode
-        self.stage = STAGE_PASSWORD
-        self.password_var.set("")
-        self.confirm_var.set("")
-        self.message_bar.clear()
-        self._render()
-
-    def _back(self) -> None:
-        self.stage = STAGE_CHOICE
-        self.password_var.set("")
-        self.confirm_var.set("")
-        self.message_bar.clear()
-        self._render()
-
-    # -- подтверждение ------------------------------------------------------
-    def _confirm(self) -> None:
-        if self.mode == MODE_CREATE:
-            if self.password_var.get() != self.confirm_var.get():
-                self.message_bar.error("Пароли не совпадают.")
-                return
-            self._create()
+        server, row = add_field(form, 0, "IP сервера", self.url, width=30)
+        server.grid(row=0, column=1, columnspan=2, sticky="ew")
+        key, row = add_field(form, row, "Личный ключ", self.path_var, width=30)
+        ttk.Button(form, text="Выбрать ключ…", command=self._browse).grid(row=1, column=2, padx=(8, 0))
+        password, row = add_field(form, row, "Пароль", self.password_var, show="*", width=30)
+        password.grid(row=row-1, column=1, columnspan=2, sticky="ew")
+        last = password
+        if self.mode == "create":
+            last, row = add_field(form, row, "Повторите пароль", self.confirm_var, show="*", width=30)
+            last.grid(row=row-1, column=1, columnspan=2, sticky="ew")
+            ttk.Label(form, text="Не менее 12 знаков, буквы и цифры.", style="Hint.TLabel").grid(
+                row=row, column=1, sticky="w")
+        self.fields = (server, key, password) + ((last,) if last is not password else ())
+        last.bind("<Return>", lambda *_: self._submit())
+        action = "Войти" if self.mode == "open" else "Создать на сервере"
+        self.open_btn = ttk.Button(self.card, text=action, style="Accent.TButton", command=self._submit)
+        self.open_btn.pack(fill="x", pady=(theme.SPACE_MD, 0))
+        if self.mode == "open":
+            self.create_btn = ttk.Button(self.card, text="Создать контейнер…", command=lambda: self._switch("create"))
+            self.create_btn.pack(fill="x", pady=(10, 0))
+            if using_gtk():
+                self.create_btn.widget.get_style_context().add_class("login-secondary")
         else:
-            self._open()
+            ttk.Button(self.card, text="Назад", command=lambda: self._switch("open")).pack(fill="x", pady=(8, 0))
+        if self.path_var.get():
+            password.focus_set()
+        elif not self.url.get():
+            server.focus_set()
 
-    # -- то, на что опираются тесты ----------------------------------------
-    def _initial_dir(self) -> str:
-        current = self.path_var.get().strip()
-        if current:
-            parent = Path(current).expanduser().parent
-            if parent.is_dir():
-                return str(parent)
-        return str(invoking_user_home())
+    def _switch(self, mode):
+        if self.busy:
+            return
+        self._clear()
+        self.message_bar.clear()
+        self.mode = mode
+        self._render()
 
-    def _path(self) -> Path:
-        raw = self.path_var.get().strip()
-        return Path(raw).expanduser() if raw else Path(DEFAULT_CONTAINER_NAME)
+    def _clear(self):
+        for var in (self.password_var, self.confirm_var):
+            var.set("")
 
-    def _open(self) -> None:
-        with error_guard(self.message_bar):
-            container = self.app.container_manager.open(self._path(), self.password_var.get())
-            # Запись после успеха, а не до попытки: журнал отвечает на вопрос
-            # «когда с контейнером работали», и неудачный ввод пароля ответом на
-            # него не является. Неудачные попытки -- отдельный вопрос, и писать
-            # их сюда значило бы утверждать, что журнал их видит все, тогда как
-            # подбирать пароль к файлу можно и не запуская эту программу.
-            from .. import app_journal
+    def _browse(self):
+        if not self.busy:
+            path = filedialog.askopenfilename(parent=self, title="Личный ключ Ed25519",
+                                               filetypes=(("PEM", "*.pem"),))
+            if path:
+                self.path_var.set(path)
 
-            app_journal.record(app_journal.CONTAINER_OPENED, self._path())
-            self.app.open_session(container, self._path())
+    def _submit(self):
+        if self.busy:
+            return
+        url, path = self.url.get().strip(), self.path_var.get().strip()
+        password = self.password_var.get()
+        mode = self.mode
+        if mode == "create" and password != self.confirm_var.get():
+            self.message_bar.error("Пароли не совпадают.")
+            return
+        if not url or not path or not password:
+            self.message_bar.error("Укажите сервер, личный ключ и пароль.")
+            return
+        try:
+            url = vault.server_address(url)
+        except PortableOSAdminError as exc:
+            self.message_bar.error(str(exc))
+            return
+        self._clear()
+        self.busy = True
+        self.open_btn.configure(state="disabled")
+        for entry in self.fields:
+            entry.configure(state="disabled")
+        self.message_bar.info("Обращение к серверу…")
 
-    def _create(self) -> None:
-        with error_guard(self.message_bar):
-            container = self.app.container_manager.create(self._path(), self.password_var.get())
-            from .. import app_journal
+        def work():
+            return vault.connect(url, Path(path).expanduser(), password, mode=mode,
+                                 minimum=lambda ident: preferences.get("vault."+ident, 0),
+                                 remember=lambda ident, v: preferences.set_value("vault."+ident, v))
 
-            app_journal.record(app_journal.CONTAINER_CREATED, self._path())
-            self.app.open_session(container, self._path())
+        def done(container):
+            self.busy = False
+            preferences.set_value("vault_url", url.removeprefix("https://"))
+            action = app_journal.CONTAINER_CREATED if mode == "create" else app_journal.CONTAINER_OPENED
+            app_journal.record(action, details="Серверный контейнер")
+            self.app.open_session(container, None)
+
+        def failed(exc):
+            self.busy = False
+            self.open_btn.configure(state="normal")
+            for entry in self.fields:
+                entry.configure(state="normal")
+            self.message_bar.error(str(exc) if isinstance(exc, PortableOSAdminError)
+                                   else "Вход не выполнен. Проверьте адрес сервера и личный ключ.")
+
+        run_in_background(self, work, on_success=done, on_error=failed)
