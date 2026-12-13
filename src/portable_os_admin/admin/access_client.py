@@ -254,5 +254,5 @@ class AccessClient:
     def publish_descriptor(self, document: dict) -> int:
         return self.command("descriptor", document=document).get("serial", 0)
 
-    def log(self, since: int = 0, events_since: int = 0) -> dict:
-        return self.command("log", since=since, events_since=events_since)
+    def log(self, since: int = 0, events_since: int = 0, *, media=None) -> dict:
+        return self.command("log", since=since, events_since=events_since, media=media)

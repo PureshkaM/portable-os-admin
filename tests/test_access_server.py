@@ -103,6 +103,8 @@ class _Server:
             "admins_dir": root / "admins",
             "log_message": lambda *args: None,
         })
+        with handler.store.tx() as db:
+            v3.authority.configure(db, self.admin_id, list(v3.authority.ROLES), ["*"], [MEDIA])
         self.handler = handler
         self.counter = 0
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -654,3 +656,47 @@ def test_rdp_security_is_nla_unless_the_target_says_tls(server, device):
     assert server.admin_cmd("targets", media=MEDIA, targets=[{**base, "security": "tls"}])[0] == 200
     assert server.admin_cmd("get_targets", media=MEDIA)[1]["targets"][0]["security"] == "tls"
     assert server.admin_cmd("targets", media=MEDIA, targets=[{**base, "security": "rdp"}])[0] == 400
+
+
+def test_log_does_not_disclose_unowned_or_unscoped_events(server, device):
+    other = "0a1b2c3d-11223345"
+    with server.handler.store.tx() as db:
+        for i in range(501):
+            Store.log(db, "foreign", other)
+        Store.log(db, "global")
+        Store.log(db, "own", MEDIA)
+        db.execute("INSERT INTO device_events(media_id,seq,code,received) VALUES (?,1,'E01',1)", (other,))
+    status, page = server.admin_cmd("log", media=MEDIA)
+    assert status == 200
+    assert [r["kind"] for r in page["server"] if r["kind"] in ("own", "foreign", "global")] == ["own"]
+    assert page["device"] == []
+
+
+def test_receipt_is_bound_to_content_and_current_permissions(server, device):
+    request = dict(cmd="policy", counter=server.counter + 1, group="root", allow_vm=True)
+    assert server.admin_cmd("policy", group="root", allow_vm=True)[0] == 200
+    assert server.admin_cmd("result", request=request)[0] == 200
+    assert server.admin_cmd("result", request={**request, "allow_vm": False})[0] == 409
+    assert server.admin_cmd("permissions", key=server.admin_id, roles=["media"], objects=[MEDIA])[0] == 200
+    assert server.admin_cmd("log", media=MEDIA)[0] == 403
+    assert server.admin_cmd("get_targets", media=MEDIA)[0] == 403
+    assert server.admin_cmd("result", request=request)[0] == 403
+
+
+def test_reader_scope_and_revoked_command_key(server, device):
+    key, admin = server.admin_id, server.admin
+    device.login()
+    reader = ed25519.Ed25519PrivateKey.generate()
+    rid = srv.fingerprint(reader.public_key())
+    server.handler.admins[rid] = reader.public_key()
+    assert server.admin_cmd("permissions", key=rid, roles=["reader"], read=[MEDIA])[0] == 200
+    server.admin_id, server.admin = rid, reader
+    assert server.admin_cmd("log", media=MEDIA)[1]["server"]
+    assert server.admin_cmd("log", media="deadbeef")[0] == 403
+    assert server.admin_cmd("overview")[0] == 403
+    server.admin_id, server.admin = key, admin
+    assert server.admin_cmd("permissions", key=key, revoke=True)[0] == 200
+    assert server.admin_cmd("log")[0] == 403
+    with server.handler.store.tx() as db:
+        assert Store.media(db, MEDIA)["state"] == "revoked"
+        assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()

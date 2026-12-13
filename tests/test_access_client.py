@@ -24,6 +24,8 @@ def setup(tmp_path, monkeypatch):
     seed = secrets.token_bytes(32)
     key = revocation_client.signing_key(seed)
     server.admin, server.admin_id = key, revocation_client.key_id(seed)
+    with server.handler.store.tx() as db:
+        harness.v3.authority.configure(db, server.admin_id, list(harness.v3.authority.ROLES), ["*"], ["*"])
     server.handler.admins = {server.admin_id: key.public_key()}
     client = access_client.AccessClient(f"http://127.0.0.1:{server.port}", seed)
     yield server, client
@@ -276,7 +278,7 @@ def test_server_events_read_as_words_with_local_time(monkeypatch):
                       {"media_id": media, "t": 1791018430, "kind": "admin_targets",
                        "detail": '{"admin": "9ff459de5c285ac9"}'},
                       {"media_id": "other", "t": 1, "kind": "activation", "detail": None}]}
-    monkeypatch.setattr(access_actions, "client", lambda c: SimpleNamespace(log=lambda: log))
+    monkeypatch.setattr(access_actions, "client", lambda c: SimpleNamespace(log=lambda *a, **kw: log))
     lines = access_actions.media_events(None, media)
     stamp = datetime.datetime.fromtimestamp(1791021279).strftime("%d.%m.%Y %H:%M:%S")
     assert lines[0] == f"{stamp}  Выдан доступ к VPN (openvpn)"

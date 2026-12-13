@@ -14,6 +14,7 @@ import json
 import time
 
 from .db import Database
+from . import authority
 
 SCHEMA = (
     # Столбцы v3 у записи носителя v2.
@@ -22,7 +23,7 @@ SCHEMA = (
     "ALTER TABLE media ADD COLUMN group_id TEXT",
     "ALTER TABLE media ADD COLUMN assignment_key TEXT",
 )
-TABLES = (
+TABLES = authority.SCHEMA + (
     "CREATE TABLE IF NOT EXISTS access ("
     " media_id TEXT PRIMARY KEY, totp BLOB, last_step INTEGER NOT NULL DEFAULT 0,"
     " link_c TEXT, link_p TEXT, activated INTEGER NOT NULL DEFAULT 0,"

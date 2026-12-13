@@ -26,6 +26,7 @@ import time
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from . import assignment, ca, canon, catalog, tlscrypt, totp
+from . import authority
 from .store import ROOT_GROUP, Store
 
 MEDIA_RE = re.compile(r"\A[0-9a-f]{8}(?:-[0-9a-f]{8})?\Z")
@@ -957,16 +958,33 @@ def _cmd_descriptor(h, db, obj):
     return {"serial": document["descriptor"].get("serial")}
 
 
+def _cmd_permissions(h, db, obj):
+    try:
+        authority.configure(db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
+                            obj.get("read", []), obj.get("revoke", False))
+    except ValueError:
+        raise Refused(400, {"error": "bad_policy"}) from None
+    return {}
+
+
 def _cmd_log(h, db, obj):
-    since = obj.get("since", 0)
-    if not isinstance(since, int):
+    since, events_since = obj.get("since", 0), obj.get("events_since", 0)
+    if any(type(n) is not int or not 0 <= n < 2**63 for n in (since, events_since)):
         raise Refused(400, {"error": "bad_since"})
-    rows = db.execute("SELECT * FROM server_log WHERE id > ? ORDER BY id LIMIT 500",
-                      (since,)).fetchall()
-    events_since = obj.get("events_since", 0)
+    scope = authority.policy(db, h.command_key)["read"]
+    media = obj.get("media")
+    if media is not None:
+        scope = [media]
+    condition = "media_id IN (SELECT media_id FROM media)"
+    params = ()
+    if "*" not in scope:
+        condition += " AND media_id IN (" + ",".join("?" for _ in scope) + ")"
+        params = tuple(scope)
+    rows = db.execute(f"SELECT * FROM server_log WHERE id > ? AND {condition} ORDER BY id LIMIT 500",
+                      (since, *params)).fetchall()
     rowid = db.rowid
     events_rows = db.execute(f"SELECT {rowid} AS id, * FROM device_events WHERE {rowid} > ?"
-                             f" ORDER BY {rowid} LIMIT 2000", (events_since,)).fetchall()
+                             f" AND {condition} ORDER BY {rowid} LIMIT 2000", (events_since, *params)).fetchall()
     device = []
     for row in events_rows:
         record = dict(row)
@@ -995,10 +1013,15 @@ def _cmd_overview(h, db, obj):
         distributions.append({**dict(row), "releases": releases})
     media = [{"media_id": r["media_id"], "group": r["group_id"] or ROOT_GROUP}
              for r in db.execute("SELECT media_id, group_id FROM media ORDER BY media_id").fetchall()]
+    scope = authority.policy(db, h.command_key)["objects"]
+    if "*" not in scope:
+        media = [row for row in media if row["media_id"] in scope]
+        groups, distributions = [], []
     return {"groups": groups, "distributions": distributions, "media": media}
 
 
 COMMANDS = {
+    "permissions": _cmd_permissions,
     "overview": _cmd_overview,
     "activation": _cmd_activation, "targets": _cmd_targets, "unblock": _cmd_unblock,
     "group": _cmd_group, "media_group": _cmd_media_group, "assign": _cmd_assign,
@@ -1007,11 +1030,12 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
+MEDIA_ACTIONS = {"activation", "targets", "get_targets", "unblock", "media_group", "dst"}
 READ_ONLY = {"log", "get_targets", "overview"}
 
 
 def admin_command(h, name: str) -> None:
-    command = COMMANDS.get(name)
+    command = COMMANDS.get(name) if name != "result" else True
     if command is None:
         h.send_error(404, "unknown command")
         return
@@ -1026,18 +1050,40 @@ def admin_command(h, name: str) -> None:
         return
     try:
         obj = parse_json(body)
-        if obj.get("cmd") != name or not isinstance(obj.get("counter"), int):
+        h.command_key = key_id
+        lookup = name == "result"
+        if lookup:
+            obj = obj.get("request")
+            if not isinstance(obj, dict) or not isinstance(obj.get("cmd"), str):
+                raise Refused(400, {"error": "bad_command"})
+            name = obj["cmd"]
+        if obj.get("cmd") != name or type(obj.get("counter")) is not int or not 0 < obj["counter"] < 2**63:
             raise Refused(400, {"error": "bad_command"})
         with h.store.tx() as db:
-            if name in {"activation", "targets", "get_targets", "unblock", "media_group", "dst"}:
+            media = obj.get("media")
+            if name not in COMMANDS or (media is not None and not isinstance(media, str)):
+                raise Refused(400, {"error": "bad_command"})
+            if not authority.allows(db, key_id, name, media if name in MEDIA_ACTIONS or name == "log" else None):
+                raise Refused(403, FORBIDDEN)
+            if name in MEDIA_ACTIONS:
                 media = obj.get("media")
                 _require_media(db, media)
                 if Store.media(db, media)["owner"] != key_id:
                     raise Refused(403, FORBIDDEN)
-            if name not in READ_ONLY and not Store.advance_counter(db, key_id, obj["counter"]):
+            digest = hashlib.sha256(canon.canonical(obj)).hexdigest()
+            if lookup:
+                row = db.execute("SELECT digest,result FROM receipts WHERE key_id=? AND counter=?",
+                                 (key_id, obj["counter"])).fetchone()
+                if not row or row["digest"] != digest:
+                    raise Refused(409, {"error": "unknown_result"})
+                result = json.loads(row["result"])
+            elif name not in READ_ONLY and not Store.advance_counter(db, key_id, obj["counter"]):
                 raise Refused(409, {"error": "stale_counter"})
-            result = command(h, db, obj)
-            if name not in READ_ONLY:
+            else:
+                result = command(h, db, obj)
+            if not lookup and name not in READ_ONLY:
+                db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
+                           (key_id, obj["counter"], digest, json.dumps(result)))
                 Store.log(db, f"admin_{name}", obj.get("media"), admin=key_id)
         send_json(h, 200, {"ok": True, **result})
     except Refused as refusal:
@@ -1077,11 +1123,14 @@ def admin_upload(h, rest: str) -> None:
         return
     size = int(raw_len)
     message = f"poa-upload {parts[0]} {parts[1]} {parts[2]} {digest} {size}".encode("ascii")
-    if h._admin_signed(message) is None:
+    key_id = h._admin_signed(message)
+    if key_id is None:
         send_json(h, 403, FORBIDDEN)
         return
     try:
         with h.store.tx() as db:
+            if not authority.allows(db, key_id, "upload"):
+                raise Refused(403, FORBIDDEN)
             _require_portable_distribution(db, parts[0])
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
@@ -1103,5 +1152,10 @@ def admin_upload(h, rest: str) -> None:
         tmp.unlink(missing_ok=True)
         send_json(h, 409, {"error": "digest_mismatch"})
         return
-    os.replace(tmp, directory / parts[2])
+    with h.store.tx() as db:
+        if not authority.allows(db, key_id, "upload"):
+            tmp.unlink(missing_ok=True)
+            send_json(h, 403, FORBIDDEN)
+            return
+        os.replace(tmp, directory / parts[2])
     send_json(h, 200, {"ok": True})

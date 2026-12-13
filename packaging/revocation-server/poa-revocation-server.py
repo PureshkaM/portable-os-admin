@@ -147,6 +147,9 @@ def load_admins(directory: pathlib.Path) -> dict[str, object]:
     return admins
 
 
+from poa_access import authority
+
+
 class Database:
     """Записи о носителях и память случайных чисел их запросов."""
 
@@ -175,6 +178,8 @@ class Database:
                 " counter INTEGER NOT NULL,"
                 " updated_at TEXT NOT NULL)"
             )
+            for statement in authority.SCHEMA:
+                db.ddl(statement)
             present = db.columns("media")
             for name, kind in self.MEDIA_COLUMNS:
                 if name not in present:
@@ -200,6 +205,8 @@ class Database:
             device_key: str | None, assignment_key: str | None = None) -> int:
         """Проверка владельца, номера и запись занимают одну транзакцию на всех узлах."""
         with self.database.tx() as db:
+            if not authority.allows(db, owner, "register", media_id):
+                return 403
             current = db.execute(
                 "SELECT owner, counter, state, device_key, assignment_key FROM media WHERE media_id = ?",
                 (media_id,),
@@ -429,7 +436,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(403, "forbidden")
             return
 
-        record = self.db.record_of(media)
+        with self.db.database.tx() as db:
+            if not authority.allows(db, key_id, "query", media):
+                self.send_error(403, "forbidden")
+                return
+            record = db.execute("SELECT * FROM media WHERE media_id=?", (media,)).fetchone()
         if record is None:
             # 404 допущенному администратору, а не 403: «не опубликован» и «не
             # ваш» -- разные поводы действовать. Существование чужого

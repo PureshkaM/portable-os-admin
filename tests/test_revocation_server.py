@@ -76,6 +76,9 @@ class _Server:
             "admins_dir": self.admins_dir,
             "log_message": lambda *args: None,
         })
+        with handler.db.database.tx() as db:
+            for key in admins:
+                srv.authority.configure(db, key, ["media"], ["*"], [])
         self.handler = handler
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.port = self.httpd.server_address[1]
@@ -418,6 +421,8 @@ def test_the_application_client_speaks_the_same_protocol(server, device):
     public = serialization.load_pem_public_key(
         revocation_client.public_key_pem(seed).encode("ascii"))
     server.handler.admins[revocation_client.key_id(seed)] = public
+    with server.handler.db.database.tx() as db:
+        srv.authority.configure(db, revocation_client.key_id(seed), ["media"], ["*"], [])
 
     said = revocation_client.publish_state(server.url, seed, "cafe0003", "ok", 1,
                                            device_public_key_b64=_raw_public(device))
@@ -503,6 +508,9 @@ def test_a_database_of_1_0_0_is_migrated_without_losing_records(tmp_path, device
     assert (record["owner"], record["state"], record["counter"]) == (owner, "revoked", 7)
     assert record["device_key"] is None and record["last_seen"] is None
 
+    assert database.put("cafe0001", owner, "ok", 8, _raw_public(device)) == 403
+    with database.database.tx() as db:
+        srv.authority.configure(db, owner, ["media"], ["cafe0001"], [])
     # Состояние отзыва сохраняется при миграции и дополнении записи ключом.
     assert database.put("cafe0001", owner, "ok", 8, _raw_public(device)) == 410
     assert database.put("cafe0001", owner, "revoked", 8, _raw_public(device)) == 204

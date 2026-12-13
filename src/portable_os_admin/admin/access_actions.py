@@ -154,7 +154,19 @@ def media_events(container, media_id: str) -> list[str]:
     окне самого носителя лишний и отрезается. Записи сервера переводятся
     здесь. Время -- местное, а не секунды Unix.
     """
-    log = client(container).log()
+    api = client(container)
+    log = {"server": [], "device": []}
+    since = events_since = 0
+    while True:
+        page = api.log(since, events_since, media=media_id)
+        for key in log:
+            log[key].extend(page.get(key, []))
+        if len(page["server"]) < 500 and len(page["device"]) < 2000:
+            break
+        if page["server"]:
+            since = page["server"][-1]["id"]
+        if page["device"]:
+            events_since = page["device"][-1]["id"]
     items = []
     for e in log.get("device", []):
         if e.get("media_id") != media_id:
