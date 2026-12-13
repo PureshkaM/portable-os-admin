@@ -12,6 +12,7 @@ _THEMES = {
 def colours(mode):
     p = SimpleNamespace(**dict(zip(_NAMES, ("#" + c for c in _THEMES[mode].split()))))
     p.TEXT_ON_ACCENT = "#FFFFFF"
+    p.EXIT_BG, p.EXIT_HOVER, p.EXIT_DOWN = ("#C32943", "#AC2038", "#90162E")
     p.SIDEBAR = p.SURFACE
     p.INFO = p.FOCUS
     p.TEXT_DISABLED = p.TEXT_MUTED
@@ -22,6 +23,19 @@ def system_mode(settings):
     dark = settings.get_property("gtk-application-prefer-dark-theme")
     name = settings.get_property("gtk-theme-name") or ""
     return "dark" if dark or "dark" in name.lower() else "light"
+
+
+def action_icon(button):
+    """Системный значок дополняет текст, если он доступен в теме GTK."""
+    from gi.repository import Gtk
+    icon = {"Настройки": "emblem-system-symbolic", "Закрыть сеанс": "system-log-out-symbolic",
+            "Светлая тема": "weather-clear-symbolic", "Тёмная тема": "weather-clear-night-symbolic",
+            "Выйти": "system-log-out-symbolic"}.get(button.get_label())
+    if icon and Gtk.IconTheme.get_default().has_icon(icon):
+        image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+        image.set_margin_end(6)
+        button.set_image(image)
+        button.set_always_show_image(True)
 
 
 def css(p):
@@ -50,6 +64,14 @@ def css(p):
     }}
     button.suggested-action:hover, button.Accent-TButton:hover {{ background: {p.ACCENT_ACTIVE}; }}
     button.suggested-action:active, button.Accent-TButton:active {{ background: {p.PRESSED}; }}
+    button.Danger-TButton, button.destructive-action {{
+        color: {p.TEXT_ON_ACCENT}; background: {p.EXIT_BG}; border-color: {p.EXIT_BG}; font-weight: bold;
+    }}
+    button.Danger-TButton:hover, button.destructive-action:hover {{ background: {p.EXIT_HOVER}; }}
+    button.Danger-TButton:active, button.destructive-action:active {{ background: {p.EXIT_DOWN}; }}
+    tooltip, tooltip.background {{ background: {p.TEXT}; border-radius: 6px; }}
+    tooltip label {{ color: {p.SURFACE}; padding: 3px 6px; }}
+    button.Danger-TButton:focus, button.destructive-action:focus,
     button.suggested-action:focus, button.Accent-TButton:focus {{ outline-color: {p.TEXT_ON_ACCENT}; outline-offset: -4px; }}
     button:disabled, button.Accent-TButton:disabled {{ color: {p.TEXT_MUTED}; background: {p.SURFACE_SUNKEN}; }}
     treeview, notebook, menu, list, popover {{ background: {p.SURFACE}; color: {p.TEXT}; }}

@@ -229,3 +229,21 @@ def test_rudesktop_disconnect_returns_to_catalog(monkeypatch, connect_module):
         assert calls == ["disconnect", "catalog"] and not window.working
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+def test_employee_theme_survives_page_switch_and_keeps_code(monkeypatch, connect_module):
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: dict(authorized=True, activated=True))
+    window = connect_module.ConnectWindow()
+    try:
+        initial = window.dark
+        window.totp_entry.set_text("123")
+        window.theme_button.clicked()
+        assert window.dark != initial and window.totp_entry.get_text() == "123"
+        window.stack.set_visible_child_name("wifi")
+        window.stack.set_visible_child_name("totp")
+        assert window.dark != initial and window.theme_button.get_tooltip_text()
+        assert window.exit_button.get_style_context().has_class("destructive-action")
+        assert window.exit_button.get_tooltip_text()
+    finally:
+        window.destroy()

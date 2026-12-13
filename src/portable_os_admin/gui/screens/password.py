@@ -43,10 +43,12 @@ class PasswordFrame(ttk.Frame):
         actions = ttk.Frame(self)
         actions.pack(anchor="w", padx=16, pady=8)
         ttk.Button(actions, text="Сменить пароль", command=self._change).pack(side="left")
-        ttk.Button(actions, text="Назад", command=self.app.show_dashboard).pack(
+        ttk.Button(actions, text="Назад", command=lambda: self.app.show_section("settings")).pack(
             side="left", padx=(8, 0)
         )
 
+        self.theme_btn = theme.toggle_button(actions, app)
+        self.theme_btn.pack(side="left")
         self.message_bar = MessageBar(self)
         self.message_bar.pack(fill="x", padx=16)
 
@@ -74,7 +76,4 @@ class PasswordFrame(ttk.Frame):
 
         self.password_var.set("")
         self.repeat_var.set("")
-        self.message_bar.success(
-            "Пароль изменён. Носители, выданные этим контейнером, "
-            "продолжают открываться теми же кодами восстановления."
-        )
+        self.message_bar.success("Пароль изменён.")

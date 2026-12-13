@@ -28,7 +28,6 @@ README, раздел «Архитектура» "Упаковка") rules out an
 """
 from __future__ import annotations
 
-import sys
 
 from .ui import tk
 from .ui import ttk
@@ -41,12 +40,65 @@ from ..install.access.runtime import poa_palette
 from . import preferences
 
 MODES = {"Как в системе": "system", "Светлая": "light", "Тёмная": "dark"}
-globals().update(vars(poa_palette.colours("light")))
+_palette = poa_palette.colours("light")
+
+
+def __getattr__(name):
+    return getattr(_palette, name)
 
 
 def select(root, option):
+    while root.master is not None:
+        root = root.master
+    previous = _palette
     preferences.set_value("theme", MODES[option])
-    apply(root)
+    apply(root, MODES[option])
+    mapping = {getattr(previous, key): getattr(_palette, key) for key in
+               ("BACKGROUND", "SURFACE", "SURFACE_SUNKEN", "TEXT", "TEXT_MUTED", "BORDER",
+                "ACCENT", "SUCCESS", "DANGER", "WARNING", "FOCUS")}
+    _sync_controls(root, mapping)
+
+
+def _sync_controls(parent, mapping):
+    for widget in parent.winfo_children():
+        if getattr(widget, "_theme_switch", False):
+            widget.configure(text=_toggle_text())
+        # Цвета, заданные непосредственно элементу, имеют приоритет над CSS.
+        for option in ("background", "foreground", "highlightbackground"):
+            try:
+                value = widget.cget(option)
+            except (tk.TclError, KeyError):
+                continue
+            if isinstance(value, str) and value in mapping:
+                widget.configure(**{option: mapping[value]})
+        if hasattr(widget, "_theme_tags"):
+            for name, colour in widget._theme_tags.items():
+                widget.tag_configure(name, foreground=getattr(_palette, colour))
+        if hasattr(widget, "_theme_preference"):
+            widget._theme_preference.set(_mode_label())
+        _sync_controls(widget, mapping)
+
+
+def _next_theme():
+    return "Светлая" if _active_mode == "dark" else "Тёмная"
+
+
+def _toggle_text():
+    return _next_theme() + " тема"
+
+
+def toggle_button(parent, root):
+    button = ttk.Button(parent, text=_toggle_text(), command=lambda: select(root, _next_theme()))
+    button._theme_switch = True
+    return button
+
+
+def _mode_label():
+    current = preferences.get("theme", "system")
+    return next((k for k, v in MODES.items() if v == current), "Как в системе")
+
+
+_active_mode = "light"
 
 
 # ----------------------------------------------------------------------
@@ -83,26 +135,29 @@ FONT_SMALL = ("TkDefaultFont", 9)
 FONT_MONO = ("TkFixedFont", 10)
 
 
-def apply(root: tk.Misc):
+def apply(root: tk.Misc, mode=None):
     """Apply the desktop theme for the selected interface."""
-    mode = preferences.get("theme", "system")
+    mode = mode or preferences.get("theme", "system")
     if mode not in ("light", "dark"):
         if using_gtk():
             from gi.repository import Gtk
             mode = poa_palette.system_mode(Gtk.Settings.get_default())
         else:
             mode = "light"
-    globals().update(vars(poa_palette.colours(mode)))
+    global _active_mode, _palette
+    _active_mode = mode
+    _palette = poa_palette.colours(mode)
     if using_gtk():
         from .gtk3 import theme as gtk_theme
 
-        return gtk_theme.apply(root, sys.modules[__name__])
+        return gtk_theme.apply(root, _palette)
 
+    p = _palette
     style = ttk.Style(root)
     style.theme_use("clam")
 
     try:
-        root.configure(background=BACKGROUND)
+        root.configure(background=p.BACKGROUND)
     except tk.TclError:
         # A frame, not a toplevel. Harmless: its own background is set below.
         pass
@@ -116,17 +171,17 @@ def apply(root: tk.Misc):
     # that were missed showed as grey rectangles on white. Now the exceptions
     # are the few pieces of chrome, which are named explicitly and are all in
     # one file.
-    style.configure(".", background=SURFACE, foreground=TEXT, font=FONT_BODY)
+    style.configure(".", background=p.SURFACE, foreground=p.TEXT, font=FONT_BODY)
 
-    style.configure("TFrame", background=SURFACE)
-    style.configure("TLabel", background=SURFACE, foreground=TEXT, font=FONT_BODY)
-    style.configure("TCheckbutton", background=SURFACE, foreground=TEXT, font=FONT_BODY)
-    style.configure("TRadiobutton", background=SURFACE, foreground=TEXT, font=FONT_BODY)
+    style.configure("TFrame", background=p.SURFACE)
+    style.configure("TLabel", background=p.SURFACE, foreground=p.TEXT, font=FONT_BODY)
+    style.configure("TCheckbutton", background=p.SURFACE, foreground=p.TEXT, font=FONT_BODY)
+    style.configure("TRadiobutton", background=p.SURFACE, foreground=p.TEXT, font=FONT_BODY)
 
     # The chrome around the content: the window itself, the step rail, the
     # footer holding the navigation buttons.
-    style.configure("Window.TFrame", background=BACKGROUND)
-    style.configure("Window.TLabel", background=BACKGROUND, foreground=TEXT)
+    style.configure("Window.TFrame", background=p.BACKGROUND)
+    style.configure("Window.TLabel", background=p.BACKGROUND, foreground=p.TEXT)
 
     # -- боковая навигация --------------------------------------------
     #
@@ -134,56 +189,48 @@ def apply(root: tk.Misc):
     # начинается «над чем я работаю», без единой разделительной линии. Активный
     # раздел отмечен не цветом текста, а заливкой -- цвет текста в списке уже
     # занят различием «раздел» и «выход из сеанса».
-    style.configure("Sidebar.TFrame", background=SIDEBAR)
+    style.configure("Sidebar.TFrame", background=p.SIDEBAR)
     style.configure(
-        "SidebarTitle.TLabel", background=SIDEBAR, foreground=TEXT, font=FONT_SECTION
+        "SidebarTitle.TLabel", background=p.SIDEBAR, foreground=p.TEXT, font=FONT_SECTION
     )
-    style.configure("SidebarItem.TLabel", background=SIDEBAR, foreground=TEXT, font=FONT_BODY)
-    style.configure(
-        "SidebarItemActive.TLabel",
-        background=SIDEBAR_ACTIVE,
-        foreground=SELECTED_TEXT,
-        font=FONT_BODY,
-    )
-    style.configure(
-        "SidebarQuiet.TLabel", background=SIDEBAR, foreground=TEXT_MUTED, font=FONT_BODY
-    )
-    # Конец работы отмечен цветом опасности, потому что он необратим: с
-    # 17.09.2026 закрытие сеанса завершает программу -- только смерть процесса
-    # убирает из памяти секрет, из которого выводятся коды восстановления всех
-    # носителей. Цвет предупреждает, а подпись при наведении объясняет: одного
-    # цвета мало, чтобы понять, что будет.
-    style.configure(
-        "SidebarDanger.TLabel", background=SIDEBAR, foreground=DANGER, font=FONT_BODY
-    )
+    for style_name, bg, fg in (("SidebarItem.TButton", p.SIDEBAR, p.TEXT),
+                               ("SidebarItemActive.TButton", p.SIDEBAR_ACTIVE, p.SELECTED_TEXT)):
+        style.configure(style_name, anchor="w", background=bg, bordercolor=bg, lightcolor=bg,
+                        darkcolor=bg, foreground=fg, padding=(SPACE_MD, SPACE_SM))
+        style.map(style_name, background=[("active", p.SIDEBAR_ACTIVE)], foreground=[("active", p.SELECTED_TEXT)])
+    style.configure("Danger.TButton", background=p.EXIT_BG, foreground=p.TEXT_ON_ACCENT,
+                    focuscolor=p.TEXT_ON_ACCENT, bordercolor=p.EXIT_BG, font=FONT_SECTION)
+    style.map("Danger.TButton", background=[("pressed", p.EXIT_DOWN), ("active", p.EXIT_HOVER)],
+              foreground=[("active", p.TEXT_ON_ACCENT)])
+    style.configure("Tip.TLabel", background=p.TEXT, foreground=p.SURFACE, padding=SPACE_SM)
 
     # -- вкладки -------------------------------------------------------
     #
     # Заведены вместе с окном свойств (17.09.2026). Без своего стиля «clam»
     # рисует вкладки в собственных серо-клетчатых тонах поверх нашей темы --
     # окно выглядело бы вставленным из другой программы.
-    style.configure("TNotebook", background=BACKGROUND, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    style.configure("TNotebook", background=p.BACKGROUND, borderwidth=0, tabmargins=(0, 0, 0, 0))
     style.configure(
         "TNotebook.Tab",
-        background=BACKGROUND,
-        foreground=TEXT_MUTED,
+        background=p.BACKGROUND,
+        foreground=p.TEXT_MUTED,
         padding=(SPACE_MD, SPACE_SM),
         font=FONT_BODY,
         borderwidth=0,
     )
     style.map(
         "TNotebook.Tab",
-        background=[("selected", SURFACE)],
-        foreground=[("selected", TEXT)],
+        background=[("selected", p.SURFACE)],
+        foreground=[("selected", p.TEXT)],
         expand=[("selected", (0, 0, 0, 0))],
     )
 
     # -- surfaces ------------------------------------------------------
-    for suffix, colour in (("Card", SURFACE), ("Sunken", SURFACE_SUNKEN)):
+    for suffix, colour in (("Card", p.SURFACE), ("Sunken", p.SURFACE_SUNKEN)):
         style.configure(f"{suffix}.TFrame", background=colour)
-        style.configure(f"{suffix}.TLabel", background=colour, foreground=TEXT)
-        style.configure(f"{suffix}.TCheckbutton", background=colour, foreground=TEXT)
-        style.configure(f"{suffix}.TRadiobutton", background=colour, foreground=TEXT)
+        style.configure(f"{suffix}.TLabel", background=colour, foreground=p.TEXT)
+        style.configure(f"{suffix}.TCheckbutton", background=colour, foreground=p.TEXT)
+        style.configure(f"{suffix}.TRadiobutton", background=colour, foreground=p.TEXT)
 
     # Disabled controls keep their surface and only lose contrast.
     #
@@ -191,8 +238,8 @@ def apply(root: tk.Misc):
     # which on a white card drew a grey block behind every greyed-out label --
     # so a section switched off (the kiosk options on a console system) looked
     # like a rendering fault rather than like something inactive.
-    disabled_bg = [("disabled", SURFACE)]
-    disabled_fg = [("disabled", TEXT_DISABLED)]
+    disabled_bg = [("disabled", p.SURFACE)]
+    disabled_fg = [("disabled", p.TEXT_DISABLED)]
     for name in ("TLabel", "TCheckbutton", "TRadiobutton"):
         style.map(name, background=disabled_bg, foreground=disabled_fg)
         style.map(f"Card.{name}", background=disabled_bg, foreground=disabled_fg)
@@ -200,111 +247,111 @@ def apply(root: tk.Misc):
         style.map(name, background=disabled_bg, foreground=disabled_fg)
     style.map(
         "Sunken.TLabel",
-        background=[("disabled", SURFACE_SUNKEN)],
+        background=[("disabled", p.SURFACE_SUNKEN)],
         foreground=disabled_fg,
     )
     for name in ("Sunken.TCheckbutton", "Sunken.TRadiobutton", "HintSunken.TLabel"):
         style.map(
-            name, background=[("disabled", SURFACE_SUNKEN)], foreground=disabled_fg
+            name, background=[("disabled", p.SURFACE_SUNKEN)], foreground=disabled_fg
         )
 
     # -- text roles ----------------------------------------------------
-    style.configure("Title.TLabel", font=FONT_TITLE, background=SURFACE)
-    style.configure("Section.TLabel", font=FONT_SECTION, background=SURFACE)
-    style.configure("SectionSunken.TLabel", font=FONT_SECTION, background=SURFACE_SUNKEN)
-    style.configure("Hint.TLabel", font=FONT_SMALL, foreground=TEXT_MUTED, background=SURFACE)
+    style.configure("Title.TLabel", font=FONT_TITLE, background=p.SURFACE)
+    style.configure("Section.TLabel", font=FONT_SECTION, background=p.SURFACE)
+    style.configure("SectionSunken.TLabel", font=FONT_SECTION, background=p.SURFACE_SUNKEN)
+    style.configure("Hint.TLabel", font=FONT_SMALL, foreground=p.TEXT_MUTED, background=p.SURFACE)
     style.configure(
-        "HintSunken.TLabel", font=FONT_SMALL, foreground=TEXT_MUTED, background=SURFACE_SUNKEN
+        "HintSunken.TLabel", font=FONT_SMALL, foreground=p.TEXT_MUTED, background=p.SURFACE_SUNKEN
     )
-    style.configure("Muted.TLabel", foreground=TEXT_MUTED, background=SURFACE)
-    style.configure("Warning.TLabel", foreground=WARNING, background=SURFACE, font=FONT_SMALL)
-    style.configure("WarningSunken.TLabel", foreground=WARNING, background=SURFACE_SUNKEN, font=FONT_SMALL)
+    style.configure("Muted.TLabel", foreground=p.TEXT_MUTED, background=p.SURFACE)
+    style.configure("Warning.TLabel", foreground=p.WARNING, background=p.SURFACE, font=FONT_SMALL)
+    style.configure("WarningSunken.TLabel", foreground=p.WARNING, background=p.SURFACE_SUNKEN, font=FONT_SMALL)
 
     # -- buttons -------------------------------------------------------
     style.configure(
         "TButton",
-        background="#e4e7ec",
-        foreground=TEXT,
-        bordercolor=BORDER,
-        focuscolor=ACCENT,
+        background=p.SURFACE,
+        foreground=p.TEXT,
+        bordercolor=p.BORDER,
+        focuscolor=p.ACCENT,
         padding=(SPACE_MD, SPACE_SM),
         font=FONT_BODY,
     )
     style.map(
         "TButton",
-        background=[("active", "#d8dce3"), ("disabled", "#eef0f3")],
-        foreground=[("disabled", TEXT_DISABLED)],
+        background=[("active", p.SIDEBAR_ACTIVE), ("disabled", p.SURFACE_SUNKEN)],
+        foreground=[("disabled", p.TEXT_DISABLED)],
     )
 
     #: The primary action. Exactly one of these is visible at a time.
     style.configure(
         "Accent.TButton",
-        background=ACCENT,
-        foreground=TEXT_ON_ACCENT,
-        bordercolor=ACCENT,
+        background=p.ACCENT,
+        foreground=p.TEXT_ON_ACCENT,
+        bordercolor=p.ACCENT,
         # Рамка фокуса -- светлая, иначе её нет вовсе: производные стили
-        # наследуют `focuscolor` от `TButton`, а там он равен ACCENT, то есть
+        # наследуют `focuscolor` от `TButton`, а там он равен p.ACCENT, то есть
         # фону этой самой кнопки. Проверено на живом Tk: до правки
         # `lookup("Accent.TButton", "focuscolor")` возвращал тот же #2c5fb8, и
         # пользователь, дошедший до главной кнопки табом, не видел, что стоит
         # на ней.
-        focuscolor=TEXT_ON_ACCENT,
+        focuscolor=p.TEXT_ON_ACCENT,
         padding=(SPACE_MD, SPACE_SM),
         font=FONT_SECTION,
     )
     style.map(
         "Accent.TButton",
-        background=[("active", ACCENT_ACTIVE), ("disabled", "#b9c4d8")],
-        foreground=[("disabled", "#eef1f6")],
+        background=[("active", p.ACCENT_ACTIVE), ("disabled", p.SURFACE_SUNKEN)],
+        foreground=[("disabled", p.TEXT_MUTED)],
     )
 
     #: A destructive or leaving action: present, deliberately quiet.
     style.configure(
-        "Quiet.TButton", background=BACKGROUND, foreground=TEXT_MUTED, bordercolor=BORDER,
+        "Quiet.TButton", background=p.BACKGROUND, foreground=p.TEXT_MUTED, bordercolor=p.BORDER,
         padding=(SPACE_MD, SPACE_SM),
     )
-    style.map("Quiet.TButton", background=[("active", "#e0e3e8")], foreground=[("active", TEXT)])
+    style.map("Quiet.TButton", background=[("active", p.SIDEBAR_ACTIVE)], foreground=[("active", p.TEXT)])
 
     # -- inputs --------------------------------------------------------
     for name in ("TEntry", "TCombobox", "TSpinbox"):
         style.configure(
             name,
-            fieldbackground=SURFACE,
-            background=SURFACE,
-            foreground=TEXT,
-            bordercolor=BORDER,
-            lightcolor=BORDER,
-            darkcolor=BORDER,
-            insertcolor=TEXT,
+            fieldbackground=p.SURFACE,
+            background=p.SURFACE,
+            foreground=p.TEXT,
+            bordercolor=p.BORDER,
+            lightcolor=p.BORDER,
+            darkcolor=p.BORDER,
+            insertcolor=p.TEXT,
             padding=SPACE_XS,
         )
         style.map(
             name,
-            bordercolor=[("focus", ACCENT)],
-            lightcolor=[("focus", ACCENT)],
-            fieldbackground=[("disabled", SURFACE_SUNKEN), ("readonly", SURFACE_SUNKEN)],
-            foreground=[("disabled", TEXT_DISABLED)],
+            bordercolor=[("focus", p.ACCENT)],
+            lightcolor=[("focus", p.ACCENT)],
+            fieldbackground=[("disabled", p.SURFACE_SUNKEN), ("readonly", p.SURFACE_SUNKEN)],
+            foreground=[("disabled", p.TEXT_DISABLED)],
         )
 
     style.configure(
         "Treeview",
-        background=SURFACE,
-        fieldbackground=SURFACE,
-        foreground=TEXT,
-        bordercolor=BORDER,
+        background=p.SURFACE,
+        fieldbackground=p.SURFACE,
+        foreground=p.TEXT,
+        bordercolor=p.BORDER,
         rowheight=24,
     )
-    style.configure("Treeview.Heading", background="#e4e7ec", foreground=TEXT, font=FONT_SECTION)
-    style.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", TEXT_ON_ACCENT)])
+    style.configure("Treeview.Heading", background=p.SURFACE_SUNKEN, foreground=p.TEXT, font=FONT_SECTION)
+    style.map("Treeview", background=[("selected", p.ACCENT)], foreground=[("selected", p.TEXT_ON_ACCENT)])
 
-    style.configure("TLabelframe", background=SURFACE, bordercolor=BORDER)
-    style.configure("TLabelframe.Label", background=SURFACE, foreground=TEXT, font=FONT_SECTION)
+    style.configure("TLabelframe", background=p.SURFACE, bordercolor=p.BORDER)
+    style.configure("TLabelframe.Label", background=p.SURFACE, foreground=p.TEXT, font=FONT_SECTION)
 
     style.configure(
-        "TProgressbar", background=ACCENT, troughcolor="#dde1e7", bordercolor=BORDER, thickness=6
+        "TProgressbar", background=p.ACCENT, troughcolor=p.SURFACE_SUNKEN, bordercolor=p.BORDER, thickness=6
     )
-    style.configure("TSeparator", background=BORDER)
-    style.configure("TScrollbar", background="#dfe3e8", troughcolor=BACKGROUND, bordercolor=BORDER)
+    style.configure("TSeparator", background=p.BORDER)
+    style.configure("TScrollbar", background=p.SURFACE_SUNKEN, troughcolor=p.BACKGROUND, bordercolor=p.BORDER)
 
     return style
 
@@ -322,11 +369,11 @@ def fixed_font(size: int = 10):
 
 
 def switcher(parent, root):
-    current = preferences.get("theme", "system")
     row = ttk.Frame(parent, style="Card.TFrame")
     row.pack(anchor="w", pady=SPACE_MD)
     ttk.Label(row, text="Тема", style="Card.TLabel").pack(side="left", padx=(0, SPACE_SM))
-    var = tk.StringVar(value=next((k for k, v in MODES.items() if v == current), "Как в системе"))
+    var = tk.StringVar(value=_mode_label())
     combo = ttk.Combobox(row, textvariable=var, state="readonly", values=list(MODES), width=18)
+    combo._theme_preference = var
     combo.pack(side="left")
     combo.bind("<<ComboboxSelected>>", lambda _: select(root, var.get()))

@@ -7,13 +7,7 @@ from ..ui import tk
 from ..ui import ttk
 
 from ...install import BlockDevice, DeviceLister, leftovers
-from .. import theme
 from ..widgets import Column, add_field, data_table, run_in_background, widget_alive
-
-#: Используется для текста «это будет уничтожено». Обычный красный, а не цвет
-#: темы: предупреждение должно читаться как предупреждение под любой ttk-темой,
-#: которую подставит рабочий стол.
-DANGER_COLOR = "#c0362c"
 
 NOT_ROOT_MESSAGE = (
     "Реальная установка требует прав root: разметка диска, cryptsetup и mkfs "
@@ -32,13 +26,6 @@ class DeviceStepMixin:
 
     def _build_step_device(self, body: ttk.Frame) -> None:
         ttk.Button(body, text="Обновить список устройств", command=self._refresh_devices).pack(anchor="w")
-        ttk.Label(
-            body,
-            text="Если нужного носителя нет в списке, укажите путь вручную ниже.",
-            foreground=theme.TEXT_MUTED,
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(6, 8))
 
         # Модель тянется за счёт свободного места: имена вроде «Kingston
         # DataTraveler 3.0» длиннее любой разумной ширины, а путь и размер
@@ -64,7 +51,6 @@ class DeviceStepMixin:
             0,
             "Путь к устройству:",
             self.device_path_var,
-            hint="например /dev/sdb -- заполняется автоматически при выборе строки выше, либо введите вручную",
             width=32,
         )
 

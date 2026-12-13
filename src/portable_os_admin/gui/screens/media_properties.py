@@ -48,7 +48,7 @@ from ..widgets import (
     run_in_background,
     widget_alive,
 )
-from .device_step import DANGER_COLOR, NOT_ROOT_MESSAGE, is_root
+from .device_step import NOT_ROOT_MESSAGE, is_root
 
 
 def contact_text(status) -> str:
@@ -145,14 +145,6 @@ class MediaPropertiesWindow(PropertiesWindow):
 
         ttk.Separator(page).pack(fill="x", pady=theme.SPACE_MD)
 
-        ttk.Label(
-            page,
-            text="Имя носителя живёт в контейнере, а не на флешке: его можно дать "
-            "уже выданному, потерянному и даже сломанному.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
         ttk.Button(page, text="Переименовать…", command=self._rename).pack(anchor="w")
 
     def _render_facts(self, found) -> None:
@@ -216,23 +208,12 @@ class MediaPropertiesWindow(PropertiesWindow):
         чужую машину, нет по условию задачи.
         """
         page = self.tab("Целостность")
-        ttk.Label(
-            page,
-            text="Суммы файлов на ESP и /boot сверяются с описью из контейнера. "
-            "Носитель ищется в портах по UUID своих томов, а не по пути "
-            "устройства: та же флешка на этой машине /dev/sdb, на соседней "
-            "/dev/sdc.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w")
 
         self.check_btn = ttk.Button(page, text="Проверить", command=self._check)
         self.check_btn.pack(anchor="w", pady=(theme.SPACE_SM, theme.SPACE_SM))
 
         self.integrity_verdict = tk.StringVar(
-            value="Проверка не запускалась. Это обнаружение, а не защита: "
-            "подменённый initramfs спрашивает пароль так же, как настоящий."
+            value="Проверка не запускалась."
         )
         ttk.Label(
             page,
@@ -450,7 +431,7 @@ class MediaPropertiesWindow(PropertiesWindow):
         form.pack(anchor="w", fill="x")
         self.reason_var = tk.StringVar(value=self.record.revoked_reason)
         add_field(form, 0, "Причина отзыва:", self.reason_var,
-                  hint="например: сотрудник уволен 11.09.2026", width=40)
+                  width=40)
 
         marks = ttk.Frame(page, style="Card.TFrame")
         marks.pack(anchor="w", pady=(theme.SPACE_XS, 0))
@@ -468,7 +449,7 @@ class MediaPropertiesWindow(PropertiesWindow):
             "мастер-ключом. После этого данные не открыть ничем — ни паролем "
             "пользователя, ни служебным ключом из контейнера, ни кодом "
             "восстановления. Запись станет отозванной автоматически.",
-            foreground=DANGER_COLOR,
+            foreground=theme.DANGER,
             background=theme.SURFACE,
             wraplength=theme.TEXT_WRAP,
             justify="left",
@@ -482,11 +463,10 @@ class MediaPropertiesWindow(PropertiesWindow):
         found = self._actions.connected([self.record]).get(self.media_id)
         self.device_var = tk.StringVar(value=found.device_path if found else "")
         add_field(erase_form, 0, "Устройство носителя:", self.device_var,
-                  hint=("узнан в порту по UUID томов" if found else "например /dev/sdb"),
                   width=32)
         self.confirm_var = tk.StringVar()
         add_field(erase_form, 2, "Повторите путь к устройству:", self.confirm_var,
-                  hint="это последняя защита от стирания не того носителя", width=32)
+                  width=32)
 
         self.erase_btn = ttk.Button(
             page, text="Стереть заголовки LUKS", command=self._erase, state="disabled"
@@ -672,14 +652,6 @@ class MediaPropertiesWindow(PropertiesWindow):
             side="left", padx=(theme.SPACE_SM, 0)
         )
 
-        ttk.Label(
-            page,
-            text="Том журналов открывается ключом из контейнера: пароль пользователя "
-            "не нужен, а сам пользователь свои журналы изменить не может.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_SM, 0))
 
         # Поле журнала появляется вместе с журналом: пустой белый прямоугольник
         # на всю вкладку до первой загрузки ничего не сообщает (снимок

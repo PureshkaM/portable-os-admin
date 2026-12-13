@@ -30,11 +30,7 @@ class ConfigsListFrame(ttk.Frame):
         self.app = app
         self._paths: list[Path] = []
 
-        section_header(
-            self,
-            "Конфигурации",
-            "Для сборки конфигурация должна пройти проверку.",
-        )
+        section_header(self, "Конфигурации")
 
         card = section_card(self)
 
@@ -53,7 +49,7 @@ class ConfigsListFrame(ttk.Frame):
                 Column("status", "Проверка", 180, 140),
             ),
             height=12,
-            empty_text="Конфигураций пока нет.\nНажмите «Создать новую конфигурацию».",
+            empty_text="Конфигураций пока нет",
         )
         # Действия -- в меню строки, свойства -- по двойному щелчку. Ряда из
         # шести кнопок под таблицей больше нет: пять из них были действиями

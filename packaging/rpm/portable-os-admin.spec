@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT

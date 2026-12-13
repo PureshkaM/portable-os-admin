@@ -72,7 +72,7 @@ def test_the_installer_refuses_to_write_onto_a_busy_medium(monkeypatch):
     message = str(failure.value)
     assert "/dev/sdb" in message
     assert "qemu-system-x86_64" in message, "не сказано, кто держит носитель"
-    assert "Обслуживание" in message, "не сказано, где освободить"
+    assert "Настройки → Диагностика" in message, "не сказано, где освободить"
 
 
 def test_a_dry_run_checks_nothing(monkeypatch):

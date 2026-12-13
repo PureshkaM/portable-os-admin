@@ -16,11 +16,7 @@ class RecoveryFrame(ttk.Frame):
         super().__init__(parent, style="Window.TFrame")
         self.app = app
 
-        section_header(
-            self,
-            "Восстановление",
-            "Код выдаётся по запросу пользователя, когда пароль забыт.",
-        )
+        section_header(self, "Восстановление")
 
         card = section_card(self, grow=False)
 
@@ -32,7 +28,6 @@ class RecoveryFrame(ttk.Frame):
             0,
             "Запрос от пользователя:",
             self.request_var,
-            hint="Введите весь запрос с экрана восстановления, включая часть после точки.",
             width=30,
         )
 

@@ -36,3 +36,10 @@ def test_switch_theme_preserves_input(monkeypatch, tmp_path):
             assert theme.BACKGROUND == poa_palette.colours(theme.MODES[label]).BACKGROUND
     finally:
         app.destroy()
+
+
+def test_close_button_contrast():
+    for mode in ("light", "dark"):
+        p = poa_palette.colours(mode)
+        for bg in (p.EXIT_BG, p.EXIT_HOVER, p.EXIT_DOWN):
+            assert (lum(p.TEXT_ON_ACCENT)+.05)/(lum(bg)+.05) >= 4.5

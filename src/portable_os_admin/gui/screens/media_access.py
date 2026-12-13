@@ -48,7 +48,7 @@ class AccessTab:
         self.media_id = window.media_id
         self.targets: list[dict] = []
         if not access_actions.is_connected(self.container):
-            ttk.Label(page, text="Сервер доступа не подключён (Обслуживание → Подключиться).",
+            ttk.Label(page, text="Сервер доступа не подключён.",
                       style="Card.TLabel").pack(anchor="w")
             return
 
@@ -316,10 +316,7 @@ class TargetDialog(tk.Toplevel):
             self.relay_check = ttk.Checkbutton(self.direct_fields, text="Всегда через ретранслятор RuDesktop",
                                                variable=self.always_relay)
             self.relay_check.grid(row=2, column=1, sticky="w")
-            ttk.Label(self.direct_fields, style="Hint.TLabel", wraplength=theme.TEXT_WRAP,
-                      text="Без ID сотрудник выбирает устройство в RuDesktop. "
-                           "Права назначает администратор RuDesktop.").grid(
-                               row=3, column=0, columnspan=2, sticky="w")
+
             self.vpn_controls = ttk.Frame(form)
             self.openvpn_status = ttk.Label(self.vpn_controls)
             self.openvpn_status.pack(side="left")

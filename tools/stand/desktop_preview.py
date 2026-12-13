@@ -1,17 +1,19 @@
-"""Снимки настоящих окон GTK под Xvfb с тестовым ответом службы."""
+"""Снимки GTK в изолированном сеансе X11 с тестовым ответом службы."""
 import os
 import sys
 import tempfile
+import portable_os_admin
 import time
 from pathlib import Path
 
-os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+temporary = tempfile.TemporaryDirectory()
+os.environ["XDG_CONFIG_HOME"] = temporary.name
 from portable_os_admin.gui import ui
 ui.select_gtk()
 from gi.repository import Gdk, Gtk
 from portable_os_admin.gui import preferences
 from portable_os_admin.gui.app import PortableOSAdminGUI
-sys.path.insert(0, str(Path("src/portable_os_admin/install/access/runtime").resolve()))
+sys.path.insert(0, str(Path(portable_os_admin.__file__).parent / "install/access/runtime"))
 import poa_connect
 
 phase, mode = sys.argv[1:3]
@@ -42,6 +44,20 @@ if phase.startswith("after"):
     app.open_session(ContainerManager().create(path, "Aa1!" + secrets.token_hex(16)), path)
     app.show_dashboard()
     capture(app.widget, "dashboard")
+    app.show_section("settings")
+    capture(app.widget, "settings")
+    assert app._shell.close_btn.widget.get_tooltip_text()
+    app._shell.theme_btn.invoke()
+    assert preferences.get("theme") != mode
+    app._shell.theme_btn.invoke()
+    assert preferences.get("theme") == mode
+    app.show_section("releases")
+    app.show_section("recovery")
+    app.show_section("configs")
+    from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame
+    app.show_frame(ReleaseWizardFrame)
+    capture(app.widget, "wizard")
+    app.show_dashboard()
     config = InstallConfig.create_default("demo", "redos")
     config.packages = ["customer-client"]
     editor = ProgramEditor(app, config, lambda: None)
@@ -52,3 +68,11 @@ if phase.startswith("after"):
 app.widget.hide()
 employee = poa_connect.ConnectWindow()
 capture(employee, "employee")
+initial = employee.dark
+employee.theme_button.clicked()
+employee.stack.set_visible_child_name("wifi")
+assert employee.dark != initial
+assert employee.exit_button.get_tooltip_text()
+assert "tkinter" not in sys.modules
+app.end_session()
+temporary.cleanup()

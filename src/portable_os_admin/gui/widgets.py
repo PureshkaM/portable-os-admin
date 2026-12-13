@@ -34,7 +34,7 @@ class MessageBar(ttk.Frame):
     Rich markup, always in the same place on every screen so the user learns
     one spot to look at rather than hunting for where an error landed."""
 
-    COLORS = {"info": theme.INFO, "success": theme.SUCCESS, "error": theme.DANGER}
+    COLORS = {"info": "INFO", "success": "SUCCESS", "error": "DANGER"}
 
     def __init__(self, parent: tk.Widget, on_card: bool = False):
         """`on_card=True` where the bar sits inside a white card rather than on
@@ -63,7 +63,7 @@ class MessageBar(ttk.Frame):
 
     def _set(self, text: str, kind: str) -> None:
         self.var.set(text)
-        self.label.configure(foreground=self.COLORS[kind])
+        self.label.configure(foreground=getattr(theme, self.COLORS[kind]))
 
 
 def wrap_to_width(label: ttk.Label, padding: int = 0) -> ttk.Label:
@@ -373,7 +373,7 @@ def section_card(parent: tk.Widget, grow: bool = True) -> ttk.Frame:
     return card
 
 
-def section_header(parent: tk.Widget, title: str, hint: str = "") -> ttk.Frame:
+def section_header(parent: tk.Widget, title: str) -> ttk.Frame:
     """Заголовок раздела: одинаковый на всех экранах.
 
     До 04.09.2026 каждый экран набирал его сам, и разница была видна ровно
@@ -386,17 +386,6 @@ def section_header(parent: tk.Widget, title: str, hint: str = "") -> ttk.Frame:
     header = ttk.Frame(parent, style="Window.TFrame")
     header.pack(side="top", fill="x", padx=theme.SPACE_LG, pady=(theme.SPACE_LG, theme.SPACE_SM))
     ttk.Label(header, text=title, style="Window.TLabel", font=theme.FONT_TITLE).pack(anchor="w")
-    if hint:
-        ttk.Label(
-            header,
-            text=hint,
-            style="Window.TLabel",
-            foreground=theme.TEXT_MUTED,
-            # Перенос, а не обрезание: подпись объясняет раздел, и обрыв на
-            # полуслове хуже её отсутствия.
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_XS, 0))
     return header
 
 
@@ -920,6 +909,8 @@ class WizardFrame(ttk.Frame):
         # every time.
         self.cancel_btn = ttk.Button(self._footer, text="Отмена", style="Quiet.TButton", command=self._cancel)
         self.cancel_btn.pack(side="left")
+        self.theme_btn = theme.toggle_button(self._footer, app)
+        self.theme_btn.pack(side="left", padx=theme.SPACE_SM)
         self.next_btn = ttk.Button(self._footer, text="Далее", style="Accent.TButton", command=self._go_next)
         self.next_btn.pack(side="right")
         self.back_btn = ttk.Button(self._footer, text="Назад", command=self._go_back)
@@ -961,14 +952,6 @@ class WizardFrame(ttk.Frame):
                 command=self._on_mode_toggled,
             )
             self._mode_toggle.pack(side="right")
-        self.hint_var = tk.StringVar()
-        ttk.Label(
-            header,
-            textvariable=self.hint_var,
-            style="Muted.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_XS, 0))
         ttk.Separator(card, orient="horizontal").pack(fill="x", padx=theme.SPACE_LG)
 
         self._scroller = ScrollableArea(card)
@@ -1023,7 +1006,6 @@ class WizardFrame(ttk.Frame):
         # rail beside it shows. Repeating "Шаг 6 из 7" here spent the most
         # prominent line on the screen restating the navigation.
         self.step_title_var.set(self.step_titles[self.step_index])
-        self.hint_var.set(self.step_hints[self.step_index])
         self._rail.set_current(self.step_index)
         self.build_step(self.step_index, self.body)
         # Новый шаг -- с начала, а не с того места, где остался прошлый.
@@ -1257,6 +1239,8 @@ class PropertiesWindow(tk.Toplevel):
         footer.pack(fill="x", pady=(theme.SPACE_SM, 0))
         self.close_btn = ttk.Button(footer, text="Закрыть", command=self.destroy)
         self.close_btn.pack(side="right")
+        self.theme_btn = theme.toggle_button(footer, owner)
+        self.theme_btn.pack(side="left")
 
         # Esc закрывает -- окно свойств ничего не разрушает само по себе, и
         # выход из него должен быть таким же дешёвым, как вход.

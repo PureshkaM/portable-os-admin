@@ -22,7 +22,11 @@ class ProgramEditor(tk.Toplevel):
         self.form = ttk.Frame(self, padding=18)
         self.form.pack(fill="both", expand=True)
         self.current = tk.StringVar(value="Новая программа")
-        picker = ttk.Combobox(self.form, state="readonly", textvariable=self.current, width=38,
+        header = ttk.Frame(self.form)
+        header.pack(fill="x")
+        self.theme_btn = theme.toggle_button(header, parent.winfo_toplevel())
+        self.theme_btn.pack(side="right")
+        picker = ttk.Combobox(header, state="readonly", textvariable=self.current, width=38,
                               values=["Новая программа", *[p["name"] for p in self.profiles]])
         picker.pack(anchor="w")
         picker.bind("<<ComboboxSelected>>", self._load)
@@ -31,17 +35,15 @@ class ProgramEditor(tk.Toplevel):
         self.variables = {}
         for i, (key, label) in enumerate((("package", "Пакет"), ("name", "Имя профиля"),
                                          ("binary", "Программа в /usr/bin"), ("version", "Версия профиля"))):
-            ttk.Label(fields, text=label).grid(row=i, column=0, sticky="w")
+            ttk.Label(fields, text=label).grid(row=i, column=0, sticky="w", padx=(0, theme.SPACE_MD))
             var = self.variables[key] = tk.StringVar()
             if key == "package":
                 field = ttk.Combobox(fields, textvariable=var, values=config.packages, state="readonly", width=33)
             else:
                 field = ttk.Entry(fields, textvariable=var, width=35)
-            field.grid(row=i, column=1, sticky="we")
-        ttk.Label(self.form, wraplength=560, style="Hint.TLabel",
-                  text="Клиент открывается по допуску через VPN. Скрипты Python 3 работают без сети в "
-                       "отдельной временной папке. Им доступны адрес, порт и отпечаток. "
-                       "Ошибка прерывает запуск. Не включайте секреты.").pack(fill="x")
+            field.grid(row=i, column=1, sticky="we", pady=theme.SPACE_XS)
+        ttk.Label(self.form, text="Не включайте в скрипты пароли, ключи и коды.",
+                  style="Warning.TLabel").pack(anchor="w", pady=theme.SPACE_XS)
         self.items = tk.Listbox(self.form, height=5, width=70, exportselection=False)
         self.items.pack(fill="both", expand=True, pady=8)
         row = ttk.Frame(self.form)

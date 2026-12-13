@@ -146,6 +146,15 @@ class _CommandWidget(_BoundWidget):
 class Button(_CommandWidget):
     _class_name = "TButton"
 
+    def _configure_option(self, name, value):
+        handled = super()._configure_option(name, value)
+        if name == "text":
+            from ..hints import HINTS
+            from ...install.access.runtime.poa_palette import action_icon
+            self.widget.set_tooltip_text(HINTS.get(value))
+            action_icon(self.widget)
+        return handled
+
     def __init__(self, master=None, **options):
         super().__init__(master, Gtk.Button(), **options)
 

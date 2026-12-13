@@ -56,6 +56,9 @@ class ConnectWindow(Gtk.Window):
         self._theme(poa_palette.system_mode(Gtk.Settings.get_default()))
         self.theme_button.connect("clicked", lambda *_: self._theme("light" if self.dark else "dark"))
         self.exit_button = Gtk.Button(label="Выйти")
+        self.exit_button.get_style_context().add_class("destructive-action")
+        poa_palette.action_icon(self.exit_button)
+        self.exit_button.set_tooltip_text("Закрыть рабочий доступ и завершить сеанс")
         self.exit_button.connect("clicked", self._logout)
         self.controls.pack_end(self.exit_button, False, False, 0)
         outer.pack_end(self.controls, False, False, 0)
@@ -79,7 +82,9 @@ class ConnectWindow(Gtk.Window):
     # -- экраны -------------------------------------------------------------
     def _theme(self, mode):
         self.dark = mode == "dark"
+        self.theme_button.set_tooltip_text("Сменить оформление без отключения")
         self.theme_button.set_label("Светлая тема" if self.dark else "Тёмная тема")
+        poa_palette.action_icon(self.theme_button)
         self.theme_provider.load_from_data(poa_palette.css(poa_palette.colours(mode)).encode())
 
     def _page(self, name: str, *widgets) -> None:
@@ -105,6 +110,8 @@ class ConnectWindow(Gtk.Window):
         self.wait_label = self._label("Ожидаем ответ сервера", big=True)
         for text, action in (("Wi-Fi", self._wifi), ("РУ / EN", self._layout), ("Выключить", self._power)):
             button = Gtk.Button(label=text)
+            button.set_tooltip_text({"Wi-Fi": "Выбрать беспроводную сеть", "РУ / EN": "Сменить раскладку клавиатуры",
+                                     "Выключить": "Закрыть доступ и выключить компьютер"}[text])
             button.connect("clicked", action)
             self.controls.pack_start(button, False, False, 0)
         self.networks = Gtk.ComboBoxText()
@@ -177,6 +184,16 @@ class ConnectWindow(Gtk.Window):
         self.again_title = self._label("Подключение завершено.", big=True)
         self.again_error = self._label()
         self._page("again", self.again_title, self.again_error, again)
+        for button, tip in (
+            (join, "Подключиться к выбранной сети"), (cancel, "Вернуться к подключению"),
+            (self.portal_button, "Пройти авторизацию в этой сети"),
+            (activate_button, "Проверить код, полученный от администратора"),
+            (qr_done, "Перейти к вводу одноразового кода"), (login_button, "Получить список рабочих мест"),
+            (replace, "Привязать новый аутентификатор"), (recheck, "Запросить актуальные назначения"),
+            (finish, "Закрыть соединения RuDesktop и вернуться к списку"),
+            (again, "Проверить доступные рабочие места"),
+        ):
+            button.set_tooltip_text(tip)
 
     # -- опрос службы ---------------------------------------------------------
     def _poll(self) -> bool:
@@ -345,6 +362,7 @@ class ConnectWindow(Gtk.Window):
         self.targets_error.set_text("" if self.targets else "Нет назначенных рабочих мест.")
         for entry in self.targets:
             button = Gtk.Button(label=entry["name"] or entry["id"])
+            button.set_tooltip_text("Запросить допуск и открыть рабочее место")
             button.connect("clicked", lambda _b, i=entry["id"]: self._select(i))
             self.targets_box.pack_start(button, False, False, 0)
         self.targets_box.show_all()
@@ -383,7 +401,7 @@ class ConnectWindow(Gtk.Window):
                     return
                 self.working = True
                 if target["type"] == "rudesktop":
-                    self.rd_status.set_text("Здесь можно закрыть все соединения и вернуться к списку мест.")
+                    self.rd_status.set_text("")
                     self.stack.set_visible_child_name("rudesktop")
                 else:
                     self.hide()

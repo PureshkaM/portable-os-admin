@@ -42,31 +42,8 @@ class ConfigsShareWindow(PropertiesWindow):
         #: которую администратор только что выделил.
         self.config_name = config_name
 
-        super().__init__(parent, "Обмен конфигурациями", width=700, height=560)
+        super().__init__(parent, "Обмен конфигурациями", width=700, height=480)
         card = self.tab("Обмен")
-        ttk.Label(
-            card,
-            text="Посылка шифруется кодом получателя: открыть её сможет только он.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
-
-        ttk.Label(card, text="Мой код", font=theme.FONT_SECTION).pack(anchor="w")
-        ttk.Label(
-            card,
-            # Подпись несёт то, чего без неё не понять: почему код можно
-            # диктовать вслух. Без этого его начнут беречь как пароль и
-            # передавать окольными путями.
-            text="Код публичный: он только шифрует присланное вам, но ничего не "
-            "расшифровывает. Его можно продиктовать по телефону.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(theme.SPACE_XS, theme.SPACE_SM))
-        ttk.Button(card, text="Показать мой код…", command=self._show_my_code).pack(anchor="w")
-
-        ttk.Separator(card).pack(fill="x", pady=theme.SPACE_MD)
-
         ttk.Label(card, text="Отправить", font=theme.FONT_SECTION).pack(anchor="w")
         self.selected_label = ttk.Label(card, text="", style="Hint.TLabel", wraplength=theme.TEXT_WRAP)
         self.selected_label.pack(anchor="w", pady=(theme.SPACE_XS, theme.SPACE_SM))
@@ -86,8 +63,7 @@ class ConfigsShareWindow(PropertiesWindow):
         ttk.Label(card, text="Принять", font=theme.FONT_SECTION).pack(anchor="w")
         ttk.Label(
             card,
-            text="Одноимённые конфигурации в контейнере будут заменены — имя "
-            "отправителя называется до того, как что-то попадёт внутрь.",
+            text="Одноимённые конфигурации будут заменены.",
             style="Hint.TLabel",
             wraplength=theme.TEXT_WRAP,
         ).pack(anchor="w", pady=(theme.SPACE_XS, theme.SPACE_SM))
@@ -96,37 +72,14 @@ class ConfigsShareWindow(PropertiesWindow):
     def _say_what_is_selected(self) -> None:
         if self.config_name:
             self.selected_label.config(
-                text=f"Выбрана «{self.config_name}». Отправить можно её одну или все сразу."
+                text=f"Выбрана «{self.config_name}»."
             )
         else:
             self.selected_label.config(
-                text="В списке ничего не было выбрано — отправить можно все сразу, "
-                "либо вернуться и выделить нужную."
+                text="Конфигурация не выбрана."
             )
 
     # -- обмен с другим администратором -------------------------------------
-    def _show_my_code(self) -> None:
-        """Свой код -- то, что администратор диктует или пересылает коллеге.
-
-        Код публичный: перехват не даёт ничего, расшифровать присланное может
-        только этот контейнер. Поэтому он показывается прямо на экране, а не
-        под подтверждением.
-        """
-        from ..ui import messagebox
-
-        with error_guard(self.message_bar):
-            identity = exchange.identity_of(self.app.container)
-            self.app.save_container()
-            self.clipboard_clear()
-            self.clipboard_append(identity.code)
-            messagebox.showinfo(
-                "Мой код обмена",
-                f"Отпечаток: {identity.fingerprint}\n\n{identity.code}\n\n"
-                "Код скопирован в буфер обмена. Его можно передавать открыто: "
-                "он только шифрует присланное вам, но не расшифровывает.",
-                parent=self,
-            )
-
     def _send_selected(self) -> None:
         if not self.config_name:
             self.message_bar.error("Конфигурация не выбрана.")

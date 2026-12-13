@@ -61,7 +61,6 @@ from ..widgets import (
     widget_alive,
 )
 from .device_step import (
-    DANGER_COLOR,
     NOT_ROOT_MESSAGE,
     DeviceStepMixin,
     TerminationGuardMixin,
@@ -213,14 +212,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
     # -- шаг: источник -----------------------------------------------------
     def _build_step_source(self, body: ttk.Frame) -> None:
-        ttk.Label(
-            body,
-            text="Установочный образ (полный DVD; netinst не годится) или каталог "
-            "с готовым дистрибутивом, собранным ранее.",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-            foreground=theme.TEXT_MUTED,
-        ).pack(anchor="w")
 
         form = ttk.Frame(body)
         form.pack(anchor="w", fill="x", pady=(theme.SPACE_SM, 0))
@@ -230,7 +221,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             0,
             "Что берём за основу:",
             self.source_var,
-            hint="оставьте пустым, чтобы ставить из сетевого репозитория конфигурации (медленнее)",
             width=52,
         )
         buttons = ttk.Frame(body)
@@ -267,13 +257,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             value=TARGET_DISTRIBUTION,
             variable=self.target_var,
         ).pack(anchor="w")
-        ttk.Label(
-            self._target_box,
-            text="Дистрибутив собирается один раз, а разворачивается на сколько "
-            "угодно носителей за минуты. Шифрование создаётся заново на каждом.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(theme.SPACE_XS, 0))
         self._sync_target_box()
         self.source_var.trace_add("write", lambda *_a: self._sync_target_box())
 
@@ -342,7 +325,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.source_progress.stop()
         self.source_progress.pack_forget()
         self.source_status_var.set(self._describe_source())
-        self.source_status.configure(foreground="" if info.complete else DANGER_COLOR)
+        self.source_status.configure(foreground="" if info.complete else theme.DANGER)
 
     def _on_image_error(self, exc: BaseException) -> None:
         self.image_info = None
@@ -351,7 +334,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self.source_progress.stop()
         self.source_progress.pack_forget()
         self.source_status_var.set(f"Образ не распознан: {exc}")
-        self.source_status.configure(foreground=DANGER_COLOR)
+        self.source_status.configure(foreground=theme.DANGER)
 
     def _describe_source(self) -> str:
         info = self.image_info
@@ -487,8 +470,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         """
         ttk.Label(
             body,
-            text="Сначала выберите источник: от него зависит, что будет дальше — "
-            "запись носителя или сборка дистрибутива.",
+            text="Источник не выбран.",
             wraplength=theme.TEXT_WRAP,
             justify="left",
             foreground=theme.TEXT_MUTED,
@@ -523,6 +505,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         # Непригодные строки остаются видимыми: то, что конфигурация есть, но не
         # подходит выбранному образу, -- это сведения; молча её опустить значит
         # показать, что она пропала.
+        self.config_table._theme_tags = {"unfit": "TEXT_DISABLED"}
         self.config_table.tag_configure("unfit", foreground=theme.TEXT_DISABLED)
 
         all_names = self.app.config_manager.list_configs(self.app.container)
@@ -700,7 +683,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             "Каталог для дистрибутива:",
             self.destination_var,
             width=52,
-            hint="Появятся файл системы, его контрольная сумма и описание.",
         )
         ttk.Button(body, text="Выбрать каталог…", command=self._browse_destination).pack(
             anchor="w", pady=(theme.SPACE_SM, 0)
@@ -805,7 +787,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                 "Имя носителя:",
                 self.media_name_var,
                 width=36,
-                hint="например: «Иванов, бухгалтерия»",
             )
             self.media_owner_var = tk.StringVar(value=self.media_owner)
             add_field(form, 6, "Владелец (ФИО):", self.media_owner_var, width=36)
@@ -891,7 +872,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             "Имя носителя:",
             self.media_name_var,
             width=36,
-            hint="например: «Иванов, бухгалтерия»",
         )
         # Владелец спрашивается отдельно от имени и обязателен: имя носителя
         # администратор придумывает себе для списка, а владелец -- это тот, кого
@@ -902,13 +882,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
 
         files = ttk.LabelFrame(body, text=" Файлы на носитель ", padding=theme.SPACE_SM)
         files.pack(fill="both", expand=True, pady=(theme.SPACE_MD, 0))
-        ttk.Label(
-            files,
-            text="Настройки доустановленных программ и всё, что должно быть у "
-            "пользователя с первого запуска. Каталоги копируются целиком.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
 
         self.exchange_list = tk.Listbox(
             files,
@@ -1040,7 +1013,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             ttk.Label(
                 warning,
                 text="Сейчас на носителе, всё это будет уничтожено безвозвратно:",
-                foreground=DANGER_COLOR,
+                foreground=theme.DANGER,
                 justify="left",
             ).pack(anchor="w", padx=10)
             for partition in device.partitions:
@@ -1062,7 +1035,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                     + ", ".join(device.active_mountpoints)
                     + "). Отмонтируйте его и выберите заново."
                 ),
-                foreground=DANGER_COLOR,
+                foreground=theme.DANGER,
                 wraplength=theme.TEXT_WRAP,
                 justify="left",
             ).pack(anchor="w", padx=10, pady=(4, 0))
@@ -1073,7 +1046,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
                 "Восстановить данные после записи невозможно. Убедитесь, что указан "
                 "именно тот носитель, и что всё нужное с него скопировано."
             ),
-            foreground=DANGER_COLOR,
+            foreground=theme.DANGER,
             wraplength=theme.TEXT_WRAP,
             justify="left",
         ).pack(anchor="w", padx=10, pady=(6, 10))
@@ -1086,7 +1059,6 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             0,
             "Повторите путь к устройству:",
             self.confirm_device_var,
-            hint="это последняя защита от записи не на тот диск",
             width=30,
         )
         # Фокус -- в поле, а не на кнопке, стирающей носитель: пробелом и Enter
@@ -1145,7 +1117,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             else:
                 notice = self._emulation.reason + "\nУстановка невозможна."
             ttk.Label(
-                box, text=notice, foreground=DANGER_COLOR, wraplength=theme.TEXT_WRAP, justify="left"
+                box, text=notice, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP, justify="left"
             ).pack(anchor="w", padx=10, pady=8)
 
     def _describe_distribution(self, body: ttk.Frame) -> None:
@@ -1176,7 +1148,7 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             ttk.Label(
                 body,
                 text=f"Собран под эмуляцией: проверьте загрузку на машине {meta.arch}.",
-                foreground=DANGER_COLOR,
+                foreground=theme.DANGER,
                 wraplength=theme.TEXT_WRAP,
                 justify="left",
             ).pack(anchor="w", pady=(theme.SPACE_SM, 0))

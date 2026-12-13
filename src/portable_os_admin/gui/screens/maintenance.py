@@ -1,13 +1,4 @@
-"""Обслуживание: пароль контейнера, следы прерванных установок, ресурс отзыва.
-
-Всё это делают редко и по случаю, а не в ходе работы. Раньше эти действия
-стояли отдельными кнопками в общем ряду главного экрана, вперемешку с
-разделами и с тем, ради чего программу открывают, -- и именно этот ряд
-однажды не поместился в окно.
-
-Здесь они вместе не потому, что похожи, а потому что одинаково относятся к
-работе: пока всё идёт как надо, сюда не заходят.
-"""
+"""Настройки приложения, контейнера и доверенных служб."""
 from __future__ import annotations
 
 from ..ui import tk
@@ -18,6 +9,7 @@ from .. import theme
 from ..widgets import (
     MessageBar,
     add_field,
+    error_guard,
     run_in_background,
     section_card,
     section_header,
@@ -25,48 +17,34 @@ from ..widgets import (
 
 
 class MaintenanceFrame(ttk.Frame):
-    def __init__(self, parent: tk.Widget, app):
+    def __init__(self, parent: tk.Widget, app, tab="admin"):
         super().__init__(parent, style="Window.TFrame")
         self.app = app
 
         self.message_bar = MessageBar(self)
         self.message_bar.pack(side="bottom", fill="x", padx=theme.SPACE_LG, pady=(0, theme.SPACE_MD))
 
-        section_header(
-            self,
-            "Обслуживание",
-            "Действия над самим контейнером и следами прерванных установок.",
-        )
-
-        # Вкладки, а не прокрутка.
-        #
-        # Здесь три разнородные вещи -- пароль контейнера, следы прерванных
-        # установок и ресурс отзыва, -- и общего у них только одно: пока всё
-        # идёт как надо, сюда не заходят. Сложенные в столбик, они не
-        # помещались в окно, и прокрутка была заплаткой: третий блок всё равно
-        # оказывался обрезан (снимок 17.09.2026). Каждая вкладка помещается
-        # целиком, и читать на ней надо одну вещь, а не искать её среди трёх.
+        section_header(self, "Настройки")
         outer = section_card(self, grow=True)
-        notebook = ttk.Notebook(outer)
+        self.notebook = notebook = ttk.Notebook(outer)
         notebook.pack(fill="both", expand=True)
 
-        password_page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
-        # Подписи вкладок короткие: пять полных не помещались в окно 1040 точек,
-        # и Tk обрезал каждую («Корень организаци», снимок 03.10.2026).
-        notebook.add(password_page, text="Пароль")
-        theme.switcher(password_page, app)
-        ttk.Button(password_page, text="Сменить пароль…", command=self._open_password).pack(
-            anchor="w"
-        )
-
-        leftovers_page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
-        notebook.add(leftovers_page, text="Прерванные установки")
-        ttk.Button(
-            leftovers_page, text="Проверить состояние", command=self._check_leftovers
-        ).pack(anchor="w")
+        admin = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
+        notebook.add(admin, text="Администратор")
+        ttk.Label(admin, text="Контейнер", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(admin, text=self.app.container.path.name, style="Card.TLabel",
+                  wraplength=theme.TEXT_WRAP).pack(anchor="w", pady=theme.SPACE_SM)
+        buttons = ttk.Frame(admin, style="Card.TFrame")
+        buttons.pack(anchor="w", pady=(0, theme.SPACE_MD))
+        ttk.Button(buttons, text="Сменить пароль…", command=self._open_password).pack(side="left")
+        self.code_btn = ttk.Button(buttons, text="Мой код обмена", command=self._show_my_code)
+        self.code_btn.pack(side="left", padx=theme.SPACE_SM)
+        ttk.Separator(admin).pack(fill="x", pady=theme.SPACE_SM)
+        ttk.Label(admin, text="Оформление", style="Section.TLabel").pack(anchor="w")
+        theme.switcher(admin, app)
 
         revocation_page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
-        notebook.add(revocation_page, text="Ресурс отзыва")
+        notebook.add(revocation_page, text="Сервер")
         self.revocation_state = ttk.Label(
             revocation_page, text="", style="Card.TLabel", wraplength=theme.TEXT_WRAP
         )
@@ -84,8 +62,6 @@ class MaintenanceFrame(ttk.Frame):
             row,
             "Код знакомства",
             self.revocation_code,
-            hint="Печатается при установке сервера и годится один раз. "
-            "Уже знакомому ресурсу код не нужен — поле остаётся пустым.",
         )
         ttk.Button(
             revocation_page, text="Подключиться", command=self._connect_revocation
@@ -102,16 +78,31 @@ class MaintenanceFrame(ttk.Frame):
             value=self.app.session.container.data.revocation_server_url)
         self.descriptor_fallback = tk.StringVar()
         _, row = add_field(descriptor, 0, "Адреса узлов", self.descriptor_nodes)
-        _, row = add_field(descriptor, row, "Резервные места", self.descriptor_fallback,
-                           hint="Где носитель ищет новый описатель, если ни один узел не ответил.")
+        _, row = add_field(descriptor, row, "Резервные места", self.descriptor_fallback)
         ttk.Button(descriptor, text="Опубликовать описатель",
                    command=self._publish_descriptor).grid(
             row=row, column=0, columnspan=2, sticky="w", pady=(theme.SPACE_SM, 0))
 
         from .org_root_tab import build_org_root_tab
         self.org_root_tab = build_org_root_tab(notebook, self)
-        from .releases_tab import build_releases_tab
-        self.releases_tab = build_releases_tab(notebook, self)
+        leftovers_page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
+        notebook.add(leftovers_page, text="Диагностика")
+        ttk.Label(leftovers_page, text="Прерванные установки", style="Section.TLabel").pack(anchor="w")
+        ttk.Button(leftovers_page, text="Проверить состояние", command=self._check_leftovers).pack(
+            anchor="w", pady=theme.SPACE_SM)
+        if tab == "server":
+            notebook.select(revocation_page)
+
+    def _show_my_code(self):
+        from ...config import exchange
+        with error_guard(self.message_bar):
+            identity = exchange.identity_of(self.app.container)
+            self.app.save_container()
+            self.clipboard_clear()
+            self.clipboard_append(identity.code)
+            messagebox.showinfo("Мой код обмена",
+                                f"Отпечаток  {identity.fingerprint}\n\n{identity.code}\n\nКод скопирован.",
+                                parent=self)
 
     def _open_password(self) -> None:
         from .password import PasswordFrame
@@ -168,8 +159,7 @@ class MaintenanceFrame(ttk.Frame):
             self.revocation_state.config(text=f"Адрес сохранён. Связь не проверена. {data.revocation_server_url}")
         else:
             self.revocation_state.config(
-                text="Не подключён. Носители, выпущенные без ресурса отзыва, "
-                "нельзя отозвать удалённо: остаётся только забрать флешку."
+                text="Не подключён. Удалённый отзыв носителей недоступен."
             )
 
     def _connect_revocation(self) -> None:
@@ -186,9 +176,7 @@ class MaintenanceFrame(ttk.Frame):
         code = self.revocation_code.get().strip()
         if not url.lower().startswith("https://"):
             self.message_bar.error(
-                "Адрес должен начинаться с https://. Подпись защищает ответ от "
-                "подмены, но по открытому каналу видно, какие носители у организации "
-                "есть и когда они включаются."
+                "Адрес сервера должен начинаться с https://"
             )
             return
 
@@ -218,8 +206,8 @@ class MaintenanceFrame(ttk.Frame):
             container.data.revocation_public_key_pem = pem
             self.app.save_container()
             self.revocation_code.set("")
-            self._show_revocation_state()
-            self.message_bar.success(said or f"Ресурс отзыва отвечает: {url}")
+            self.revocation_state.config(text=f"Связь подтверждена · {url}")
+            self.message_bar.success(said or "Сервер отвечает.")
 
         self.message_bar.info("Соединяюсь с ресурсом отзыва…")
         run_in_background(

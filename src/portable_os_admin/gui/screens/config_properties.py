@@ -55,15 +55,6 @@ class ConfigPropertiesWindow(PropertiesWindow):
 
         ttk.Separator(page).pack(fill="x", pady=theme.SPACE_MD)
 
-        ttk.Label(
-            page,
-            text="Собирать носитель можно только из проверенной конфигурации: "
-            "проверка читает зеркало и состав пакетов, и отказ здесь дешевле "
-            "отказа через полчаса сборки.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(0, theme.SPACE_SM))
 
         row = ttk.Frame(page, style="Card.TFrame")
         row.pack(anchor="w", fill="x")

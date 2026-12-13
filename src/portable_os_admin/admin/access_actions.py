@@ -258,7 +258,7 @@ def publish_distribution(container, directory: str, dist_id: str, progress=None)
     if "signer" not in document:
         raise AccessActionError(
             "выпуск не подписан: рабочий ключ контейнера не заверен корнем организации "
-            "(Обслуживание → Корень), а неподписанный выпуск носитель не примет")
+            "(Настройки → Ключи), а неподписанный выпуск носитель не примет")
     release = document["release"]
     _require_redos_release(release.get("family"))
     from ..install.access.runtime.poa_trust import EMPLOYEE_PROFILE

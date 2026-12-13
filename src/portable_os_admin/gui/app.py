@@ -59,7 +59,8 @@ class PortableOSAdminGUI(tk.Tk):
         #: Оболочка с боковой навигацией. Живёт, пока открыт сеанс: разделы
         #: сменяются внутри неё, а мастера занимают окно целиком и убирают её.
         self._shell = None
-        self._status: tk.StringVar | None = None
+        from .hints import install
+        install(self)
 
         self.protocol("WM_DELETE_WINDOW", self._on_close_window)
         # Крестик -- не единственное нештатное закрытие. Выход из системы и
@@ -119,8 +120,11 @@ class PortableOSAdminGUI(tk.Tk):
             "media": ("dashboard", "DashboardFrame"),
             "configs": ("configs_list", "ConfigsListFrame"),
             "recovery": ("recovery", "RecoveryFrame"),
-            "maintenance": ("maintenance", "MaintenanceFrame"),
+            "releases": ("releases_tab", "ReleasesFrame"),
+            "settings": ("maintenance", "MaintenanceFrame"),
         }
+        if key == "maintenance":
+            key = "settings"
         module_name, class_name = screens[key]
         module = __import__(
             f"portable_os_admin.gui.screens.{module_name}", fromlist=[class_name]
@@ -144,15 +148,6 @@ class PortableOSAdminGUI(tk.Tk):
             # Tcl from the wrong thread and hangs that thread for good. See
             # gui/widgets.py run_in_background.
             gc.collect()
-
-    def set_status(self, text: str) -> None:
-        """Строка пояснения к разделу, на который наведён курсор.
-
-        Пусто -- законное значение: убрать пояснение так же важно, как
-        показать, иначе оно останется от раздела, который уже не под курсором.
-        """
-        if self._status is not None:
-            self._status.set(text)
 
     def show_startup(self) -> None:
         from .screens.startup import StartupFrame

@@ -1054,7 +1054,7 @@ def test_state_check_reports_instead_of_crashing(gui_app, tmp_path, monkeypatch)
     прерванной установки смонтированная файловая система и открытый том,
     падал с AttributeError при нажатии -- ровно тогда, когда он нужнее всего.
 
-    Проверка переехала с главного экрана в раздел «Обслуживание» вместе с
+    Проверка переехала с главного экрана в раздел «Настройки» вместе с
     остальными действиями над самим контейнером, но отвечать она обязана
     по-прежнему.
     """
@@ -2956,7 +2956,6 @@ def test_the_releases_tab_shows_the_tree_and_assigns_a_distribution(gui_app, tmp
 
     from portable_os_admin.admin import access_actions
     from portable_os_admin.gui.screens import releases_tab
-    from portable_os_admin.gui.screens.maintenance import MaintenanceFrame
 
     data = {
         "distributions": [{"id": "kiosk", "family": "redos", "arch": "x86_64", "layout": 3,
@@ -2976,7 +2975,7 @@ def test_the_releases_tab_shows_the_tree_and_assigns_a_distribution(gui_app, tmp
     app = gui_app
     _open_container(app, tmp_path)
     app.session.container.data.revocation_server_url = "https://access.example.org"
-    app.show_frame(MaintenanceFrame)
+    app.show_section("releases")
     tab = app._current_frame.releases_tab
     for _ in range(100):
         app.update()
@@ -3096,3 +3095,78 @@ def test_program_editor_embeds_actions_without_executing_them(gui_app, tmp_path,
     again._load()
     assert again.actions[0]["python"].startswith("raise RuntimeError")
     again.destroy()
+
+
+def test_desktop_navigation_theme_and_exit(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui import preferences
+    from portable_os_admin.gui.screens.maintenance import MaintenanceFrame
+    from portable_os_admin.gui.screens.password import PasswordFrame
+
+    app = gui_app
+    monkeypatch.setattr(preferences, "_path", lambda: tmp_path/"preferences.json")
+    theme.select(app, "Светлая")
+    app._current_frame.theme_btn.invoke()
+    assert preferences.get("theme") == "dark"
+    _open_container(app, tmp_path)
+    shell = app._shell
+    assert list(shell._buttons) == ["media", "configs", "releases", "recovery", "settings"]
+    assert shell.close_btn.cget("style") == "Danger.TButton"
+    assert shell.theme_btn.cget("text") == "Светлая тема"
+    for key in ("configs", "releases", "recovery", "settings"):
+        shell._buttons[key].invoke()
+        app.update()
+        assert shell._active == key and shell is app._shell
+        assert theme.BACKGROUND == theme.poa_palette.colours("dark").BACKGROUND
+    settings = app._current_frame
+    assert isinstance(settings, MaintenanceFrame) and not hasattr(settings, "releases_tab")
+    assert len(settings.notebook.tabs()) == 4
+    settings.revocation_url.set("https://example.test")
+    settings.notebook.select(1)
+    shell.theme_btn.invoke()
+    app.update()
+    assert settings is app._current_frame and settings.revocation_url.get() == "https://example.test"
+    assert settings.notebook.select() == settings.notebook.tabs()[1]
+    assert preferences.get("theme") == "light"
+    settings._open_password()
+    password = app._current_frame
+    assert isinstance(password, PasswordFrame)
+    password.password_var.set("unsubmitted")
+    password.theme_btn.invoke()
+    assert password.password_var.get() == "unsubmitted"
+    for wizard in (ReleaseWizardFrame, ConfigWizardFrame):
+        app.show_frame(wizard)
+        frame = app._current_frame
+        before = frame.step_index
+        frame.theme_btn.invoke()
+        assert frame is app._current_frame and frame.step_index == before
+    app.show_dashboard()
+    assert app._shell.theme_btn.cget("text") == "Светлая тема"
+    closed = []
+    # Кнопка вызывает тот же обработчик выхода, что и прежде.
+    monkeypatch.setattr(app, "_quit", lambda: closed.append(True))
+    app._shell.close_btn.invoke()
+    assert closed and app.session is None
+
+
+def test_action_hints_are_delayed_without_dialogs(gui_app, tmp_path):
+    app = gui_app
+    _open_container(app, tmp_path)
+    button = app._shell.close_btn
+    app.update()
+    if using_gtk():
+        assert "закрыть тома" in button.widget.get_tooltip_text()
+        assert all(w.widget.get_tooltip_text() for w in app._shell._buttons.values())
+        app._shell.theme_btn.invoke()
+        assert app._shell.theme_btn.widget.get_tooltip_text()
+    else:
+        def tips():
+            return [w for w in app.winfo_children() if isinstance(w, ttk.Label) and w.cget("style") == "Tip.TLabel"]
+        app.deiconify()
+        app.update()
+        button.event_generate("<Enter>")
+        assert not tips()
+        _pump(app, lambda: bool(tips()), timeout=3)
+        assert "закрыть тома" in tips()[0].cget("text")
+        button.event_generate("<Leave>")
+        app.update()
+        assert not tips()

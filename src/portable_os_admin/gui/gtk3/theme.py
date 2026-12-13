@@ -24,27 +24,23 @@ def apply(root, colours):
     .SidebarTitle-TLabel, .Section-TLabel, .SectionSunken-TLabel {{
         font-weight: bold;
     }}
-    .SidebarItem-TLabel, .SidebarItemActive-TLabel, .SidebarDanger-TLabel {{
-        padding: 11px 14px;
-        border-radius: 7px;
+    button.SidebarItem-TButton, button.SidebarItemActive-TButton {{
+        padding: 10px 14px; border: 0; border-radius: 7px;
     }}
-    .SidebarItem-TLabel:focus, .SidebarItemActive-TLabel:focus {{
-        outline: 2px solid {colours.FOCUS}; outline-offset: -2px;
+    button.SidebarItem-TButton {{ background: {colours.SIDEBAR}; color: {colours.TEXT}; }}
+    button.SidebarItem-TButton:hover, button.SidebarItemActive-TButton {{
+        background: {colours.SIDEBAR_ACTIVE}; color: {colours.SELECTED_TEXT};
     }}
+    notebook > header > tabs > tab {{ padding: 8px 10px; }}
+    notebook > header > tabs > tab:checked {{ box-shadow: inset 0 -3px {colours.FOCUS}; }}
+    notebook > header > tabs > tab:checked label {{ color: {colours.SELECTED_TEXT}; font-weight: bold; }}
     .SidebarTitle-TLabel {{ font-size: 13pt; padding: 6px 0; }}
     treeview header button {{ border-radius: 0; padding: 7px 5px; border-width: 0 0 1px; }}
-    .SidebarItemActive-TLabel {{
-        background-color: {colours.SIDEBAR_ACTIVE};
-        color: {colours.SELECTED_TEXT};
-    }}
-    .Hint-TLabel, .HintSunken-TLabel, .Muted-TLabel, .SidebarQuiet-TLabel {{
+    .Hint-TLabel, .HintSunken-TLabel, .Muted-TLabel {{
         color: {colours.TEXT_MUTED};
     }}
     .Warning-TLabel, .WarningSunken-TLabel {{
         color: {colours.WARNING};
-    }}
-    .SidebarDanger-TLabel {{
-        color: {colours.DANGER};
     }}
     .Title-TLabel {{
         font-size: 15pt;

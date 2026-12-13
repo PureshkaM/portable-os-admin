@@ -56,11 +56,6 @@ def _os_label(target_os: str) -> str:
     return cls.TITLE if cls else target_os
 
 
-def _os_description(target_os: str) -> str:
-    cls = _distributions().get(target_os)
-    return cls.PROVENANCE if cls else ""
-
-
 def _releases_of(target_os: str) -> "tuple[str, ...]":
     cls = _distributions().get(target_os)
     return cls.RELEASES if cls else ()
@@ -196,7 +191,6 @@ class ConfigWizardFrame(WizardFrame):
         os_frame = ttk.Frame(form)
         os_frame.grid(row=row, column=1, sticky="w", pady=(10, 4))
         self.target_os_var = tk.StringVar(value=self.config.target_os)
-        self.os_description_var = tk.StringVar(value=_os_description(self.config.target_os))
         for target_os in _distributions():
             ttk.Radiobutton(
                 os_frame,
@@ -206,11 +200,6 @@ class ConfigWizardFrame(WizardFrame):
                 command=self._on_target_os_changed,
             ).pack(anchor="w")
         row += 1
-        ttk.Label(form, textvariable=self.os_description_var, foreground=theme.TEXT_MUTED, wraplength=480, justify="left").grid(
-            row=row, column=1, sticky="w"
-        )
-        row += 1
-
         self.release_var = tk.StringVar(value=self.config.release or _default_release(self.config.target_os))
         # Editable rather than a closed list: the list covers the releases this
         # project has actually checked against real repositories, but a site can
@@ -222,7 +211,6 @@ class ConfigWizardFrame(WizardFrame):
             "Релиз/версия:",
             self.release_var,
             _releases_of(self.config.target_os),
-            hint="выберите из списка проверенных выпусков или впишите свой",
             width=22,
             editable=True,
         )
@@ -244,7 +232,6 @@ class ConfigWizardFrame(WizardFrame):
                 row,
                 "Зеркало репозитория:",
                 self.mirror_var,
-                hint="используется и для установки, и для просмотра пакетов на шаге «Пакеты»",
                 width=48,
             )
 
@@ -282,7 +269,6 @@ class ConfigWizardFrame(WizardFrame):
         if self.expert_mode:
             _, row = add_field(
                 form, row, "Имя в сети:", self.hostname_var,
-                hint="у всех носителей организации оно не должно быть одинаковым",
                 width=24,
             )
 
@@ -304,14 +290,12 @@ class ConfigWizardFrame(WizardFrame):
         self.x11_layouts_var = tk.StringVar(value=loc.x11_layouts)
         _, row = add_field(
             form, row, "Раскладки рабочего стола:", self.x11_layouts_var,
-            hint="через запятую; пусто — как в консоли",
             width=22,
         )
         self.kernel_params_var = tk.StringVar(value=self.config.boot.kernel_parameters)
         if self.expert_mode:
             _, row = add_field(
                 form, row, "Параметры ядра:", self.kernel_params_var,
-                hint="добавляются к тем, что задаёт программа; nomodeset отключает KMS — сеанс не запустится",
                 width=36,
             )
         # Подробная загрузка -- в обоих режимах: это первое, о чём просят, когда
@@ -350,22 +334,17 @@ class ConfigWizardFrame(WizardFrame):
         """
         chosen = self.arch_var.get()
         if chosen == ARCH_SAME_AS_HOST:
-            self.arch_status_var.set(
-                f"Как у этой машины ({platform.machine()}). Образ другой архитектуры "
-                "будет отклонён."
-            )
+            self.arch_status_var.set(f"Архитектура компьютера · {platform.machine()}")
             self.arch_status.configure(style="Hint.TLabel")
             return
 
         emulation = probe_emulation(chosen)
         if emulation.native:
-            self.arch_status_var.set("Родная архитектура этой машины — эмуляция не нужна.")
+            self.arch_status_var.set("Сборка без эмуляции.")
             self.arch_status.configure(style="Hint.TLabel")
         elif emulation.available:
             self.arch_status_var.set(
-                f"Чужая архитектура. Эмулятор найден ({emulation.registration}), сборка "
-                "возможна: шаги внутри chroot пойдут через него и займут заметно больше "
-                "времени. Загрузку такого носителя проверьте на машине нужной архитектуры."
+                f"Эмуляция · {emulation.registration}. Проверьте загрузку на целевом ПК."
             )
             self.arch_status.configure(style="Hint.TLabel")
         else:
@@ -374,7 +353,6 @@ class ConfigWizardFrame(WizardFrame):
 
     def _on_target_os_changed(self) -> None:
         target_os = self.target_os_var.get()
-        self.os_description_var.set(_os_description(target_os))
         if target_os != self._package_source_os:
             self._package_source_choices[self._package_source_os] = self.network_packages_var.get()
             self.network_packages_var.set(self._package_source_choices.get(target_os, target_os != "redos"))
@@ -438,7 +416,6 @@ class ConfigWizardFrame(WizardFrame):
             0,
             "Имя пользователя:",
             self.username_var,
-            hint="строчные латинские буквы/цифры/подчёркивание/дефис, не начинается с цифры",
         )
         self.full_name_var = tk.StringVar(value=account.full_name)
         self.shell_var = tk.StringVar(value=account.shell)
@@ -452,14 +429,6 @@ class ConfigWizardFrame(WizardFrame):
             # никто не увидит. Права администратора в минимальной защищённой
             # системе не выдаются вовсе: это ровно та дверь, ради закрытия
             # которой всё и строится.
-            ttk.Label(
-                form,
-                text="Пароль этой записи заперт, вход в сеанс автоматический, "
-                "прав администратора у неё нет.",
-                style="Hint.TLabel",
-                wraplength=theme.TEXT_WRAP,
-                justify="left",
-            ).grid(row=2, column=1, sticky="w", pady=(theme.SPACE_SM, 0))
             return
         _, row = add_field(form, 2, "Полное имя (необязательно):", self.full_name_var)
         _, row = add_field(form, row, "Оболочка входа:", self.shell_var)
@@ -509,23 +478,21 @@ class ConfigWizardFrame(WizardFrame):
             # зачем.
             _, row = add_field(
                 form, 0, "EFI-раздел (МБ):", self.esp_mb_var,
-                hint="не менее 128 МБ; сюда ставится загрузчик", width=10,
+                width=10,
             )
             _, row = add_field(
                 form,
                 row,
                 "Раздел /boot (МБ):",
                 self.boot_mb_var,
-                hint="не менее 512 МБ; незашифрованный, хранит ядро и initramfs",
                 width=10,
             )
             _, row = add_field(
-                form, row, "Раздел логов (МБ):", self.log_mb_var, hint="не менее 64 МБ", width=10
+                form, row, "Раздел логов (МБ):", self.log_mb_var, width=10
             )
         self.state_mb_var = tk.StringVar(value=str(disk.state_partition_mb))
         _, row = add_field(
             form, row, "Зашифрованный том (МБ):", self.state_mb_var,
-            hint="настройки носителя и сохраняемое между сеансами; не менее 512 МБ",
             width=10,
         )
         self.cipher_var = tk.StringVar(value=luks.cipher)
@@ -547,7 +514,6 @@ class ConfigWizardFrame(WizardFrame):
                 "Шифр LUKS:",
                 self.cipher_var,
                 LUKS_CIPHERS.keys(),
-                hint="aes-xts-plain64 — то, что используют штатные установщики Debian и RHEL",
                 width=24,
                 on_change=self._on_cipher_changed,
             )
@@ -557,12 +523,6 @@ class ConfigWizardFrame(WizardFrame):
                 "Размер ключа (бит):",
                 self.key_size_var,
                 [str(size) for size in LUKS_CIPHERS.get(luks.cipher, (512, 256))],
-                hint=(
-                    "Список зависит от выбранного шифра — другие значения cryptsetup не примет. "
-                    "В режиме XTS ключ делится пополам, поэтому 512 бит — это AES-256, "
-                    "самый стойкий вариант AES; более длинного ключа для AES не существует. "
-                    "Стойкость к подбору пароля задаётся не этим полем, а функцией ниже."
-                ),
                 width=10,
                 editable=True,
             )
@@ -572,15 +532,11 @@ class ConfigWizardFrame(WizardFrame):
                 "Формирование ключа:",
                 self.kdf_var,
                 LUKS_KDFS,
-                hint=(
-                    "argon2id требует много памяти на каждую попытку и потому резко удорожает "
-                    "перебор пароля; pbkdf2 слабее и нужен только для совместимости"
-                ),
                 width=12,
             )
             _, row = add_field(
                 form, row, "Лимит попыток пароля:", self.attempts_var,
-                hint="от 1 до 10", width=6,
+                width=6,
             )
         self.binding_slots_var = tk.StringVar(value=str(self.config.machine_binding.slots))
         add_field(
@@ -588,11 +544,6 @@ class ConfigWizardFrame(WizardFrame):
             row,
             "Разных машин на носитель:",
             self.binding_slots_var,
-            hint=(
-                "0 — ограничения нет. Пока свободные слоты есть, фраза открывает носитель "
-                "на любой машине; запрет начинает действовать, когда занят последний. "
-                "Освободить слот можно только через администратора"
-            ),
             width=6,
         )
 
@@ -750,13 +701,6 @@ class ConfigWizardFrame(WizardFrame):
         # шаг оказывался неработоспособным, пока окно не растянут вручную.
         for col in ("name", "version", "summary"):
             self.catalog_table.heading(col, command=lambda c=col: self._sort_catalog(c))
-        ttk.Label(
-            left,
-            text="Ctrl — по одному, Shift — диапазоном.",
-            style="Hint.TLabel",
-            wraplength=theme.HINT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_XS, 0))
         ttk.Button(left, text="Добавить выбранные ->", command=self._add_package).pack(anchor="w", pady=(4, 0))
 
         right = ttk.Frame(lists)
@@ -898,7 +842,7 @@ class ConfigWizardFrame(WizardFrame):
         """Одна строка о том, что дал образ и чего не дал -- и почему."""
         facts = self._facts()
         if facts is None:
-            return "Образ не выбран: значения вводятся вручную."
+            return "Образ не выбран."
         if not facts.usable:
             return f"Образ прочитать не удалось: {facts.failure}"
         info = facts.info
@@ -1108,8 +1052,6 @@ class ConfigWizardFrame(WizardFrame):
             "Гасить экран через, мин:",
             self.blank_var,
             width=8,
-            hint="0 — не гасить. Экран именно гаснет, а не блокируется: пароль учётной записи "
-            "заблокирован, вход автоматический, и разблокировать экран было бы нечем.",
         )
 
         self.allow_shutdown_var = tk.BooleanVar(value=kiosk.allow_shutdown)
@@ -1173,20 +1115,13 @@ class ConfigWizardFrame(WizardFrame):
         box.pack(fill="x", pady=(theme.SPACE_MD, 0))
         ttk.Checkbutton(
             box,
-            text="Спрашивать сервер отзыва раз в 5 минут и при подключении к сети",
+            text="Проверять отзыв каждые 5 минут и при подключении к сети",
             variable=self.revocation_enabled_var,
         ).pack(anchor="w")
         server = self.app.session.container.data.revocation_server_url
         ttk.Label(
             box,
-            text=(
-                f"Сервер: {server}. В режиме киоска приложения запускаются только "
-                "после его подтверждения. При отзыве рабочий доступ закрывается, "
-                "ключи и данные сохраняются."
-                if server
-                else "Контейнер не знаком ни с одним ресурсом отзыва: «Обслуживание» → "
-                "«Подключиться». Без этого носитель проверять ответ нечем."
-            ),
+            text=server or "Сервер не настроен.",
             style="Hint.TLabel",
             wraplength=theme.TEXT_WRAP,
         ).pack(anchor="w", padx=(theme.SPACE_LG, 0))
@@ -1221,9 +1156,7 @@ class ConfigWizardFrame(WizardFrame):
     def _validate_step_profile(self) -> bool:
         if self.config.revocation.enabled and not self.config.revocation.url:
             self.message_bar.error(
-                "Отзыв включён, но контейнер не знаком ни с одним ресурсом: "
-                "«Обслуживание» → «Подключиться». Носитель, собранный без этого, "
-                "проверять ответ не сможет."
+                "Для отзыва настройте сервер в разделе «Настройки → Сервер»."
             )
             return False
         kiosk = self.config.kiosk
@@ -1282,15 +1215,6 @@ class ConfigWizardFrame(WizardFrame):
             # выше отвечает на него по-русски, а шестьдесят полей JSON --
             # только тому, кто и так знает, что ищет. Ничего не теряется:
             # переключатель наверху открывает и редактор, и всё прочее.
-            ttk.Label(
-                body,
-                text="Остальное — размеры разделов, шифрование, удалённый "
-                "доступ — программа задала сама. Экспертный режим наверху показывает "
-                "и их, и текст конфигурации целиком.",
-                style="Hint.TLabel",
-                wraplength=theme.TEXT_WRAP,
-                justify="left",
-            ).pack(anchor="w", pady=(theme.SPACE_MD, theme.SPACE_SM))
             buttons = ttk.Frame(body)
             buttons.pack(anchor="w")
             ttk.Button(
@@ -1302,13 +1226,6 @@ class ConfigWizardFrame(WizardFrame):
             ).pack(anchor="w", pady=(theme.SPACE_SM, 0))
             return
 
-        ttk.Label(
-            body,
-            text="Можно править прямо здесь — изменения применятся по кнопке ниже.",
-            style="Hint.TLabel",
-            wraplength=theme.TEXT_WRAP,
-            justify="left",
-        ).pack(anchor="w", pady=(theme.SPACE_MD, 0))
 
         editor_frame = ttk.Frame(body)
         editor_frame.pack(fill="both", expand=True, pady=(6, 0))
@@ -1355,8 +1272,7 @@ class ConfigWizardFrame(WizardFrame):
         if not changes:
             ttk.Label(
                 frame,
-                text="Ничего не изменено: конфигурация в точности такая, какой создаётся "
-                "по умолчанию — режим киоска с минимальными возможностями.",
+                text="Нет изменений.",
                 style="Hint.TLabel",
                 wraplength=theme.TEXT_WRAP,
             ).pack(anchor="w")

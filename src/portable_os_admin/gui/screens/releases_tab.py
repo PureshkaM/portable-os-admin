@@ -1,4 +1,4 @@
-"""Вкладка «Выпуски и группы» в «Обслуживании» (LIVE-2.0, Э7).
+"""Раздел «Выпуски и группы».
 
 Как программы в групповых политиках: дистрибутив назначается группе, носитель
 получает ближайшее назначение вверх по дереву, корень -- назначение по
@@ -18,7 +18,7 @@ from ..ui import filedialog, simpledialog, ttk
 
 from ...admin import access_actions
 from .. import theme
-from ..widgets import Column, data_table, run_in_background, widget_alive
+from ..widgets import Column, MessageBar, data_table, run_in_background, section_card, section_header, widget_alive
 
 INHERIT = "по наследству"
 DIST_COLUMNS = (
@@ -78,8 +78,10 @@ class ReleasesTab:
         self.data: dict = {"groups": [], "distributions": [], "media": []}
         self._busy = False
         if not access_actions.is_connected(self.container):
-            ttk.Label(page, text="Сервер доступа не подключён (вкладка «Ресурс отзыва»).",
+            ttk.Label(page, text="Сервер доступа не подключён.",
                       style="Card.TLabel").pack(anchor="w")
+            ttk.Button(page, text="Настроить сервер", command=lambda: self.app.show_section(
+                "settings", tab="server")).pack(anchor="w", pady=theme.SPACE_SM)
             return
 
         dists = ttk.LabelFrame(page, text="Дистрибутивы", padding=theme.SPACE_SM)
@@ -290,7 +292,11 @@ class ReleasesTab:
                      f"Вход с виртуальной машины для «{group_id}»:", list(choices), current, accept)
 
 
-def build_releases_tab(notebook: ttk.Notebook, frame) -> ReleasesTab:
-    page = ttk.Frame(notebook, style="Card.TFrame", padding=theme.SPACE_MD)
-    notebook.add(page, text="Выпуски и группы")
-    return ReleasesTab(page, frame)
+class ReleasesFrame(ttk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, style="Window.TFrame")
+        self.app = app
+        section_header(self, "Выпуски и группы")
+        self.message_bar = MessageBar(self)
+        self.message_bar.pack(side="bottom", fill="x", padx=theme.SPACE_LG)
+        self.releases_tab = ReleasesTab(section_card(self), self)
