@@ -843,3 +843,62 @@ def test_recovery_reservation_cannot_be_duplicated(server):
     assert server.admin_cmd("recovery", media=dev.media, request_hash="b"*64, slot=2)[0] == 409
     server.handler.db.put(dev.media, server.admin_id, "revoked", 2, None)
     assert server.admin_cmd("recovery", media=dev.media, request_hash="a"*64, slot=3)[0] == 403
+
+
+def test_release_requests_resource_lock_after_commit_and_ignores_stale_request(server, device, tmp_path, monkeypatch):
+    import socket
+    configure_workplaces(server)
+    catalog = device.login()["grant"]
+    params, _ = device.choose(catalog)
+    observed = []
+    # Длина пути UNIX-сокета на macOS ограничена 104 байтами.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(server.handler, "state_dir", pathlib.Path("."))
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind("lock.sock")
+        listener.listen(1)
+        listener.settimeout(3)
+
+        def resource():
+            with listener.accept()[0] as peer:
+                request = json.loads(peer.makefile("rb").readline())
+                observed.append(request)
+                with server.handler.store.tx() as db:
+                    assert db.execute("SELECT target_id FROM employee_sessions").fetchone()[0] is None
+                peer.sendall(canon.canonical({**request, "locked": True})+b"\n")
+        responder = threading.Thread(target=resource, daemon=True)
+        responder.start()
+        request = {**params, "nonce": secrets.token_hex(16)}
+        status, response = device.post("/v3/session/release", request)
+        assert status == 200 and response["grant"]["lock"] == "confirmed"
+        responder.join(3)
+        assert observed[0]["resource"] == "alpha"
+        assert not {"session", "token", "link", "password"} & observed[0].keys()
+        assert device.post("/v3/session/release", request)[0] == 409
+
+
+def test_disconnection_never_confirms_missing_resource(server, device):
+    configure_workplaces(server)
+    params, _ = device.choose(device.login()["grant"])
+    status, reply = device.post("/v3/session/release", {**params, "nonce":secrets.token_hex(16)})
+    assert status == 200 and reply["grant"]["lock"] == "unsupported"
+
+
+def test_lock_request_needs_exact_reply_and_does_not_accept_wrong_generation(tmp_path, monkeypatch):
+    from poa_access import resource_lock
+    import socket
+    monkeypatch.chdir(tmp_path)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind("lock.sock")
+        server.listen(1)
+        server.settimeout(4)
+        def wrong():
+            with server.accept()[0] as peer:
+                data = json.loads(peer.makefile("rb").readline())
+                data.update(generation=7, locked=True)
+                peer.sendall(canon.canonical(data)+b"\n")
+        thread = threading.Thread(target=wrong, daemon=True)
+        thread.start()
+        assert resource_lock.request(pathlib.Path("."), employee="opaque", media=MEDIA,
+                                     resource="alpha", generation=8) == "unconfirmed"
+        thread.join(3)

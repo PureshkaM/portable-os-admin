@@ -102,6 +102,7 @@ class Service:
         self.route_state = "down"
         self.work_process = None
         self.work_result = ""
+        self.lock_status = ""
         self.last_error = ""
         self.session_id = ""
         #: Последний результат пробы портала: state -- open/portal/offline.
@@ -241,6 +242,7 @@ class Service:
             "generation": self.generation,
             "working": self.work_process is not None,
             "result": self.work_result,
+            "lock": self.lock_status,
             "reason": self.last_error,
             "not_after": (self.grant or {}).get("not_after"),
             "targets": (self.catalog or {}).get("targets", []),
@@ -348,7 +350,7 @@ class Service:
         except Exception:
             self._invalidate("selection_failed")
             raise
-        self.work_result = self.last_error = ""
+        self.work_result = self.last_error = self.lock_status = ""
         visible = {k: grant["target"].get(k, "") for k in ("id", "name", "type", "user", "domain")}
         if "_program" in grant:
             visible["type"] = "program"
@@ -688,18 +690,24 @@ class Service:
         active = self.entry
         self._close_local()
         if active:
-            self._event("W03", resource=active["id"], result="unsupported")
+            self.lock_status = "unconfirmed"
+            self._event("W06", resource=active["id"])
             self._event("W02", resource=active["id"], reason="disconnect")
             self.debug("closed")
         if active and self.catalog:
             try:
                 result = self.client().release(self.catalog["session"], self.generation)
                 self.catalog["targets"] = result["targets"]
+                if result.get("released") == active["id"] and result.get("lock") in ("confirmed", "unsupported"):
+                    self.lock_status = result["lock"]
             except (poa_client.AccessError, OSError, http.client.HTTPException):
                 # Без подтверждения выхода состояние сеанса на сервере неизвестно.
                 self.catalog = None
                 self.last_error = "session_expired"
-        return {"authenticated": self.catalog is not None}
+        if active:
+            self._event("W07" if self.lock_status == "confirmed" else "W03",
+                        resource=active["id"], result=self.lock_status)
+        return {"authenticated": self.catalog is not None, "lock": self.lock_status}
 
     # -- внутреннее -------------------------------------------------------
     def _info(self) -> dict:

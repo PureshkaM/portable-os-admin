@@ -247,3 +247,16 @@ def test_employee_theme_survives_page_switch_and_keeps_code(monkeypatch, connect
         assert window.exit_button.get_tooltip_text()
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+def test_resource_lock_confirmation_is_distinct_from_disconnection(monkeypatch, connect_module):
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: {"authorized": True, "activated": True})
+    window = connect_module.ConnectWindow()
+    try:
+        window._session_over(lock="confirmed")
+        assert window.again_error.get_text() == "Блокировка подтверждена ресурсом."
+        window._session_over(lock="unsupported")
+        assert "не подтверждена" in window.again_error.get_text()
+    finally:
+        window.destroy()

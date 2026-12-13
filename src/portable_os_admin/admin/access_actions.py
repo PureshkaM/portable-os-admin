@@ -107,6 +107,7 @@ SERVER_EVENTS = {
     "activation": "Начата привязка фактора",
     "lease_select": "Выдан допуск к ресурсу {resource}",
     "lease_renew": "Продлён допуск к ресурсу {resource}",
+    "resource_lock": "Блокировка рабочего места {resource} · {result}",
     "factor_confirmed": "Владение фактором подтверждено",
     "login_confirmed": "Служебный сеанс открыт",
     "logout": "Служебный сеанс закрыт",

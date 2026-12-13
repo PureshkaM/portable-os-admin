@@ -297,7 +297,7 @@ class ConnectWindow(Gtk.Window):
         if self.working and status.get("working") is False:
             self.working = False
             self._session_over(status.get("result") or (poa_launch.explain({"error": status["reason"]})
-                                                       if status.get("reason") else ""))
+                                                       if status.get("reason") else ""), status.get("lock"))
         text = poa_launch.update_text(status.get("update") or {})
         self.update_label.set_text(text)
         self.update_label.set_visible(bool(text))
@@ -359,7 +359,9 @@ class ConnectWindow(Gtk.Window):
     def _show_targets(self) -> None:
         for child in self.targets_box.get_children():
             self.targets_box.remove(child)
-        self.targets_error.set_text("" if self.targets else "Нет назначенных рабочих мест.")
+        self.targets_error.set_text(getattr(self, "_protection_message", "") if self.targets
+                                    else "Нет назначенных рабочих мест.")
+        self._protection_message = ""
         for entry in self.targets:
             button = Gtk.Button(label=entry["name"] or entry["id"])
             button.set_tooltip_text("Запросить допуск и открыть рабочее место")
@@ -425,6 +427,8 @@ class ConnectWindow(Gtk.Window):
                 self.rd_status.set_text(poa_launch.explain(answer))
                 self.stack.set_visible_child_name("rudesktop")
             elif answer.get("authenticated"):
+                self._protection_message = ("Блокировка подтверждена ресурсом." if answer.get("lock") == "confirmed"
+                                            else "Блокировка не подтверждена.")
                 self._refresh_targets()
             else:
                 self._session_over(poa_launch.explain({"error": "session_expired"}))
@@ -439,10 +443,12 @@ class ConnectWindow(Gtk.Window):
         if answer.get("error"):
             self.wait_label.set_text(poa_launch.explain(answer))
 
-    def _session_over(self, reason: str = "") -> None:
+    def _session_over(self, reason: str = "", lock=None) -> None:
         self.again_title.set_markup(
             f"<big>{'Подключение не удалось.' if reason else 'Подключение завершено.'}</big>")
-        self.again_error.set_text(reason or "Блокировка удалённого рабочего места не подтверждена.")
+        protection = ("Блокировка подтверждена ресурсом." if lock == "confirmed"
+                      else "Блокировка удалённого рабочего места не подтверждена.")
+        self.again_error.set_text((reason + "\n" if reason else "") + protection)
         self.show_all()
         self.stack.set_visible_child_name("again")
 

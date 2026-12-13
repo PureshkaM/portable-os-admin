@@ -147,7 +147,7 @@ def begin_step(h, db, media: str, nonce: str):
     return record
 
 
-def run_step(h, step) -> None:
+def run_step(h, step, *, after_commit=None) -> None:
     """Выполняет шаг в транзакции; отказ фиксирует транзакцию и отвечает."""
     try:
         with h.store.tx() as db:
@@ -155,6 +155,8 @@ def run_step(h, step) -> None:
                 code, body = step(db)
             except Refused as refusal:
                 code, body = refusal.code, refusal.body
+        if code == 200 and after_commit is not None:
+            body = after_commit(body)
         if body.get("error") == "clone":
             # После фиксации отзыва, а не внутри транзакции: иначе CRL,
             # запрошенный в этот промежуток, закэшировался бы без отозванных.
@@ -527,9 +529,10 @@ def _selection(h, action):
             raise Refused(409, {"error": "selection_changed"})
         common["generation"] = generation
         if action == "release":
+            common["released"] = state["target_id"]
             db.execute("UPDATE employee_sessions SET target_id = NULL, revision = NULL, lease_until = NULL"
                        " WHERE media_id = ?", (media,))
-            return 200, signed_grant(h, common)
+            return 200, common
         chosen_id = obj.get("target_id")
         entry = by_id.get(chosen_id) if isinstance(chosen_id, str) else None
         if entry is None or obj.get("revision") != entry["revision"]:
@@ -553,7 +556,18 @@ def _selection(h, action):
                   employee=h.employee, version=entry["version"])
         return 200, signed_grant(h, common)
 
-    run_step(h, step)
+    def protect(grant):
+        from . import resource_lock
+        fields = dict(employee=h.employee, resource=grant["released"], generation=grant["generation"])
+        result = resource_lock.request(h.state_dir, media=media, **fields)
+        try:
+            with h.store.tx() as db:
+                Store.log(db, "resource_lock", media, result=result, **fields)
+        except Exception:
+            print("Не записано подтверждение блокировки", flush=True)
+        return signed_grant(h, {**grant, "lock": result})
+
+    run_step(h, step, after_commit=protect if action == "release" else None)
 
 
 def logout(h):
