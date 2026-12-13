@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="0-0" value="Сценарий" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=24;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="20" width="215" height="50" as="geometry" />
+    </mxCell>
+    <mxCell id="0-1" value="Меры системы" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=24;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="247" y="20" width="370" height="50" as="geometry" />
+    </mxCell>
+    <mxCell id="0-2" value="Действия организации" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=24;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="629" y="20" width="415" height="50" as="geometry" />
+    </mxCell>
+    <mxCell id="0-3" value="Остаточный риск" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=24;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="20" width="395" height="50" as="geometry" />
+    </mxCell>
+    <mxCell id="1-0" value="Отзыв&#10;доступа" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="81" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="1-1" value="Регистрация отзыва&#10;и прекращение обмена" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="81" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="1-2" value="Проверка приема ввода&#10;и доставки новых кадров" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="81" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="1-3" value="Захваченный клиент может&#10;продолжить обмен" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="81" width="395" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="2-0" value="Выдача&#10;носителя" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="187" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="2-1" value="Сверка устройства,&#10;образа и получателя" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="187" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="2-2" value="Утверждение выпуска&#10;и проверка ПК подготовки" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="187" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="2-3" value="Захваченный компьютер&#10;может подделать отчет" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="187" width="395" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="3-0" value="Привязка&#10;MFA" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="293" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="3-1" value="Проверка владения средством&#10;и сохранение привязки" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="293" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="3-2" value="Проверка личности. Подтверждение&#10;передают отдельно от носителя" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="293" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="3-3" value="Ошибочная привязка&#10;чужого средства входа" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="293" width="395" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="4-0" value="Восстановление&#10;локального&#10;доступа" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="399" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="4-1" value="Проверка статуса носителя&#10;до выдачи ответа" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="399" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="4-2" value="Проверка личности сотрудника&#10;и права на восстановление" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="399" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="4-3" value="После отзыва ранее выданный&#10;ответ может открыть&#10;локальные данные" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="399" width="395" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="5-0" value="Восстановление&#10;службы" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="505" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="5-1" value="Сверка состояния&#10;до выдачи допусков" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="505" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="5-2" value="Хранение копий и независимый&#10;учет изменений" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="505" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="5-3" value="Без сведений об изменениях&#10;доступ останется закрытым" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="505" width="395" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="6-0" value="Проверка&#10;по журналам" style="html=0;fillColor=#f1f3f5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;fontStyle=1;" vertex="1" parent="1">
+      <mxGeometry x="20" y="611" width="215" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="6-1" value="Учет источника события&#10;и ограничение чтения" style="html=0;fillColor=#e7eff5;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="247" y="611" width="370" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="6-2" value="Сопоставление записей системы&#10;и корпоративного ресурса" style="html=0;fillColor=#e9f1e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="629" y="611" width="415" height="94" as="geometry" />
+    </mxCell>
+    <mxCell id="6-3" value="Копия сообщения клиента&#10;не подтверждает остановку обмена" style="html=0;fillColor=#f7f0e9;strokeColor=#405367;strokeWidth=1.5;fontColor=#182531;fontFamily=Times New Roman;fontSize=23;whiteSpace=wrap;verticalAlign=middle;align=center;spacing=7;" vertex="1" parent="1">
+      <mxGeometry x="1056" y="611" width="395" height="94" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>
