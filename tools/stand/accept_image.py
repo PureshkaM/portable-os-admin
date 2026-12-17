@@ -98,6 +98,21 @@ def build(iso):
         raise RuntimeError(config.validation_errors)
     print("Проверка конфигурации", manager.native_validation_note or "OK", flush=True)
     manager.save(container, config)
+    if os.stat("/proc/self/ns/net").st_ino != os.stat("/proc/1/ns/net").st_ino:
+        # Только изолированная служба на loopback, опись из эталонов стенда.
+        from portable_os_admin.admin import access_actions
+        from portable_os_admin.install import approval, token_boot
+        if set(os.listdir("/sys/class/net")) != {"lo"}:
+            raise RuntimeError("Для тестового утверждения разрешён только loopback")
+        items = dict(format=1, config=approval.settings(config.to_dict()), arch="x86_64", iso=ISO,
+                     packages=[dict(name=k, sha256=v) for k, v in FILES.items()],
+                     repository_key=None, token_driver=token_boot.DIGEST)
+        checksum = approval.digest(items)
+        api = access_actions.client(container)
+        api.command("permissions", key=api.identity(), roles=["chief","system","media","assign","reader"],
+                    objects=["*"], read=["*"], signer=org_root.admin_request(container, "Стенд")["key"],
+                    builds=[checksum])
+        print("Только стенд, утверждён состав", checksum, flush=True)
     app = PortableOSAdminGUI()
     app.open_session(container, container.path)
     app.save_container()

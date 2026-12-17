@@ -20,6 +20,22 @@ def last_server(kind):
     return tuple(map(float, rows[-1][-2:])) if rows else (0, 0)
 
 
+def bounds(clicks, frames, generated, attempts, origin, begin, limit):
+    # Для независимого источника кадров используем контрольные окна по 1 с.
+    # Ни один пропуск до последнего подтверждённого успеха не является остановкой.
+    samples = {}
+    for direction, successes in (("input", clicks), ("frames", frames)):
+        points = []
+        for i in range(-1, limit+2):
+            t = origin+i
+            if not any(t-1 < x <= t for x in attempts) or not any(t-1 < x <= t for x in generated):
+                raise RuntimeError("Пропуск в контрольных пробах")
+            points.append([t, any(t-1 < x <= t for x in successes)])
+        samples[direction] = points
+    result = measure(samples, origin=origin, error=origin-begin+.01, step=1, limit=limit)
+    return samples, result
+
+
 def test(mode):
     if mode not in ("revocation", "offline", "delay"):
         raise ValueError(mode)
@@ -84,18 +100,7 @@ def test(mode):
         generated = records("target.log", "frame")
         attempts = records(read, "attempt")
         assert generated[-1] > origin+limit and attempts[-1] > origin+limit
-        # Для независимого источника кадров используем контрольные окна по 1 с.
-        # Ни один пропуск до последнего подтверждённого успеха не является остановкой.
-        samples = {}
-        for direction, successes in (("input", clicks), ("frames", frames)):
-            points = []
-            for i in range(-1, limit+2):
-                t = origin+i
-                if not any(t-1 < x <= t for x in attempts) or not any(t-1 < x <= t for x in generated):
-                    raise RuntimeError("Пропуск в контрольных пробах")
-                points.append([t, any(t-1 < x <= t for x in successes)])
-            samples[direction] = points
-        result = measure(samples, origin=origin, error=origin-begin+.01, step=1, limit=limit)
+        samples, result = bounds(clicks, frames, generated, attempts, origin, begin, limit)
         data = {"received":received, "origin_type":origin_type, origin_type:origin, "error":origin-begin+.01, "step":1,
                 "samples":samples, "client_observed_closed":closed, "last_input":clicks[-1],
                 "last_frame":frames[-1], "result":result}

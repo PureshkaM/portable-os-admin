@@ -35,6 +35,8 @@ def provision():
     access_actions.set_targets(container,media,[target])
     ContainerManager().save(container)
     api = access_actions.client(container)
+    api.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
+    api.allow_vm("root", True)
     pair = dict(media=media, employee=record.employee_id,resource=target["id"])
     api.command("decision", **pair, allowed=True)
     decision = api.command("decision_status", **pair)
@@ -46,18 +48,32 @@ def provision():
 
 
 def boot():
-    user = pwd.getpwnam("poa-kiosk-qa")
+    user = pwd.getpwnam(os.getenv("POA_STAND_USER", "poa-kiosk-qa"))
+    if not user.pw_uid:
+        raise RuntimeError("Нужна непривилегированная учётная запись стенда")
     image = Path("/var/tmp")/("accept-usb-"+secrets.token_hex(8))
     image.mkdir(mode=0o700)
     sp.run(["cp","--reflink=auto","usb.qcow2",str(image/"test.qcow2")],check=True)
     sp.run(["cp","/usr/share/OVMF/OVMF_VARS_4M.fd",str(image/"vars.fd")],check=True)
+    from approved_guest import verify
+    import json
+    owner = lab()
+    try:
+        verify(owner, owner.data.media_records[-1], json.loads(Path("usb.start.json").read_bytes()),
+               image/"test.qcow2", image/"vars.fd")
+    finally:
+        owner.scrub()
     for path in (image/"test.qcow2", image/"vars.fd", image):
         os.chown(path,user.pw_uid,user.pw_gid)
     (GUEST/"guest-path").write_text(str(image))
     network = "user,restrict=on,id=lab,host=10.0.2.3,dns=10.0.2.4"
     for port in (80,443,14443):
         network += f",guestfwd=tcp:10.0.2.2:{port}-cmd:socat - TCP:10.0.2.2:{port}"
-    sp.run(["systemd-run", "--collect", "--unit=accept-guest", "--uid=poa-kiosk-qa",
+    network_path = []
+    if os.stat("/proc/self/ns/net").st_ino != os.stat("/proc/1/ns/net").st_ino:
+        network_path = ["-p", f"NetworkNamespacePath=/proc/{os.getpid()}/ns/net"]
+    sp.run(["systemd-run", "--collect", "--unit=accept-guest", "--uid="+user.pw_name,
+            "--service-type=exec", *network_path,
             "-p", "NoNewPrivileges=yes", "-E", "DISPLAY=:175", "-E", "XAUTHORITY="+os.environ["XAUTHORITY"],
             "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults", "-machine","q35,accel=tcg",
             "-m","3072","-smp","2","-display","gtk","-device","virtio-vga","-netdev",network,

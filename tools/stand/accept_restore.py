@@ -96,10 +96,11 @@ def perform():
         pass
     else:
         raise AssertionError("Старое поколение доступно")
-    for file in ("lab/server.key", "service/vpn.json", "exchange/config.json"):
+    for file in ("lab/server.key", "exchange/config.json"):
         assert Path(file).is_file()
-    ledger.resume(restored.database,trusted,operator)
+    ledger.resume(restored.database, trusted, operator, state_dir=ROOT / "service")
     with restored.tx() as db:
+        assert db.execute("SELECT 1 FROM service_settings WHERE name='vpn'").fetchone()
         recovered = report(db)
         assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
         assert db.execute("SELECT last_step FROM access WHERE media_id=?", (cfg["media"],)).fetchone()[0] == current

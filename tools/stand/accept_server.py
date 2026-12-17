@@ -24,6 +24,15 @@ def clock():
     return time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
+class MeasuredRegistry(srv.Database):
+    def put(self, media_id, owner, state, *args, **kwargs):
+        start = clock()
+        result = super().put(media_id, owner, state, *args, **kwargs)
+        if state == "revoked" and result in (201, 204):
+            print("commit identity", start, clock(), flush=True)
+        return result
+
+
 class MeasuredStore(srv.Store):
     """Отмечаем обе границы COMMIT, не журналируя тело запроса."""
     @contextmanager
@@ -85,7 +94,7 @@ def run():
         def log_message(self, fmt, *args):
             print("%.6f" % time.clock_gettime(time.CLOCK_BOOTTIME), fmt % args, flush=True)
 
-    Handler.db, Handler.store = srv.Database(db, history=history), store
+    Handler.db, Handler.store = MeasuredRegistry(db, history=history), store
     Handler.admins = {key_id: key}
     Handler.admins_dir = STATE / "admins"
     Handler.state_dir = STATE

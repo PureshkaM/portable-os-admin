@@ -52,11 +52,13 @@ def issue():
     api.issue_identity(record.media_id, "demo-qa", record.device_public_key_b64, record.assignment_public_key_b64)
     record.employee_id = "demo-qa"
     ContainerManager().save(container)
-    session.close()
     print("Подтверждена выдача с новой идентичностью", flush=True)
     sp.run(["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(image), "usb.qcow2"], check=True)
     sp.run(["qemu-img", "check", "usb.qcow2"], check=True)
     sp.run(["qemu-img", "compare", "-f", "raw", "-F", "qcow2", str(image), "usb.qcow2"], check=True)
+    from approved_guest import seal
+    seal(container, record, Path("usb.qcow2"))
+    session.close()
 
 
 if __name__ == "__main__":

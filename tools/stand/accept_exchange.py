@@ -89,9 +89,23 @@ def register(separate=False):
     (DATA / "assignment.pem").write_text(private)
     revocation_client.publish_state(URL, seed, media, "ok", 1, device_public_key_b64=public,
                                     assignment_public_key_b64=recipient)
-    admin = access_client.AccessClient(URL, seed)
+    # Клиент измерений имитирует уже проверенный выпуск выделенного стенда.
+    # Сквозная запись и фактическая выдача проверяются accept_issue.py.
+    from types import SimpleNamespace
+    from portable_os_admin.install import distribution
+    release = ROOT / "release"
+    meta = distribution.read_metadata(str(release))
+    verdict = distribution.verify_distribution(str(release), owner.admin_secret, expected=meta)
+    raw = (release / distribution.RELEASE_NAME).read_bytes()
+    if (verdict.status != distribution.SIGNED_BY_THIS_CONTAINER
+            or distribution.sha256_of(release / distribution.RELEASE_NAME) != meta.release_sha256):
+        raise RuntimeError("Нужен подтверждённый выпуск стенда")
+    admin = access_client.AccessClient(URL, seed, records={media: SimpleNamespace(
+        release_proof=json.loads(raw), revocation_counter=1, employee_id="",
+        device_public_key_b64=public, assignment_public_key_b64=recipient)})
     employee = "qa-independent" if separate else "employee-qa"
     admin.issue_identity(media, employee, public, recipient)
+    admin.records[media].employee_id = employee
     admin.allow_vm("root", True)
     admin.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
     cert = x509.load_pem_x509_certificate(Path("/etc/xrdp/cert.pem").read_bytes())
