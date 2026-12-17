@@ -1288,3 +1288,21 @@ def test_restored_database_never_renews_a_pre_failure_vpn_certificate(server, de
     with result.tx() as db:
         assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
         assert db.execute("SELECT revoked_at FROM certs").fetchone()[0] is not None
+
+
+def test_without_acceptable_fallback_old_slot_cannot_login_or_renew(server, device):
+    configure_workplaces(server)
+    params, _ = device.choose(device.login()["grant"])
+    assert server.admin_cmd("distribution", id="mandatory", family="redos", arch="x86_64", layout=3,
+                            min_serial=12)[0] == 200
+    assert server.admin_cmd("assign", group="root", distribution="mandatory")[0] == 200
+    assert device.post("/v3/session/renew", {**params, "nonce": secrets.token_hex(16)})[0] == 426
+    status, reply = device.session(serial=1)
+    assert status == 426 and reply["release"] is None
+    data = b"obsolete"
+    assert server.upload_release_file("mandatory", 11, "release.json", data)[0] == 200
+    assert server.admin_cmd("release", distribution="mandatory", serial=11,
+                            files={"release.json": hashlib.sha256(data).hexdigest()})[0] == 200
+    status, reply = device.session(serial=11)
+    assert status == 426 and reply["release"] is None
+    assert device.session(serial=12)[0] == 200

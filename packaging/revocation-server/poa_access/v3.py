@@ -292,8 +292,10 @@ def _release_info(db, record) -> tuple[dict | None, int]:
     if dist is None:
         return None, 0
     latest = Store.latest_release(db, distribution)
-    if latest is None:
-        return None, 0
+    if latest is None or latest["serial"] < dist["min_serial"]:
+        # Отсутствие подходящего файла для скачивания не снимает запрет
+        # на работу версии ниже утверждённого минимума.
+        return None, dist["min_serial"]
     info = {"distribution": distribution, "serial": latest["serial"],
             "min_serial": dist["min_serial"],
             "url": f"/v3/release/{distribution}/{latest['serial']}/",
@@ -345,7 +347,7 @@ def session(h) -> None:
 
         release, min_serial = _release_info(db, record)
         serial = status.get("serial")
-        if release and min_serial and (not isinstance(serial, int) or serial < min_serial):
+        if min_serial and (type(serial) is not int or serial < min_serial):
             _record_step(h, "denied_update_required", media, serial=serial if type(serial) is int else None, min_serial=min_serial)
             raise Refused(426, {"error": "update_required", "release": release})
 
@@ -556,8 +558,8 @@ def _selection(h, action):
         status = json.loads(state["status"])
         if status.get("virt") not in ("none", "", None) and not Store.effective(db, record["group_id"], "allow_vm"):
             _end_mfa(h, db, media, 403, "virtualization")
-        release, minimum = _release_info(db, record)
-        if release and minimum and (type(status.get("serial")) is not int or status["serial"] < minimum):
+        _, minimum = _release_info(db, record)
+        if minimum and (type(status.get("serial")) is not int or status["serial"] < minimum):
             _end_mfa(h, db, media, 426, "update_required")
 
         settings = _vpn_settings(db)
