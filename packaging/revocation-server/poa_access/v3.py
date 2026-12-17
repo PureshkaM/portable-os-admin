@@ -662,9 +662,20 @@ def current_catalog(h):
     _selection(h, "catalog")
 
 
+def _event_content(h, media, item):
+    params = event_fields.safe_fields(item.get("p"))
+    params.pop("employee", None)
+    if h.employee != media:
+        params["employee"] = h.employee
+    when = item.get("t")
+    return (item["code"], when if type(when) is int and 0 <= when < 2**63 else None,
+            event_fields.verified_boot(item.get("boot")), json.dumps(params, ensure_ascii=False, sort_keys=True))
+
+
 def events(h) -> None:
     try:
         media, nonce_value, obj = authenticate(h, "/v3/events", limit=EVENTS_LIMIT)
+        challenge = _challenge(obj) if "nonce" in obj else None
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
         return
@@ -675,6 +686,19 @@ def events(h) -> None:
         access = Store.access(db, media)
         acked = access["events_acked"] or 0
         now = int(time.time())
+        if challenge:
+            previous = 0
+            for event in batch:
+                if (not isinstance(event, dict) or type(event.get("seq")) is not int
+                        or not previous < event["seq"] < 2**63 or not isinstance(event.get("code"), str)
+                        or not re.fullmatch(r"[A-Z][0-9]{2}", event["code"])):
+                    raise Refused(400, {"error": "bad_events"})
+                previous = event["seq"]
+                if previous <= acked:
+                    stored = db.execute("SELECT code,t,boot,params FROM device_events"
+                                        " WHERE media_id=? AND seq=?", (media, previous)).fetchone()
+                    if not stored or tuple(stored[k] for k in ("code", "t", "boot", "params")) != _event_content(h, media, event):
+                        raise Refused(409, {"error": "event_conflict"})
         good = []
         for item in batch:
             if not isinstance(item, dict):
@@ -690,18 +714,15 @@ def events(h) -> None:
                 continue
             if item["seq"] > acked + 1:
                 Store.log(db, "events_gap", media, first=acked + 1, last=item["seq"] - 1)
-            params = event_fields.safe_fields(item.get("p"))
-            params.pop("employee", None)
-            if h.employee != media:
-                params["employee"] = h.employee
             db.execute("INSERT INTO device_events (media_id, seq, code, t, boot, params,"
-                       " received) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-                       (media, item["seq"], item["code"],
-                        item.get("t") if type(item.get("t")) is int and 0 <= item["t"] < 2**63 else None,
-                        event_fields.verified_boot(item.get("boot")),
-                        json.dumps(params, ensure_ascii=False, sort_keys=True)[:4096], now))
+                       " received) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (media, item["seq"], *_event_content(h, media, item), now))
             acked = item["seq"]
         db.execute("UPDATE access SET events_acked = ? WHERE media_id = ?", (acked, media))
+        if challenge:
+            return 200, signed_grant(h, dict(purpose="events", nonce=challenge, media=media,
+                                              digest=hashlib.sha256(canon.canonical(batch)).hexdigest(),
+                                              acked=acked))
         return 200, {"acked": acked}
 
     run_step(h, step)

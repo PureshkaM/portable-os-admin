@@ -618,3 +618,19 @@ def test_approved_inputs_required_for_new_issue_publication_and_update(world, tm
         client.authorize_update("d1", 5, digest)
     with pytest.raises(AccessServerError, match="не утверждён"):
         issue()
+
+
+def test_event_receipt_requires_same_media_batch_and_nonce(world, monkeypatch):
+    server, client, _state = world
+    events = [dict(seq=1, t=1, code="E07", p={"count": 1})]
+    assert client.send_events(1, events) == 1
+    assert client.send_events(1, events) == 1
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT COUNT(*) FROM device_events").fetchone()[0] == 1
+    with pytest.raises(rt.AccessError, match="event_conflict"):
+        client.send_events(1, [{**events[0], "code": "W01"}])
+    old = client._signed_post("/v3/events", dict(nonce="a"*32, events=events))
+    for answer in (old, {"acked": 1}):
+        monkeypatch.setattr(client, "_signed_post", lambda *_: answer)
+        with pytest.raises(rt.AccessError):
+            client.send_events(1, events)

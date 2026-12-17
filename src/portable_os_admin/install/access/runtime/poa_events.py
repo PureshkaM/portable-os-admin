@@ -107,13 +107,16 @@ class Queue:
         fcntl.flock(handle, fcntl.LOCK_EX)
         return handle
 
-    def _next_seq(self) -> int:
+    def _next_seq(self, floor=0) -> int:
         path = os.path.join(self.directory, SEQ)
         try:
             with open(path, encoding="ascii") as handle:
                 value = int(handle.read().strip()) + 1
         except FileNotFoundError:
-            value = max((row["seq"] for row in self._read()), default=0) + 1
+            value = max((row["seq"] for row in self._scan()[0]), default=0) + 1
+        value = max(floor + 1, value)
+        if not 0 < value < 2**63:
+            raise ValueError("Недопустимый номер события")
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="ascii") as handle:
             handle.write(str(value))
@@ -133,8 +136,14 @@ class Queue:
             seq = self._next_seq()
             record = {"seq": seq, "code": code, "t": int(time.time()), "boot": _boot_id(),
                       "p": safe_fields(params)}
-            with open(self.path, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+            with open(self.path, "ab+") as handle:
+                # После внезапного обрыва оборванная строка не поглощает
+                # первую исправную запись следующей загрузки.
+                if size:
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        handle.write(b"\n")
+                handle.write((json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode())
                 handle.flush()
                 os.fsync(handle.fileno())
             return seq
@@ -163,11 +172,53 @@ class Queue:
         with self._locked():
             return self._read()
 
-    def _read(self) -> list[dict]:
+    def _scan(self):
+        rows, damaged = [], 0
         if not os.path.exists(self.path):
-            return []
-        with open(self.path, encoding="utf-8") as handle:
-            return [json.loads(line) for line in handle if line.strip()]
+            return rows, damaged
+        with open(self.path, "rb") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    if len(line) > 8192:
+                        raise ValueError
+                    row = json.loads(line.decode("utf-8"))
+                    if (not isinstance(row, dict) or type(row.get("seq")) is not int
+                            or not 0 < row["seq"] < 2**63 or rows and row["seq"] <= rows[-1]["seq"]
+                            or not isinstance(row.get("code"), str)
+                            or not re.fullmatch(r"[A-Z][0-9]{2}", row["code"])
+                            or type(row.get("t")) is not int or not 0 <= row["t"] < 2**63):
+                        raise ValueError
+                    rows.append(dict(seq=row["seq"], code=row["code"], t=row["t"],
+                                     boot=verified_boot(row.get("boot")), p=safe_fields(row.get("p"))))
+                except (ValueError, RecursionError):
+                    damaged += 1
+        return rows, damaged
+
+    def _replace(self, rows):
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            for event in rows:
+                handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, self.path)
+        directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+    def _read(self) -> list[dict]:
+        rows, damaged = self._scan()
+        if damaged:
+            # При невозможности записи оставляем исходную очередь на месте.
+            rows.append(dict(seq=self._next_seq(rows[-1]["seq"] if rows else 0),
+                             code="E07", t=int(time.time()), boot=verified_boot(_boot_id()),
+                             p={"count": damaged}))
+            self._replace(rows)
+        return rows
 
     def ack(self, acked: int) -> None:
         """Удаляет подтверждённое сервером (seq <= acked). Остальное не трогается."""
@@ -177,13 +228,7 @@ class Queue:
             if omitted:
                 keep.append({"seq": self._next_seq(), "code": "E03", "t": int(time.time()),
                              "boot": _boot_id(), "p": {"count": omitted}})
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as handle:
-                for event in keep:
-                    handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(tmp, self.path)
+            self._replace(keep)
             if omitted:
                 os.unlink(os.path.join(self.directory, "overflow"))
 

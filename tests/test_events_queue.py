@@ -57,3 +57,37 @@ def test_overflow_is_bounded_and_reported_once_after_ack(tmp_path, monkeypatch):
     assert alert["code"] == "E03" and alert["p"]["count"] == 20
     q.ack(alert["seq"])
     assert not q.pending()
+
+
+def test_corrupt_rows_cannot_hold_up_valid_events_or_disclose_their_contents(tmp_path):
+    queue = events.Queue(str(tmp_path))
+    queue.append("W01", {"resource": "office"})
+    with open(queue.path, "ab") as stream:
+        stream.write(b'{"password":"SECRET"\xff\n[]\n{"seq":2,"code":"oops"}')
+    queue.append("W02", {"resource": "office"})
+    records = queue.pending()
+    assert [r["code"] for r in records] == ["W01", "W02", "E07"]
+    assert records[-1]["p"] == {"count": 3}
+    assert "SECRET" not in repr(records)
+    assert queue.pending() == records
+    queue.ack(records[0]["seq"])
+    assert queue.pending() == records[1:]
+    queue.ack(records[-1]["seq"])
+    assert queue.pending() == []
+
+
+def test_disk_failure_during_repair_keeps_original_for_next_attempt(tmp_path, monkeypatch):
+    import pytest
+    q = events.Queue(str(tmp_path))
+    q.append("W01")
+    with open(q.path, "ab") as stream:
+        stream.write(b"broken\n")
+    original = pathlib.Path(q.path).read_bytes()
+    with monkeypatch.context() as patch:
+        def full(_rows):
+            raise OSError("no space")
+        patch.setattr(q, "_replace", full)
+        with pytest.raises(OSError):
+            q.pending()
+    assert pathlib.Path(q.path).read_bytes() == original
+    assert [r["code"] for r in q.pending()] == ["W01", "E07"]

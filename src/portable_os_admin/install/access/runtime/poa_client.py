@@ -477,4 +477,11 @@ class Client:
         return self._work_request("catalog", {"session": session})
 
     def send_events(self, catalog: int, events: list[dict]) -> int:
-        return self._signed_post("/v3/events", {"catalog": catalog, "events": events})["acked"]
+        challenge = secrets.token_hex(16)
+        grant = self._verified_grant(self._signed_post("/v3/events", dict(
+            catalog=catalog, events=events, nonce=challenge)))
+        if (grant.get("purpose") != "events" or grant.get("media") != self.media
+                or grant.get("nonce") != challenge or type(grant.get("acked")) is not int
+                or grant.get("digest") != hashlib.sha256(canonical(events)).hexdigest()):
+            raise AccessError(0, "grant_binding")
+        return grant["acked"]
