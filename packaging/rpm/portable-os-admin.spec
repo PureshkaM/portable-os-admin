@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-13
+- Add optional Rutoken login, Flash deployment and local PIN maintenance.
+
 * Mon Dec 14 2026 Project maintainers <maintainers@localhost> - 1.2.0-12
 - Mark confirmed logout as success and refresh the pending action on the next login.
 

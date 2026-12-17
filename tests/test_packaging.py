@@ -141,3 +141,13 @@ def test_the_tests_run_against_the_repository_and_not_a_stray_copy():
     assert module.parent.parent == root / "src", (
         f"тесты импортируют {module}, а не код репозитория из {root / 'src'}"
     )
+
+
+def test_debian_and_redos_start_the_same_gtk_application():
+    rules = _read("packaging/debian/rules")
+    control = _read("packaging/debian/control")
+    assert "#!/usr/bin/python3 -I" in rules
+    assert "dh_python3 --no-shebang-rewrite" in rules
+    assert "from portable_os_admin.gui.gtk3 import run" in rules
+    assert "python3-gi" in control and "gir1.2-gtk-3.0" in control
+    assert "python3-tk" not in control
