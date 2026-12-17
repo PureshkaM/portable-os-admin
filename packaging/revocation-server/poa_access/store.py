@@ -26,6 +26,7 @@ SCHEMA = (
 TABLES = authority.SCHEMA + (
     "CREATE TABLE IF NOT EXISTS history_anchor (id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,"
     " serial INTEGER NOT NULL,digest TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS service_settings (name TEXT PRIMARY KEY, document TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS release_keys (signer TEXT, key_id TEXT, PRIMARY KEY(signer,key_id))",
     "CREATE TABLE IF NOT EXISTS retired_signers (signer TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS decision_holds (employee TEXT,resource TEXT, PRIMARY KEY(employee,resource))",

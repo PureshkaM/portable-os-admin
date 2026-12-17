@@ -69,6 +69,9 @@ def verified(files, expected_head, key, trusted):
         sealed = canon.unb64(record["sealed"])
         trusted[record["actor"]].verify(canon.unb64(record["signature"]), CONTEXT + sealed)
         data = json.loads(AESGCM(key).decrypt(sealed[:12], sealed[12:], CONTEXT), object_hook=_decode)
+        # В старых копиях настройки находились вне БД. До повторного
+        # утверждения не подставляем файлы с восстанавливаемого узла.
+        data["tables"].setdefault("service_settings", [])
         if data["previous"] != digest or set(data["tables"]) != set(TABLES) - VOLATILE:
             raise ValueError("Разрыв истории или несовместимая схема")
         digest = hashlib.sha256(raw).hexdigest()

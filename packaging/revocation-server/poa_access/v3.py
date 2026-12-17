@@ -22,6 +22,7 @@ import pathlib
 import re
 import secrets
 import time
+import tempfile
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
@@ -388,12 +389,19 @@ def _targets(db, media: str) -> list[dict]:
     return [json.loads(r["spec"]) for r in rows]
 
 
-def _vpn_settings(h) -> dict:
-    path = h.state_dir / "vpn.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+def _setting(db, name):
+    row = db.execute("SELECT document FROM service_settings WHERE name=?", (name,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def _save_setting(db, name, document):
+    db.execute("INSERT INTO service_settings(name,document) VALUES (?,?)"
+               " ON CONFLICT(name) DO UPDATE SET document=excluded.document",
+               (name, canon.canonical(document).decode("utf-8")))
+
+
+def _vpn_settings(db) -> dict:
+    return _setting(db, "vpn")
 
 
 def _work_catalog(h, db, media, settings):
@@ -478,7 +486,7 @@ def confirm(h) -> None:
                 or pending["session_id"] or pending["media_counter"] != record["counter"] \
                 or pending["mfa_until"] <= time.time():
             raise Refused(403, FORBIDDEN)
-        targets, _, bundle = _work_catalog(h, db, media, _vpn_settings(h))
+        targets, _, bundle = _work_catalog(h, db, media, _vpn_settings(db))
         if not access["activated"]:
             code_hash = _pending(db, media)
             Store.log(db, "factor_confirmed", media, employee=h.employee)
@@ -551,7 +559,7 @@ def _selection(h, action):
         if release and minimum and (type(status.get("serial")) is not int or status["serial"] < minimum):
             _end_mfa(db, media, 426, "update_required")
 
-        settings = _vpn_settings(h)
+        settings = _vpn_settings(db)
         entries, profiles, bundle = _work_catalog(h, db, media, settings)
         by_id = {entry["id"]: entry for entry in entries}
         active = by_id.get(state["target_id"])
@@ -722,11 +730,12 @@ def crl(h) -> None:
 
 
 def descriptor(h) -> None:
-    path = h.state_dir / "descriptor.json"
-    if not path.is_file():
+    with h.store.tx() as db:
+        document = _setting(db, "descriptor")
+    if not document:
         h.send_error(404, "no descriptor")
         return
-    h._send(200, path.read_bytes(), content_type="application/json", no_store=True)
+    h._send(200, canon.canonical(document), content_type="application/json", no_store=True)
 
 
 def release_file(h, rest: str) -> None:
@@ -1184,14 +1193,11 @@ def _cmd_vpn(h, db, obj):
     name = obj.get("gateway_name", "")
     if not isinstance(name, str) or (name and not _valid_host(name)):
         raise Refused(400, {"error": "bad_vpn"})
-    previous = _vpn_settings(h)
+    previous = _vpn_settings(db)
     if previous.get("remotes") == clean and previous.get("gateway_name") == name:
         return {}
     settings = {"remotes": clean, "gateway_name": name, "version": secrets.token_hex(16)}
-    tmp = h.state_dir / "vpn.json.tmp"
-    tmp.write_text(json.dumps(settings, ensure_ascii=False),
-                   encoding="utf-8")
-    os.replace(tmp, h.state_dir / "vpn.json")
+    _save_setting(db, "vpn", settings)
     return {}
 
 
@@ -1214,10 +1220,14 @@ def _cmd_descriptor(h, db, obj):
     document = obj.get("document")
     if not isinstance(document, dict) or not isinstance(document.get("descriptor"), dict):
         raise Refused(400, {"error": "bad_descriptor"})
-    tmp = h.state_dir / "descriptor.json.tmp"
-    tmp.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, h.state_dir / "descriptor.json")
-    return {"serial": document["descriptor"].get("serial")}
+    serial = document["descriptor"].get("serial")
+    if type(serial) is not int or not 0 < serial < 2**63:
+        raise Refused(400, {"error": "bad_descriptor"})
+    current = _setting(db, "descriptor")
+    if current and current["descriptor"]["serial"] >= serial and current != document:
+        raise Refused(409, {"error": "stale_serial"})
+    _save_setting(db, "descriptor", document)
+    return {"serial": serial}
 
 
 def _cmd_vault(h, db, obj):
@@ -1627,8 +1637,8 @@ def admin_upload(h, rest: str) -> None:
     Счётчик не нужен: содержимое адресовано хешем, повтор кладёт то же самое.
     """
     parts = rest.split("/")
-    if len(parts) != 3 or not NAME_RE.match(parts[0]) or not parts[1].isdigit() \
-            or not NAME_RE.match(parts[2]):
+    if (len(parts) != 3 or not NAME_RE.fullmatch(parts[0])
+            or not re.fullmatch(r"[1-9][0-9]{0,17}", parts[1]) or not NAME_RE.fullmatch(parts[2])):
         send_json(h, 400, {"error": "bad_path"})
         return
     raw_len = (h.headers.get("Content-Length") or "").strip()
@@ -1653,25 +1663,42 @@ def admin_upload(h, rest: str) -> None:
         return
     directory = h.state_dir / "releases" / parts[0] / parts[1]
     directory.mkdir(parents=True, exist_ok=True)
-    tmp = directory / f".{parts[2]}.part"
-    hasher = hashlib.sha256()
-    remaining = size
-    with tmp.open("wb") as out:
-        while remaining:
-            chunk = h.rfile.read(min(1 << 20, remaining))
-            if not chunk:
-                break
-            hasher.update(chunk)
-            out.write(chunk)
-            remaining -= len(chunk)
-    if remaining or hasher.hexdigest() != digest:
-        tmp.unlink(missing_ok=True)
-        send_json(h, 409, {"error": "digest_mismatch"})
+    # Отдельный файл на каждый запрос. Две одновременные передачи
+    # не могут дописать чужой уже проверенный файл через открытый дескриптор.
+    handle = tempfile.NamedTemporaryFile(dir=directory, delete=False)
+    tmp = pathlib.Path(handle.name)
+    try:
+        hasher = hashlib.sha256()
+        remaining = size
+        with handle as out:
+            while remaining:
+                chunk = h.rfile.read(min(1 << 20, remaining))
+                if not chunk:
+                    break
+                hasher.update(chunk)
+                out.write(chunk)
+                remaining -= len(chunk)
+            out.flush()
+            os.fsync(out.fileno())
+        if remaining or hasher.hexdigest() != digest:
+            raise Refused(409, {"error": "digest_mismatch"})
+        with h.store.tx() as db:
+            if not authority.allows(db, key_id, "upload"):
+                raise Refused(403, FORBIDDEN)
+            _require_portable_distribution(db, parts[0])
+            published = db.execute("SELECT files FROM releases WHERE distribution=? AND serial=?",
+                                   (parts[0], int(parts[1]))).fetchone()
+            if published and json.loads(published[0]).get(parts[2]) != digest:
+                raise Refused(409, {"error": "published_release"})
+            os.replace(tmp, directory / parts[2])
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    except Refused as refusal:
+        send_json(h, refusal.code, refusal.body)
         return
-    with h.store.tx() as db:
-        if not authority.allows(db, key_id, "upload"):
-            tmp.unlink(missing_ok=True)
-            send_json(h, 403, FORBIDDEN)
-            return
-        os.replace(tmp, directory / parts[2])
+    finally:
+        tmp.unlink(missing_ok=True)
     send_json(h, 200, {"ok": True})

@@ -26,9 +26,19 @@ def _hash(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _state_digest(tables):
+    # Совместимость с подтверждёнными до миграции снимками без настроек.
+    if tables.get("service_settings") == []:
+        tables = {k: v for k, v in tables.items() if k != "service_settings"}
+    return _hash(_json(tables))
+
+
 def _snapshot(db):
     result = {}
     for table in sorted(TRACKED):
+        if table == "service_settings" and not db.columns(table):
+            result[table] = []
+            continue
         order = f" ORDER BY {db.rowid}" if table == "device_events" else ""
         rows = [dict(r) for r in db.execute(f"SELECT * FROM {table}" + order)]
         if not order:
@@ -111,7 +121,7 @@ class History:
         digest = self._write(self._entry(number), b"delta", record)
         from . import authority
         operators = [r["key_id"] for r in current["permissions"] if authority.allows(db, r["key_id"], "restore")]
-        values = dict(digest=digest, epoch=epoch, serial=number, state=_hash(_json(current)),
+        values = dict(digest=digest, epoch=epoch, serial=number, state=_state_digest(current),
                       base=prev["base"], operators=operators)
         self._write(self.pending, b"head", values)
         db.execute("INSERT INTO history_anchor VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET"
@@ -147,7 +157,7 @@ class History:
                 if not marker or any(marker[k] != head[k] for k in ("epoch", "serial", "digest")):
                     raise HistoryError("Копия устарела или узел выведен из обслуживания")
                 old = _snapshot(db)
-                if _hash(_json(old)) != head["state"]:
+                if _state_digest(old) != head["state"]:
                     raise HistoryError("Реестр или журнал изменены вне службы")
                 yield db
                 current = _snapshot(db)
@@ -181,7 +191,7 @@ class History:
                     raise HistoryError("Нарушена последовательность изменений")
                 data.update(record["changes"])
                 previous = digest
-            if previous != expected or _hash(_json(data)) != head["state"]:
+            if previous != expected or _state_digest(data) != head["state"]:
                 raise HistoryError("Не совпадает итог сверки")
             tables = {k:v for k,v in data.items() if k != "employee_sessions"}
             store = checkpoint.materialize(tables, expected, trusted, signer, empty_database)
@@ -206,7 +216,7 @@ class History:
             with database._transaction() as db:
                 row = db.execute("SELECT * FROM history_anchor WHERE id=1").fetchone()
                 if (not row or row["digest"] != head["digest"] or (self.path/"paused").read_text() != head["digest"]
-                        or _hash(_json(_snapshot(db))) != head["state"] or not authority.allows(db,actor,"restore")):
+                        or _state_digest(_snapshot(db)) != head["state"] or not authority.allows(db,actor,"restore")):
                     raise HistoryError("Нет проверенного восстановления")
                 old = _snapshot(db)
                 Store.log(db, "service_resumed", admin=actor)

@@ -1170,3 +1170,42 @@ def test_rejected_log_insert_cannot_undo_block_or_logout(server, device, monkeyp
     with server.handler.store.tx() as db:
         assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
         assert not db.execute("SELECT 1 FROM certs WHERE revoked_at IS NULL").fetchone()
+
+
+def test_published_release_cannot_be_overwritten_by_upload(server):
+    data = b"published"
+    assert server.admin_cmd("distribution", id="d1", family="redos", arch="x86_64", layout=3)[0] == 200
+    assert server.upload_release_file("d1", 1, "release.json", data)[0] == 200
+    assert server.admin_cmd("release", distribution="d1", serial=1,
+                            files={"release.json": hashlib.sha256(data).hexdigest()})[0] == 200
+    assert server.upload_release_file("d1", 1, "release.json", b"different")[0] == 409
+    assert server.upload_release_file("d1", 1, "extra", b"different")[0] == 409
+    assert server.upload_release_file("d1", 1, "release.json", data)[0] == 200
+    assert server.request("GET", "/v3/release/d1/1/release.json")[:2] == (200, data)
+
+
+def test_descriptor_and_vpn_survive_restore_but_not_aborted_command(server, monkeypatch, tmp_path):
+    from poa_access.checkpoint import checkpoint, restore
+
+    doc = {"descriptor": {"serial": 12}}
+    assert server.admin_cmd("descriptor", document=doc)[0] == 200
+    operation = v3.COMMANDS["descriptor"]
+    def abort(*args):
+        operation(*args)
+        raise v3.Refused(409, {"error": "failed"})
+    with monkeypatch.context() as patch:
+        patch.setitem(v3.COMMANDS, "descriptor", abort)
+        assert server.admin_cmd("descriptor", document={"descriptor": {"serial": 13}})[0] == 409
+    assert json.loads(server.request("GET", "/v3/descriptor")[1]) == doc
+    assert server.admin_cmd("descriptor", document={"descriptor": {"serial": 10}})[0] == 409
+    remotes = [dict(host="vpn.example.org", port=1194, proto="udp")]
+    assert server.admin_cmd("vpn", remotes=remotes)[0] == 200
+    backup, key = tmp_path/"settings.backup", secrets.token_bytes(32)
+    head = checkpoint(server.handler.store, server.admin, key, backup)
+    restored = restore([backup], head, key, server.handler.admins, server.admin, tmp_path/"settings.sqlite")
+    monkeypatch.setattr(server.handler, "store", restored)
+    (tmp_path/"descriptor.json").write_text("{}")
+    (tmp_path/"vpn.json").write_text("{}")
+    assert json.loads(server.request("GET", "/v3/descriptor")[1]) == doc
+    with restored.tx() as db:
+        assert v3._vpn_settings(db)["remotes"] == remotes
