@@ -1,4 +1,4 @@
-"""Вкладка «Доступ» окна свойств носителя (LIVE-2.0, этап Э7).
+"""Вкладки «Доступ» и «Выдача» окна свойств носителя (LIVE-2.0, этап Э7).
 
 Что администратор делает с доступом одного носителя на сервере:
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 from secrets import token_hex
 
 from ..ui import tk
-from ..ui import filedialog, ttk, messagebox
+from ..ui import filedialog, ttk, messagebox, using_gtk
 
 from ...admin import access_actions
 from .. import theme
@@ -25,7 +25,7 @@ from ...install.access.runtime.poa_assignment import (
     DIRECT, EXTERNAL_OPENVPN, PUBLIC_RUDESKTOP, ID, AssignmentError, rudesktop_server,
 )
 
-LEGACY_LABEL = "Ранее настроенный VPN"
+LEGACY_LABEL = "VPN системы"
 ROUTES = {None: LEGACY_LABEL, EXTERNAL_OPENVPN: "OpenVPN организации", DIRECT: "Без VPN"}
 TYPES = ("rdp", "vnc", "rudesktop")
 CLIENT_NAMES = {"rdp": "RDP", "vnc": "VNC", "rudesktop": "RuDesktop"}
@@ -52,16 +52,20 @@ class AccessTab:
                       style="Card.TLabel").pack(anchor="w")
             return
 
-        activation = ttk.LabelFrame(page, text="Активация", padding=theme.SPACE_SM)
+        issue = window.tab("Выдача")
+        activation = ttk.LabelFrame(issue, text="Сотрудник и активация", padding=theme.SPACE_MD)
         activation.pack(fill="x")
         row = ttk.Frame(activation)
         row.pack(fill="x")
         ttk.Label(row, text="ID сотрудника").pack(side="left")
         self.employee = tk.StringVar(value=window.record.employee_id)
         ttk.Entry(row, textvariable=self.employee, width=18).pack(side="left", padx=6)
-        ttk.Button(row, text="Подтвердить выдачу", command=self._bind).pack(side="left")
+        ttk.Button(row, text="Подтвердить выдачу", command=self._bind,
+                   style="Accent.TButton").pack(side="left")
+        row = ttk.Frame(activation)
+        row.pack(fill="x", pady=(theme.SPACE_MD, 0))
         ttk.Button(row, text="Код активации", command=self._issue).pack(side="left")
-        ttk.Button(row, text="Сбросить MFA", command=lambda: self._issue(True)).pack(side="left")
+        ttk.Button(row, text="Сбросить MFA", command=lambda: self._issue(True)).pack(side="right")
         self.code_var = tk.StringVar()
         ttk.Entry(activation, textvariable=self.code_var, state="readonly", width=16,
                   font=theme.FONT_SECTION).pack(anchor="w", pady=(theme.SPACE_XS, 0))
@@ -69,35 +73,38 @@ class AccessTab:
                                 text="Одноразовый код передайте отдельно от носителя.")
         self.expiry.pack(anchor="w")
 
-        places = ttk.LabelFrame(page, text="Рабочие места", padding=theme.SPACE_SM)
+        places = ttk.LabelFrame(page, text="Рабочие места", padding=theme.SPACE_MD)
         places.pack(fill="both", expand=True, pady=(theme.SPACE_SM, 0))
+        if using_gtk():
+            # Две строки команд не должны заслонять выбранное рабочее место.
+            places.widget.set_size_request(-1, 230)
         self.tree, self.placeholder = data_table(places, COLUMNS, height=5,
                                                  empty_text="Рабочих мест нет.")
         row = ttk.Frame(places)
-        row.pack(fill="x", pady=(theme.SPACE_XS, 0))
+        row.pack(fill="x", pady=(theme.SPACE_MD, 0))
         ttk.Button(row, text="Добавить…", command=self._add).pack(side="left")
         ttk.Button(row, text="Изменить…", command=self._edit).pack(side="left", padx=theme.SPACE_XS)
         ttk.Button(row, text="Удалить", command=self._remove).pack(side="left")
-        ttk.Button(row, text="Сохранить на сервере", command=self._save).pack(side="right")
+        ttk.Button(row, text="Сохранить на сервере", command=self._save, style="Accent.TButton").pack(side="right")
 
-        row = ttk.Frame(places)
-        row.pack(fill="x", pady=theme.SPACE_XS)
+        row = ttk.LabelFrame(page, text="Права сотрудника", padding=theme.SPACE_MD)
+        row.pack(fill="x", pady=(theme.SPACE_MD, 0))
         ttk.Button(row, text="Оформить право", command=lambda: self._decision(True)).pack(side="left")
         ttk.Button(row, text="Сверить назначение", command=lambda: self._decision(None)).pack(
             side="left", padx=theme.SPACE_XS)
-        ttk.Button(row, text="Отозвать право", style="Danger.TButton", command=lambda: self._decision(False)).pack(side="left")
-        service = ttk.Frame(page)
-        service.pack(fill="x", pady=(theme.SPACE_SM, 0))
+        ttk.Button(row, text="Отозвать право", style="Danger.TButton", command=lambda: self._decision(False)).pack(side="right")
+        service = ttk.Frame(issue)
+        service.pack(fill="x", pady=(theme.SPACE_MD, 0))
         ttk.Label(service, text="Группа").pack(side="left")
         self.group_var = tk.StringVar()
         self.group_box = ttk.Combobox(service, textvariable=self.group_var, state="readonly", width=16)
         self.group_box.pack(side="left", padx=theme.SPACE_XS)
         ttk.Button(service, text="Сменить группу", command=self._move).pack(side="left")
-        ttk.Separator(service, orient="vertical").pack(side="left", fill="y", padx=theme.SPACE_SM)
-        ttk.Button(service, text="Снять блокировку", command=self._unblock).pack(side="left")
-        ttk.Button(service, text="События с сервера", command=self._load_events).pack(
-            side="left", padx=theme.SPACE_XS)
-        self.events = tk.Text(page, height=7, state="disabled")
+        ttk.Button(service, text="Снять блокировку", command=self._unblock).pack(side="right")
+        history = ttk.Frame(issue)
+        history.pack(fill="x", pady=(theme.SPACE_MD, theme.SPACE_SM))
+        ttk.Button(history, text="События с сервера", command=self._load_events).pack(side="left")
+        self.events = tk.Text(issue, height=5, state="disabled")
         self.events.pack(fill="both", expand=True, pady=(theme.SPACE_XS, 0))
         run_in_background(
             window, lambda: access_actions.get_targets(self.container, self.media_id) if window.record.employee_id else [],
@@ -281,7 +288,7 @@ class TargetDialog(tk.Toplevel):
         self.route = tk.StringVar(value=ROUTES[target.get("transport", default_route)])
         self.fields = {}
         self.peer_id = tk.StringVar(value=target.get("peer_id", ""))
-        form = ttk.Frame(self, padding=theme.SPACE_SM)
+        form = ttk.Frame(self, padding=theme.SPACE_MD)
         form.pack(fill="both", expand=True)
         ttk.Label(form, text="Имя рабочего места").grid(row=0, column=0, sticky="w")
         ttk.Entry(form, textvariable=self.vars["name"], width=48).grid(row=0, column=1, sticky="we")
@@ -338,7 +345,10 @@ class TargetDialog(tk.Toplevel):
         self.resource_id.grid(row=6, column=1, sticky="we")
         self.error = ttk.Label(form, foreground=theme.DANGER, wraplength=theme.TEXT_WRAP)
         self.error.grid(row=7, column=0, columnspan=2, sticky="w")
-        ttk.Button(form, text="Готово", command=self._ok).grid(row=8, column=1, sticky="e")
+        actions = ttk.Frame(form)
+        actions.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Button(actions, text="Отмена", command=self.destroy).pack(side="left")
+        ttk.Button(actions, text="Готово", command=self._ok, style="Accent.TButton").pack(side="right")
 
     def _select_client(self, _event=None):
         self.vars["type"].set(self.client_name.get().lower())

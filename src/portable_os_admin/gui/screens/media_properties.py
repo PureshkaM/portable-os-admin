@@ -85,7 +85,7 @@ class MediaPropertiesWindow(PropertiesWindow):
         # Шире и выше умолчания: во вкладке «Целостность» лежит список
         # расхождений, а в «Сведениях» -- дюжина строк. В окне поменьше
         # подвал с кнопкой «Закрыть» уходил за нижний край.
-        super().__init__(parent, f"Носитель: {title}", width=820, height=700)
+        super().__init__(parent, f"Носитель: {title}", width=936, height=700)
 
         if self.record is None:
             page = self.tab("Сведения")

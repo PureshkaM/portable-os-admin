@@ -16,10 +16,24 @@ def _parent_window(parent):
     return None
 
 
+def _space_actions(dialog, response):
+    button = dialog.get_widget_for_response(response)
+    button.set_margin_start(12)
+    area = button.get_parent()
+    area.set_border_width(12)
+
+
 def _message(title, message, kind, buttons, parent, default):
     window = _parent_window(parent)
     dialog = Gtk.MessageDialog(transient_for=window, modal=True, destroy_with_parent=True,
-                               message_type=kind, buttons=buttons, text=title)
+                               message_type=kind, buttons=Gtk.ButtonsType.NONE, text=title)
+    dialog.set_default_size(360, -1)
+    if buttons == Gtk.ButtonsType.YES_NO:
+        dialog.add_buttons("Нет", Gtk.ResponseType.NO, "Да", Gtk.ResponseType.YES)
+        _space_actions(dialog, Gtk.ResponseType.YES)
+    else:
+        dialog.add_button("Закрыть", Gtk.ResponseType.OK)
+        dialog.get_widget_for_response(Gtk.ResponseType.OK).get_parent().set_border_width(12)
     dialog.set_title(title)
     dialog.format_secondary_text(message)
     dialog.set_default_response(default)
@@ -58,6 +72,7 @@ def _choose(action, *, parent=None, title="", filetypes=(), initialdir=None, ini
     saving = action == Gtk.FileChooserAction.SAVE
     accept_label = "Сохранить" if saving else "Выбрать" if action == Gtk.FileChooserAction.SELECT_FOLDER else "Открыть"
     dialog.add_button(accept_label, Gtk.ResponseType.ACCEPT)
+    _space_actions(dialog, Gtk.ResponseType.ACCEPT)
     dialog.set_default_response(Gtk.ResponseType.ACCEPT)
     if initialdir:
         dialog.set_current_folder(os.fspath(initialdir))
@@ -111,11 +126,13 @@ def _ask(title, prompt, convert, parent, initialvalue):
     dialog = Gtk.Dialog(title=title, transient_for=_parent_window(parent),
                         modal=True, destroy_with_parent=True)
     dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
-    dialog.add_button("OK", Gtk.ResponseType.OK)
+    dialog.set_default_size(360, -1)
+    dialog.add_button("Готово", Gtk.ResponseType.OK)
+    _space_actions(dialog, Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
     content = dialog.get_content_area()
-    content.set_spacing(8)
-    content.set_border_width(12)
+    content.set_spacing(12)
+    content.set_border_width(16)
     label = Gtk.Label(label=prompt, xalign=0, wrap=True, max_width_chars=65)
     content.pack_start(label, False, False, 0)
     entry = Gtk.Entry(activates_default=True)

@@ -3426,3 +3426,37 @@ def test_removing_admin_chip_waits_for_release_cleanup(gui_app, monkeypatch):
     screen._running = False
     _pump(gui_app, lambda: gui_app._quit.called)
     gui_app.end_session.assert_called_once_with(force=True)
+
+
+@pytest.mark.skipif(not using_gtk(), reason="GTK geometry")
+def test_media_properties_fit_desktop_with_server(gui_app, tmp_path, monkeypatch):
+    from portable_os_admin.gui.screens.media_properties import MediaPropertiesWindow
+    from portable_os_admin.admin import access_actions, revocation_publish
+    _open_container(gui_app, tmp_path)
+    record = _issue_a_medium(gui_app)
+    gui_app.container.data.revocation_server_url = "https://192.0.2.21"
+    monkeypatch.setattr(access_actions, "overview", lambda c: {"groups": [], "media": []})
+    monkeypatch.setattr(revocation_publish, "query_record", lambda *args: None)
+    window = MediaPropertiesWindow(gui_app, gui_app, record.media_id)
+    try:
+        for i in range(len(window.notebook.tabs())):
+            window.notebook.select(i)
+            gui_app.update()
+            assert window.widget.get_size().height <= gui_app.widget.get_size().height
+    finally:
+        window.destroy()
+
+
+@pytest.mark.skipif(not using_gtk(), reason="GTK geometry")
+def test_horizontal_actions_keep_a_gap_without_doubling_padding(gui_app):
+    host = ttk.Frame(gui_app)
+    host.pack()
+    buttons = [ttk.Button(host, text=value) for value in ("Создать", "Изменить", "Удалить")]
+    for button in buttons:
+        button.pack(side="left")
+    gui_app.update()
+    assert [button.widget.get_margin_start() for button in buttons] == [0, 12, 12]
+    buttons[1].pack(side="left", padx=(24, 0))
+    gui_app.update()
+    assert buttons[1].widget.get_margin_start() == 24
+    host.destroy()

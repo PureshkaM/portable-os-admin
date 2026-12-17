@@ -535,12 +535,12 @@ class ScrollableArea(ttk.Frame):
     itself.
     """
 
-    def __init__(self, parent: tk.Widget, background: str = theme.SURFACE):
+    def __init__(self, parent: tk.Widget, background: str | None = None):
         super().__init__(parent, style="Card.TFrame")
         # The canvas draws its own background, and left at Tk's default grey it
         # showed as a rectangle behind the card the step is drawn on.
         self._canvas = tk.Canvas(
-            self, highlightthickness=0, borderwidth=0, background=background
+            self, highlightthickness=0, borderwidth=0, background=background or theme.SURFACE
         )
         self._scrollbar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
         self._canvas.configure(yscrollcommand=self._scrollbar.set)
@@ -1231,7 +1231,8 @@ class PropertiesWindow(tk.Toplevel):
         outer = ttk.Frame(self, style="Window.TFrame", padding=theme.SPACE_MD)
         outer.pack(fill="both", expand=True)
 
-        self.notebook = ttk.Notebook(outer)
+        from .ui import using_gtk
+        self.notebook = ttk.Notebook(outer, scroll_pages=True) if using_gtk() else ttk.Notebook(outer)
         self.notebook.pack(fill="both", expand=True)
 
         self.message_bar = MessageBar(outer)
@@ -1295,8 +1296,9 @@ def facts_table(parent: tk.Widget, rows: "tuple[tuple[str, str], ...]") -> ttk.F
         ttk.Label(grid, text=label, style="Muted.TLabel", width=FACT_LABEL_WIDTH).grid(
             row=row, column=0, sticky="nw", padx=(0, theme.SPACE_MD), pady=theme.SPACE_XS
         )
+        text = value or "—"
         ttk.Label(
-            grid, text=value or "—", style="Card.TLabel",
-            wraplength=420, justify="left",
+            grid, text=text, style="Card.TLabel",
+            wraplength=420 if len(str(text)) > 28 else 0, justify="left",
         ).grid(row=row, column=1, sticky="w", pady=theme.SPACE_XS)
     return grid

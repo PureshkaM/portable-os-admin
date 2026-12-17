@@ -51,8 +51,12 @@ def items(array) -> list:
 
 def ask_credentials(parent, user: str) -> tuple[str, str] | None:
     dialog = Gtk.Dialog(title="Вход", transient_for=parent, modal=True)
+    dialog.set_default_size(360, -1)
     dialog.add_buttons("Отмена", Gtk.ResponseType.CANCEL, "Войти", Gtk.ResponseType.OK)
     box = dialog.get_content_area()
+    box.set_border_width(16)
+    box.set_spacing(12)
+    dialog.get_widget_for_response(Gtk.ResponseType.OK).set_margin_start(10)
     login = Gtk.Entry(text=user)
     password = Gtk.Entry(visibility=False, activates_default=True)
     dialog.set_default_response(Gtk.ResponseType.OK)
@@ -70,6 +74,10 @@ def main() -> int:
     target = json.loads(sys.argv[1])
     state = {"failed": False}
     window = Gtk.Window(title=target.get("name") or target["host"])
+    screen = Gdk.Display.get_default()
+    monitor = screen.get_primary_monitor() or screen.get_monitor(0)
+    bounds = monitor.get_geometry()
+    window.set_default_size(bounds.width, bounds.height)
     window.fullscreen()
     display = GtkVnc.Display()
     overlay = Gtk.Overlay()

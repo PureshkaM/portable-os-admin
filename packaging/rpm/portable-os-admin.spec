@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        13%{?dist}
+Release:        15%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,13 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-15
+- Fit the QR action on a 640x480 display and size the VNC window before fullscreen.
+
+* Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-14
+- Separate enrollment from resource rights and improve GTK spacing and scrolling.
+- Close established sessions before stopping the VPN and verify the GRUB success flag.
+
 * Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-13
 - Add optional Rutoken login, Flash deployment and local PIN maintenance.
 

@@ -280,6 +280,10 @@ def test_connection_actions_fit_the_actual_display(monkeypatch, connect_module):
             width, height = window.get_size()
             assert width <= screen.width and height <= screen.height, (page, width, height, screen)
             assert window.controls.get_allocation().y + window.controls.get_allocated_height() <= screen.height
+            if page == "qr":
+                done = window.stack.get_visible_child().get_children()[-1]
+                pos = done.translate_coordinates(window, 0, done.get_allocated_height())
+                assert pos is not None and pos[1] <= window.controls.get_allocation().y
     finally:
         window.destroy()
 

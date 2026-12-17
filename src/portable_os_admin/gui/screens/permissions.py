@@ -38,10 +38,10 @@ class PermissionsDialog(tk.Toplevel):
         self.bar = MessageBar(self)
         self.bar.pack(fill="x", padx=theme.SPACE_MD)
         actions = ttk.Frame(self, padding=theme.SPACE_MD)
-        actions.pack(fill="x")
+        actions.pack(fill="x", pady=(8, 0))
         ttk.Button(actions, text="Добавить ключ…", command=self._register_login).pack(side="left", padx=4)
         ttk.Button(actions, text="Отозвать ключ", style="Danger.TButton",
-                   command=lambda: self._apply(True)).pack(side="left")
+                   command=lambda: self._apply(True)).pack(side="left", padx=(24, 16))
         ttk.Button(actions, text="Сохранить права", style="Accent.TButton",
                    command=lambda: self._apply(False)).pack(side="right")
 

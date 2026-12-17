@@ -440,6 +440,9 @@ class Widget:
 
     def _grid_layout(self, children):
         grid = Gtk.Grid()
+        if any(isinstance(c.widget, (Gtk.Button, Gtk.Entry, Gtk.ComboBox)) for c in children):
+            grid.set_column_spacing(8)
+            grid.set_row_spacing(5)
         for child in children:
             opts = child._geometry_options
             col, row = opts.get("column", 0), opts.get("row", 0)
@@ -466,6 +469,7 @@ class Widget:
             else:
                 previous.pack_start(box, True, True, 0)
             box.show()
+            neighbours = {}
             for child in items:
                 widget = self._layout_child(child)
                 opts = child._geometry_options
@@ -476,6 +480,20 @@ class Widget:
                 widget.set_halign(Gtk.Align.FILL if fill_x else _alignment("w" in anchor, "e" in anchor))
                 widget.set_valign(Gtk.Align.FILL if fill_y else _alignment("n" in anchor, "s" in anchor))
                 side = opts.get("side", "top")
+                # Соблюдаем заданные отступы. Дополняем только недостающее
+                # расстояние между элементами одной группы, без внешнего поля.
+                last = neighbours.get(side)
+                neighbours[side] = widget
+                if last is not None and (isinstance(last, Gtk.Button) or isinstance(widget, Gtk.Button)):
+                    if side == "left":
+                        widget.set_margin_start(max(widget.get_margin_start(), 12 - last.get_margin_end()))
+                    elif side == "right":
+                        widget.set_margin_end(max(widget.get_margin_end(), 12 - last.get_margin_start()))
+                    elif isinstance(last, Gtk.Button) and isinstance(widget, Gtk.Button):
+                        if side == "top":
+                            widget.set_margin_top(max(widget.get_margin_top(), 10 - last.get_margin_bottom()))
+                        else:
+                            widget.set_margin_bottom(max(widget.get_margin_bottom(), 10 - last.get_margin_top()))
                 pack = box.pack_end if side in ("bottom", "right") else box.pack_start
                 pack(widget, bool(opts.get("expand")), fill_y if is_vertical else fill_x, 0)
             previous = box

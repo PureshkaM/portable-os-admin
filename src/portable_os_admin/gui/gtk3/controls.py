@@ -433,16 +433,25 @@ class Separator(Widget):
 class Notebook(Widget):
     _class_name = "TNotebook"
 
-    def __init__(self, master=None, **options):
+    def __init__(self, master=None, *, scroll_pages=False, **options):
+        self.scroll_pages = scroll_pages
         super().__init__(master, Gtk.Notebook(scrollable=True), **options)
 
     def add(self, child, *, text):
         label = Gtk.Label(label=text, xalign=.5, justify=Gtk.Justification.CENTER)
-        self.widget.append_page(child.widget, label)
-        self.widget.child_set_property(child.widget, "tab-expand", True)
-        self.widget.child_set_property(child.widget, "tab-fill", True)
+        page = child.widget
+        if self.scroll_pages:
+            # Длинная соседняя вкладка не должна увеличивать высоту всего окна.
+            page = Gtk.ScrolledWindow()
+            page.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            page.set_propagate_natural_height(False)
+            page.add(child.widget)
+            page._poa_wrapper = child
+        self.widget.append_page(page, label)
+        self.widget.child_set_property(page, "tab-expand", True)
+        self.widget.child_set_property(page, "tab-fill", True)
         label.show()
-        child.widget.show()
+        page.show_all()
 
     def tabs(self):
         return tuple(

@@ -25,9 +25,12 @@ class DeviceStepMixin:
     """Шаг выбора блочного устройства для мастера выпуска."""
 
     def _build_step_device(self, body: ttk.Frame) -> None:
-        ttk.Button(body, text="Обновить список", command=self._refresh_devices).pack(anchor="w")
         from .token import show_token
-        ttk.Button(body, text="Подготовить Рутокен…", command=lambda: show_token(self, flash=True)).pack(anchor="w", pady=4)
+        actions = ttk.Frame(body)
+        actions.pack(fill="x", pady=(0, 12))
+        ttk.Button(actions, text="Обновить список", command=self._refresh_devices).pack(side="left")
+        ttk.Button(actions, text="Подготовить Рутокен…",
+                   command=lambda: show_token(self, flash=True)).pack(side="right")
 
         # Модель тянется за счёт свободного места: имена вроде «Kingston
         # DataTraveler 3.0» длиннее любой разумной ширины, а путь и размер

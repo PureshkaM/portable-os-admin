@@ -1,3 +1,16 @@
+portable-os-admin (1.2.0-12) unstable; urgency=medium
+
+  * Исправлены размеры окна VNC, QR-кода и диалогов управления ключами.
+
+ -- Project maintainers <maintainers@localhost>  Thu, 17 Dec 2026 14:44:00 +0500
+
+portable-os-admin (1.2.0-11) unstable; urgency=medium
+
+  * Раздельные вкладки выдачи и прав, отступы GTK, прокрутка свойств.
+  * Завершение рабочих соединений и проверка штатной отметки GRUB.
+
+ -- Project maintainers <maintainers@localhost>  Thu, 17 Dec 2026 14:32:00 +0500
+
 portable-os-admin (1.2.0-10) unstable; urgency=medium
 
   * Запуск того же интерфейса GTK 3, что и в RPM, в изолированном Python.

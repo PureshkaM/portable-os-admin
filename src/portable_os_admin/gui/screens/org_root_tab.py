@@ -44,7 +44,7 @@ class OrgRootTab:
             side="left", padx=theme.SPACE_XS)
         ttk.Button(row, text="Подписать запрос…", command=self._certify_request).pack(side="left")
         row2 = ttk.Frame(page, style="Card.TFrame")
-        row2.pack(anchor="w", pady=(theme.SPACE_XS, 0))
+        row2.pack(anchor="w", pady=(12, 0))
         ttk.Button(row2, text="Запрос сертификата…", command=self._export_request).pack(side="left")
         ttk.Button(row2, text="Установить сертификат…", command=self._install).pack(
             side="left", padx=theme.SPACE_XS)
@@ -238,6 +238,7 @@ class ConfirmDialog(tk.Toplevel):
         super().__init__(parent)
         self.title(title)
         self.transient(parent)
+        self.minsize(420, 160)
         self.answer = False
         body = ttk.Frame(self, padding=theme.SPACE_MD)
         body.pack(fill="both", expand=True)

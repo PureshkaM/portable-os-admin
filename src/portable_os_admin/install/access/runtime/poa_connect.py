@@ -57,9 +57,9 @@ class ConnectWindow(Gtk.Window):
         viewport.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         viewport.add(self.stack)
         outer.pack_start(viewport, True, True, 0)
-        self.controls = Gtk.Box(spacing=6)
-        self.tools = Gtk.Box(spacing=6)
-        self.session_actions = Gtk.Box(spacing=8)
+        self.controls = Gtk.Box(spacing=12 if self.compact else 20)
+        self.tools = Gtk.Box(spacing=10 if self.compact else 14)
+        self.session_actions = Gtk.Box(spacing=14 if self.compact else 20)
         self.controls.pack_start(self.tools, False, False, 0)
         self.controls.pack_end(self.session_actions, False, False, 0)
         self.controls.get_style_context().add_class("access-footer")
@@ -116,7 +116,7 @@ class ConnectWindow(Gtk.Window):
         self.theme_provider.load_from_data(poa_palette.css(poa_palette.colours(mode)).encode())
 
     def _page(self, name: str, *widgets) -> None:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8 if self.compact else 14,
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12 if self.compact else 16,
                       margin=8 if self.compact else 32,
                       halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         box.set_size_request(400 if self.compact else 460, -1)
@@ -170,14 +170,13 @@ class ConnectWindow(Gtk.Window):
                    self.code_entry, activate_button, self.activate_error)
 
         self.qr_area = Gtk.DrawingArea()
-        size = 234 if self.compact else 260
+        size = 195 if self.compact else 260
         self.qr_area.set_size_request(size, size)
         self.qr_area.set_halign(Gtk.Align.CENTER)
         self.qr_area.connect("draw", self._draw_qr)
         qr_done = Gtk.Button(label="Отсканировал")
         qr_done.connect("clicked", lambda *_: self.stack.set_visible_child_name("totp"))
-        self._page("qr", self._label("Отсканируйте код приложением-аутентификатором. "
-                                     "Он показывается один раз.", big=True),
+        self._page("qr", self._label("Отсканируйте QR-код. Он показывается один раз.", big=True),
                    self.qr_area, qr_done)
 
         self.totp_entry = Gtk.Entry(placeholder_text="123456", max_length=6)
@@ -199,7 +198,7 @@ class ConnectWindow(Gtk.Window):
         spinner = Gtk.Spinner(active=True)
         self._page("busy", self.busy_label, spinner)
 
-        self.targets_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.targets_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.targets_error = self._label()
         # Место могли включить позже, чем пользователь вошёл: перепроверка
         # без нового TOTP, пока жив доступ к VPN.
@@ -516,6 +515,9 @@ class ConnectWindow(Gtk.Window):
         dialog.add_buttons("Отмена", Gtk.ResponseType.CANCEL, "Подключиться", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.OK)
         box = dialog.get_content_area()
+        box.set_border_width(16)
+        box.set_spacing(12)
+        dialog.get_widget_for_response(Gtk.ResponseType.OK).set_margin_start(10)
         who = target.get("user", "")
         if target.get("domain"):
             who = f"{target['domain']}\\{who}"

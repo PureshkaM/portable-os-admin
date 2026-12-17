@@ -57,17 +57,17 @@ class ProgramEditor(tk.Toplevel):
             ttk.Entry(row, textvariable=variable, width=5).pack(side="left")
         ttk.Button(row, text="Добавить скрипт…", command=self._add).pack(side="left", padx=4)
         row = ttk.Frame(self.form)
-        row.pack(fill="x", pady=6)
+        row.pack(fill="x", pady=(14, 8))
         self.step_buttons = {}
         for label, op in (("Выше", -1), ("Ниже", 1), ("Отключить", 0), ("Убрать шаг", None)):
             button = ttk.Button(row, text=label, command=lambda n=op: self._edit(n))
-            button.pack(side="left", padx=2)
+            button.pack(side="right" if op is None else "left", padx=2)
             self.step_buttons[op] = button
         self.items.bind("<<ListboxSelect>>", self._sync_step)
         self.error = ttk.Label(self.form, foreground=theme.DANGER, wraplength=540)
         self.error.pack(fill="x")
         ttk.Button(self.form, text="Сохранить профиль", style="Accent.TButton", command=self._save).pack(side="right")
-        self.remove = ttk.Button(self.form, text="Удалить профиль", command=lambda: self._save(True))
+        self.remove = ttk.Button(self.form, text="Удалить профиль", style="Danger.TButton", command=lambda: self._save(True))
         self.remove.pack(side="left")
         self._load()
 

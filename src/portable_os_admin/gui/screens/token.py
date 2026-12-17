@@ -46,7 +46,7 @@ class TokenDialog(tk.Toplevel):
         ops = [k for k,v in OPS.items() if not flash or (v in ("unblock","reset-pin")) == bool(record)]
         self.operation = tk.StringVar(value=ops[0])
         self.choose = ttk.Combobox(body, textvariable=self.operation, values=ops, state="readonly", width=33)
-        self.choose.pack(fill="x", pady=6)
+        self.choose.pack(fill="x", pady=(12, 16))
         self.choose.bind("<<ComboboxSelected>>", self._render)
         self.form = ttk.Frame(body)
         self.form.pack()

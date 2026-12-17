@@ -49,13 +49,14 @@ class ChoiceDialog(tk.Toplevel):
         super().__init__(parent)
         self.title(title)
         self.transient(parent)
+        self.minsize(340, 170)
         self.on_accept = on_accept
         body = ttk.Frame(self, padding=theme.SPACE_MD)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text=label).pack(anchor="w", pady=(0, theme.SPACE_XS))
         self.var = tk.StringVar(value=current)
         for value in values:
-            ttk.Radiobutton(body, text=value, value=value, variable=self.var).pack(anchor="w")
+            ttk.Radiobutton(body, text=value, value=value, variable=self.var).pack(anchor="w", pady=3)
         ttk.Button(body, text="Готово", command=self._ok).pack(anchor="e", pady=(theme.SPACE_SM, 0))
         # Над окном программы, а не где придётся: без оконного менеджера (и
         # у некоторых с ним) окно вставало в левый верхний угол экрана.
