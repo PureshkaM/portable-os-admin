@@ -292,3 +292,14 @@ def test_ephemeral_answer_opens_only_for_the_current_boot(tmp_path):
         answer = subprocess.check_output(["sh", "-c", function + '\nshort_request=$1; open_answer "$2"',
                                           "test", short, sealed])
         assert (answer == b"TEST-ANSWER") == (secret is key)
+
+
+def test_flash_password_request_is_denied_without_spending_machine_slot(session_with_media):
+    session, media_id, _ = session_with_media
+    session.container.find_media(media_id).token_serial = "1234abcd"
+    request = RecoveryRequest(media_id=media_id, slot=7, kind=KIND_PASSWORD)
+    with pytest.raises(RecoveryDeniedError, match="PIN Рутокена"):
+        RecoveryService(session).issue_code(request.encode())
+    record = session.container.find_recovery(media_id, 7)
+    assert record.status == "available"
+    assert record.used_at is None
