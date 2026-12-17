@@ -732,3 +732,20 @@ def test_changed_disk_stops_the_deployment_before_partitioning(session, make_emp
         installer._prepare_medium(device, make_employee_config(), Mock(), b"test", Mock(), Mock(), False, device.path)
     installer.disk_manager.apply.assert_not_called()
     assert not installer.medium_modified
+
+
+def test_token_release_keeps_its_identity_and_never_logs_the_pin(session, big_removable_device, make_employee_config):
+    from dataclasses import replace
+    from portable_os_admin.errors import InstallError
+
+    token = replace(big_removable_device, token_serial="49426e48")
+    config = _revoking_config(make_employee_config)
+    session.container.data.revocation_public_key_pem = _PUBLIC_KEY
+    installer = OSInstaller(session)
+    result = installer.run(token, config, b"example-PIN", dry_run=True)
+    assert result.media_record.token_serial == token.token_serial
+    assert len(installer._identity.token_nonce) == 64
+    assert "example-PIN" not in repr(result)
+    with pytest.raises(InstallError, match="Рутокен"):
+        installer.run(replace(token, token_serial="unknown"), config, b"example-PIN", dry_run=True)
+    assert not installer.medium_modified

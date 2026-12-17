@@ -110,6 +110,7 @@ class MediaRecord:
     program_refs: list[str] = field(default_factory=list)
     installed_clients: list[str] = field(default_factory=list)
     assignment_source: dict = field(default_factory=dict)
+    token_serial: str = ""
 
     @property
     def service_key(self) -> bytes:
@@ -169,6 +170,7 @@ ACTION_PUBLISHED = "media_state_published"
 ACTION_PUBLISH_FAILED = "media_state_not_published"
 
 ACTION_TITLES = {
+    "token_pin": "Обслуживание PIN Рутокена",
     ACTION_REVOKED: "Помечен отозванным",
     ACTION_RESTORED: "Отметка отзыва снята",
     ACTION_ERASED: "Заголовки LUKS стёрты",

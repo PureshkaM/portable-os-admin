@@ -26,6 +26,8 @@ class DeviceStepMixin:
 
     def _build_step_device(self, body: ttk.Frame) -> None:
         ttk.Button(body, text="Обновить список", command=self._refresh_devices).pack(anchor="w")
+        from .token import show_token
+        ttk.Button(body, text="Подготовить Рутокен…", command=lambda: show_token(self, flash=True)).pack(anchor="w", pady=4)
 
         # Модель тянется за счёт свободного места: имена вроде «Kingston
         # DataTraveler 3.0» длиннее любой разумной ширины, а путь и размер
@@ -98,6 +100,25 @@ class DeviceStepMixin:
         if self._selected_device is None or self._selected_device.diskseq <= 0 or not self._selected_device.mounts_known:
             self.message_bar.error(f"Не удалось определить диск {self.device_path}. Проверьте путь.")
             return False
+        serial = self._selected_device.token_serial
+        if serial:
+            from ...rutoken import Token, TokenError, require_personal_pins
+            try:
+                with Token() as token:
+                    require_personal_pins(token.select(serial, True))
+            except (OSError, TokenError) as exc:
+                self.message_bar.error(str(exc))
+                return False
+        # PIN от предыдущего токена не должен появиться в открытом поле флешки.
+        if serial or getattr(self, "_last_token", ""):
+            self.passphrase = ""
+            self.generated_passphrase = None
+        self._last_token = serial
+        for index, key in enumerate(self.step_keys):
+            if key == "passphrase":
+                self.step_titles[index] = (("PIN Рутокена" if serial else "Пароль")
+                                           + ("" if "handover" in self.step_keys else " и владелец"))
+        self._rail.set_titles(self.step_titles)
         row = getattr(self, "_selected_row", None)
         if row and row.path == self.device_path and row != self._selected_device:
             self.message_bar.error("Устройство изменилось. Обновите список и выберите носитель заново.")

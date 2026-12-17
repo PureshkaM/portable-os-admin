@@ -291,3 +291,13 @@ def test_both_ways_of_writing_a_medium_go_through_one_helper():
     installer_source = inspect.getsource(installer_module.OSInstaller._write_medium_files)
     for needed in ("config_files", "scripted_files", "_write_revocation_key", "_fill_exchange"):
         assert needed in installer_source, f"общий помощник не пишет {needed}"
+
+
+def test_flash_requires_matching_serial_and_unique_uuid():
+    from dataclasses import replace
+    record = make_record("a7334910", "uuid-1", token_serial="1234abcd")
+    copy = make_device("/dev/sdb", ["uuid-1"])
+    token = replace(make_device("/dev/sdc", ["uuid-1"]), token_serial="1234abcd")
+    assert not detect([record], FakeLister([copy]))
+    assert not detect([record], FakeLister([copy, token]))
+    assert detect([record], FakeLister([token]))[0].device_path == token.path

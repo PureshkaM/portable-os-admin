@@ -1092,3 +1092,18 @@ def test_first_admin_requires_separate_keys_and_cannot_bootstrap_twice(tmp_path)
         assert not authority.allows(db, key, "permissions")
         assert authority.allows(db, "1"*16, "permissions")
         assert not authority.allows(db, "1"*16, "vault_read")
+
+
+def test_pin_recovery_checks_employee_and_never_consumes_a_machine_slot(server):
+    dev = Device(server)
+    recipient = assignment.encode(assignment.raw_public(x25519.X25519PrivateKey.generate().public_key()))
+    server.register(dev.media, dev.key, recipient)
+    params = dict(media=dev.media, employee="staff-1", pin_action="reset-pin",
+                  device=canon.b64(assignment.raw_public(dev.key.public_key())))
+    assert server.admin_cmd("recovery", **params) == (200, {"ok": True, "authorized": True})
+    for change in ({"employee": "another"}, {"device": "another"}):
+        assert server.admin_cmd("recovery", **{**params, **change})[0] == 403
+    assert server.admin_cmd("recovery", **params, slot=2)[0] == 400
+    assert server.admin_cmd("recovery", media=dev.media, slot=2, request_hash="a"*64)[0] == 200
+    server.handler.db.put(dev.media, server.admin_id, "revoked", 2, None)
+    assert server.admin_cmd("recovery", **params)[0] == 403

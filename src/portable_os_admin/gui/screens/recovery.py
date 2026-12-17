@@ -38,6 +38,8 @@ class RecoveryFrame(ttk.Frame):
         actions.pack(fill="x", pady=theme.SPACE_SM)
         self.issue_btn = ttk.Button(actions, text="Проверить запрос", style="Accent.TButton", command=self._issue)
         self.issue_btn.pack(side="left")
+        from .token import show_token
+        ttk.Button(actions, text="PIN Рутокена…", command=lambda: show_token(self, flash=True, recovery=True)).pack(side="left", padx=8)
         self.request_var.trace_add("write", self._reset_request)
 
         self.message_bar = MessageBar(card, on_card=True)

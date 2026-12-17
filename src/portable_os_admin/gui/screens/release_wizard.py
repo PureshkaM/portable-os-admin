@@ -751,27 +751,36 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
     def _build_step_passphrase(self, body: ttk.Frame) -> None:
         from ...crypto import generate_passphrase
 
-        # По умолчанию фраза сгенерирована (Э11): оценка стойкости верна только
-        # для случайной. Показывается открыто -- администратор передаёт её
-        # пользователю, а скрытое поле заставило бы её переписывать вслепую.
-        if not self.passphrase:
-            self.passphrase = generate_passphrase()
-            self.generated_passphrase = self.passphrase
         form = ttk.Frame(body)
         form.pack(anchor="w")
-        self.passphrase_var = tk.StringVar(value=self.passphrase)
-        add_field(form, 0, "Пароль пользователя (LUKS):", self.passphrase_var, width=30)
-        self.passphrase_confirm_var = tk.StringVar(value=self.passphrase)
-        add_field(form, 2, "Повторите пароль:", self.passphrase_confirm_var, width=30)
+        serial = getattr(getattr(self, "_selected_device", None), "token_serial", "")
+        if serial:
+            self.passphrase = ""
+            self.generated_passphrase = None
+            self.passphrase_var = tk.StringVar()
+            self.passphrase_confirm_var = tk.StringVar()
+            add_field(form, 0, "PIN пользователя · " + serial, self.passphrase_var, width=30, show="*")
+            add_field(form, 2, "Повторите PIN", self.passphrase_confirm_var, width=30, show="*")
+        else:
+            # По умолчанию фраза сгенерирована (Э11): оценка стойкости верна только
+            # для случайной. Показывается открыто -- администратор передаёт её
+            # пользователю, а скрытое поле заставило бы её переписывать вслепую.
+            if not self.passphrase:
+                self.passphrase = generate_passphrase()
+                self.generated_passphrase = self.passphrase
+            self.passphrase_var = tk.StringVar(value=self.passphrase)
+            add_field(form, 0, "Пароль пользователя (LUKS):", self.passphrase_var, width=30)
+            self.passphrase_confirm_var = tk.StringVar(value=self.passphrase)
+            add_field(form, 2, "Повторите пароль:", self.passphrase_confirm_var, width=30)
 
-        def regenerate() -> None:
-            value = generate_passphrase()
-            self.generated_passphrase = value
-            self.passphrase_var.set(value)
-            self.passphrase_confirm_var.set(value)
+            def regenerate() -> None:
+                value = generate_passphrase()
+                self.generated_passphrase = value
+                self.passphrase_var.set(value)
+                self.passphrase_confirm_var.set(value)
 
-        ttk.Button(form, text="Сгенерировать", command=regenerate).grid(
-            row=0, column=2, padx=(theme.SPACE_SM, 0), sticky="w")
+            ttk.Button(form, text="Сгенерировать", command=regenerate).grid(
+                row=0, column=2, padx=(theme.SPACE_SM, 0), sticky="w")
 
         # Имя и владелец -- здесь только тогда, когда отдельного шага «Кому и
         # что» в этой ветви нет. Заводится запись о носителе в обеих, и носитель
@@ -799,6 +808,15 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             self.media_owner = self.media_owner_var.get().strip()
 
     def _validate_step_passphrase(self) -> bool:
+        if getattr(getattr(self, "_selected_device", None), "token_serial", ""):
+            pin = self.passphrase_var.get()
+            if not pin or pin != self.passphrase_confirm_var.get():
+                self.message_bar.error("Введите PIN Рутокена дважды.")
+                return False
+            if not self._asks_handover() and not self.media_owner_var.get().strip():
+                self.message_bar.error("Укажите владельца носителя.")
+                return False
+            return True
         if not self.passphrase_var.get():
             self.message_bar.error("Задайте парольную фразу.")
             return False
@@ -1262,6 +1280,9 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             self.message_bar.error("Выберите свободный носитель и подтвердите его повторно.")
             return
 
+        if device.token_serial and not self.passphrase:
+            self.message_bar.error("Вернитесь к шагу ввода PIN.")
+            return
         self._running = True
         self._install_signal_guard()
         self.start_btn.configure(state="disabled")
@@ -1282,6 +1303,10 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         self._log(f"--- ЗАПИСЬ НА {device.path} ---")
 
         passphrase_bytes = self.passphrase.encode("utf-8")
+        if device.token_serial:
+            self.passphrase = ""
+            self.passphrase_var.set("")
+            self.passphrase_confirm_var.set("")
         release = MediaReleaseService(self.app.session)
         # Держим службу, а не установщик: у неё же спрашивают на пути отказа,
         # тронут ли носитель, и её же просят остановиться по кнопке.

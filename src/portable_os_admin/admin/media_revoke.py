@@ -120,6 +120,8 @@ def erase_medium(
             f"устройство {device_path} не найдено — подключён ли носитель к этой машине?"
         )
 
+    if record.token_serial and record.token_serial != device.token_serial:
+        raise InstallError("Серийный номер Рутокена не совпадает. Стирание отменено.")
     volumes = _volumes_of(record, device)
     if not volumes:
         # Отказ, а не стирание «на всякий случай»: подключено не то, что

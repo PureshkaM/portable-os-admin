@@ -73,17 +73,22 @@ def detect(
         return []
 
     # UUID всех разделов всех съёмных устройств -> устройство.
-    seen: dict[str, tuple[str, str]] = {}
+    seen: dict[str, tuple[str, str, str]] = {}
+    duplicate = set()
     for device in devices:
         for partition in device.partitions:
             if partition.uuid:
-                seen[partition.uuid.lower()] = (device.path, device.model)
+                if partition.uuid.lower() in seen:
+                    duplicate.add(partition.uuid.lower())
+                seen[partition.uuid.lower()] = (device.path, device.model, device.token_serial)
 
     found: list[DetectedMedium] = []
     for record in records:
         for volume_name, uuid in _uuids_of(record).items():
-            if uuid in seen:
-                device_path, model = seen[uuid]
+            if uuid in seen and uuid not in duplicate:
+                device_path, model, serial = seen[uuid]
+                if record.token_serial and serial != record.token_serial:
+                    continue
                 found.append(
                     DetectedMedium(
                         record=record,

@@ -20,6 +20,7 @@
 # scrypt cost parameters the medium was built with.
 
 set -eu
+umask 077
 
 # Подстановка оболочки, а не dirname: в initramfs его нет. При set -eu это
 # роняло модуль на первой же строке, беззвучно для всех, кроме консоли, --
@@ -61,7 +62,7 @@ RECOVERY_KEY=/run/poa-recovery.key
 NEW_KEY=/run/poa-new.key
 
 cleanup() {
-    rm -f "$RECOVERY_KEY" "$NEW_KEY" /run/poa-once.key /run/poa-peer.der /run/poa-shared
+    rm -f "$RECOVERY_KEY" "$NEW_KEY" /run/poa-token-recover /run/poa-once.key /run/poa-peer.der /run/poa-shared
 }
 trap cleanup EXIT INT TERM
 
@@ -72,6 +73,10 @@ fail() {
     sleep 10
     exit 1
 }
+
+if [ -n "${POA_TOKEN_SERIAL:-}" ] && [ ! -s /run/poa-token-recover ]; then
+    exit 1
+fi
 
 for cmd in cryptsetup openssl sha256sum od; do
     command -v "$cmd" >/dev/null 2>&1 || fail "в загрузочной среде нет команды $cmd"
@@ -186,6 +191,10 @@ while [ "$attempt" -le 3 ]; do
     recovery_code=$(poa_ask "Продиктуйте администратору код ${request} и введите ответ ($attempt из 3):")
     recovery_code=$(open_answer "$recovery_code") || recovery_code=""
     ( umask 077; derive_passphrase "$recovery_code" > "$RECOVERY_KEY" )
+    if [ -n "${POA_TOKEN_SERIAL:-}" ]; then
+        cat /run/poa-token-recover "$RECOVERY_KEY" | openssl dgst -sha256 -binary > "$NEW_KEY" || fail "ошибка ключа"
+        cat "$NEW_KEY" > "$RECOVERY_KEY"
+    fi
     if cryptsetup luksOpen --test-passphrase --key-slot "$recovery_slot" \
             --key-file "$RECOVERY_KEY" "$device" 2>/dev/null; then
         accepted="yes"
@@ -239,6 +248,9 @@ done
 # Пароль спрашивается в обоих случаях, потому что регистрационный слот в
 # обоих случаях создаётся заново -- в первом взамен забытого, во втором
 # взамен уничтоженного при занятии последнего места.
+if [ -n "${POA_TOKEN_SERIAL:-}" ]; then
+    cat /run/poa-token-recover > "$NEW_KEY"
+else
 while :; do
     new_password=$(poa_ask_secret "Задайте пароль для входа")
     repeat_password=$(poa_ask_secret "Повторите пароль")
@@ -249,6 +261,7 @@ while :; do
 done
 
 ( umask 077; printf '%s' "$new_password" > "$NEW_KEY" )
+fi
 
 # Order matters: remove the old password first, then add the new one into the
 # slot it freed, then drop the recovery slot. Doing it the other way round
@@ -263,7 +276,11 @@ cryptsetup luksKillSlot "$device" "$POA_USER_SLOT" --batch-mode \
 # Тот же потолок памяти, что и при создании тома (install/luks.py): слот,
 # созданный здесь без ограничения, получил бы стоимость по этой машине — а
 # носитель переносной, и следующая машина может оказаться слабее.
-poa_say "Записываю новый пароль, это займёт около минуты…"
+if [ -n "${POA_TOKEN_SERIAL:-}" ]; then
+    poa_say "Восстанавливаю регистрацию компьютеров…"
+else
+    poa_say "Записываю новый пароль, это займёт около минуты…"
+fi
 
 cryptsetup luksAddKey "$device" "$NEW_KEY" \
     --pbkdf-memory 262144 --pbkdf-parallel 2 --pbkdf-force-iterations 4 \

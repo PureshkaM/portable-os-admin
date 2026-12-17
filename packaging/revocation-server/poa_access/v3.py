@@ -857,6 +857,15 @@ def _evidence(h, db, record):
 
 def _cmd_recovery(h, db, obj):
     media, slot, digest = obj["media"], obj.get("slot"), obj.get("request_hash")
+    if "pin_action" in obj:
+        # Разрешение только на местную операцию с чипом. Слоты LUKS не расходуются.
+        if (obj["pin_action"] not in ("unblock", "reset-pin")
+                or set(obj) != {"cmd", "counter", "media", "pin_action", "employee", "device"}):
+            raise Refused(400, FORBIDDEN)
+        evidence = _evidence(h, db, Store.media(db, media))
+        if obj["employee"] != evidence["employee"] or obj["device"] != evidence["device"]:
+            raise Refused(403, FORBIDDEN)
+        return {"authorized": True}
     if type(slot) is not int or not 1 <= slot <= 31 or not isinstance(digest, str) or not HEX64_RE.fullmatch(digest):
         raise Refused(400, FORBIDDEN)
     _evidence(h, db, Store.media(db, media))

@@ -2,7 +2,7 @@
 from .. import theme
 from ..ui import filedialog, messagebox, tk, ttk
 from ..widgets import MessageBar, add_field, run_in_background
-from ...admin import token_tool, revocation_publish
+from ...admin import token_tool, access_actions
 from ...rutoken import TokenError
 
 OPS = {"Смена PIN администратора": "change-so", "Смена PIN пользователя": "change-pin",
@@ -105,8 +105,12 @@ class TokenDialog(tk.Toplevel):
 
         def work():
             if self.record:
-                status = revocation_publish.query_record(container, self.record.media_id)
-                if self.record.is_revoked or not status or status.state != "ok":
+                if self.record.is_revoked or not container.data.revocation_server_url.startswith("https://"):
+                    raise TokenError("Нужны действующая выдача и защищённое соединение с сервером.")
+                reply = access_actions.client(container).command(
+                    "recovery", media=self.record.media_id, pin_action=op,
+                    employee=self.record.employee_id, device=self.record.device_public_key_b64)
+                if reply.get("authorized") is not True:
                     raise TokenError("Действующая выдача не подтверждена сервером.")
             token_tool.operate(op, self.serial, self.flash, *values, public=path)
 

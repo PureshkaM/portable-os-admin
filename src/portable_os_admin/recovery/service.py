@@ -10,7 +10,7 @@ from .. import crypto
 from ..container import AdminContainer, RecoveryRecord
 from ..errors import MediaNotRegisteredError, RecoveryDeniedError
 from ..session import AdminSession
-from .request import RecoveryRequest
+from .request import RecoveryRequest, KIND_MACHINES
 
 
 def protect_answer(request, code):
@@ -66,6 +66,8 @@ class RecoveryService:
                 f"сведения о переносной системе не найдены (media_id={request.media_id})"
             )
 
+        if media.token_serial and request.kind != KIND_MACHINES:
+            raise RecoveryDeniedError("PIN Рутокена восстанавливается на доверенной станции с самим устройством.")
         if media.is_revoked:
             raise RecoveryDeniedError("Носитель отозван. Выдача кода восстановления запрещена.")
         if media.target_os != "redos":

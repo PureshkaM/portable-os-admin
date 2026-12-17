@@ -78,7 +78,7 @@ def sha256_file(path: str) -> str:
 class Updater:
     def __init__(self, endpoint: poa_client.Endpoint, anchors: list[dict], editenv: str,
                  run=subprocess.run, images: str = IMAGES, boot: str = BOOT,
-                 state: str = STATE, cmdline: str | None = None, *, require_assignments: bool = False) -> None:
+                 state: str = STATE, cmdline: str | None = None, *, require_assignments: bool = False, require_token: bool = False) -> None:
         self.endpoint = endpoint
         self.anchors = anchors
         self.revoked = None
@@ -86,6 +86,7 @@ class Updater:
         self.run = run
         self.images, self.boot, self.state = images, boot, state
         self.require_assignments = require_assignments
+        self.require_token = require_token
         self.sleep = time.sleep
         self.slot = cmdline_value("poa.slot", cmdline)
         self.serial = int(cmdline_value("poa.serial", cmdline) or 0)
@@ -203,6 +204,8 @@ class Updater:
             raise UpdateError("номер выпуска не тот, что назначен, или не новее текущего")
         if payload.get("employee_profile") != poa_trust.EMPLOYEE_PROFILE:
             raise UpdateError("Нужен заново собранный графический выпуск без SSH.")
+        if self.require_token and (type(payload.get("token_boot")) is not int or payload["token_boot"] != 1):
+            raise UpdateError("Выпуск не поддерживает Рутокен Flash.")
         protocol = payload.get("assignment_protocol")
         if self.require_assignments and (type(protocol) is not int or protocol != 1):
             raise UpdateError("Выпуск не поддерживает зашифрованные назначения.")
@@ -266,7 +269,7 @@ def main(argv: list[str]) -> int:
     server = service.server()
     endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
     updater = Updater(endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"),
-                      require_assignments=service.assignment is not None)
+                      require_assignments=service.assignment is not None, require_token=bool(config.get("token_serial")))
     updater.revoked = service._revocation(service.anchors(), None)
     updater.apply(info)
     return 0

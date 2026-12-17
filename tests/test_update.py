@@ -201,3 +201,15 @@ def test_the_running_slot_is_checked_against_its_signed_release(world):
     assert update.check_running_slot([], str(boot), good)
     assert update.check_running_slot([root.entry], str(boot), "poa.slot=unknown")
 
+
+
+def test_flash_requires_signed_support_for_the_chip(world):
+    updater, publish, _boot, _images, _srv, calls, _keys = world
+    updater.require_token = True
+    for extra in ({}, {"token_boot": True}, {"token_boot": 2}):
+        publish({**_payload(11), **extra})
+        with pytest.raises(update.UpdateError, match="Рутокен"):
+            updater.apply(INFO)
+    assert not any(command[0] == "grub-editenv" for command in calls)
+    publish({**_payload(11), "token_boot": 1})
+    assert updater.apply(INFO) == "b"

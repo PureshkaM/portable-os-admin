@@ -26,8 +26,7 @@
    которого потом штампуются носители.
 3. **Развёртывание дистрибутива** -- запись уже собранного на устройство.
 
-Когда появится токен (см. `install/medium.py`), выбор вида носителя ляжет
-именно сюда: служба -- то место, которое знает, что именно выпускается.
+Вид носителя определяется по подключённому устройству перед записью.
 """
 from __future__ import annotations
 
@@ -47,9 +46,8 @@ class MediaReleaseService:
 
     def __init__(self, session: AdminSession, medium: "MediumProfile | None" = None) -> None:
         self.session = session
-        #: Вид носителя. Сегодня он один -- флешка; параметр существует, чтобы
-        #: при появлении токена выбор делался здесь, а не в трёх мастерах.
         self.medium = medium or medium_profile()
+        self._requested = medium
         self._installer: "OSInstaller | None" = None
         self._abort_requested = False
 
@@ -68,6 +66,7 @@ class MediaReleaseService:
         media_owner: str = "",
     ):
         """Полный цикл: разметка, шифрование, система, загрузчик -- на устройство."""
+        self._select_medium(device)
         installer = self._new_installer()
         return installer.run(
             device,
@@ -118,6 +117,7 @@ class MediaReleaseService:
         trial=None,
     ):
         """Записать уже собранный дистрибутив на устройство."""
+        self._select_medium(device)
         installer = self._new_installer()
         if trial:
             installer.trial = trial
@@ -167,6 +167,11 @@ class MediaReleaseService:
     @property
     def running(self) -> bool:
         return self._installer is not None
+
+    def _select_medium(self, device):
+        self.medium = medium_profile("rutoken" if getattr(device, "token_serial", "") else "flash")
+        if self._requested and self.medium != self._requested:
+            raise ValueError("Выбранный профиль не соответствует устройству.")
 
     def _new_installer(self) -> OSInstaller:
         """Свой установщик на каждую операцию -- см. пояснение к классу."""

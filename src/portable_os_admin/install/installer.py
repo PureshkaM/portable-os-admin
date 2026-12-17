@@ -340,6 +340,7 @@ class OSInstaller:
         """
         from .access.runtime.poa_program import reference
         media_record = MediaRecord(
+            token_serial=identity.token_serial,
             program_refs=[reference(p) for p in config.programs],
             installed_clients=list(getattr(self, "_verified_clients", ())),
             media_id=identity.media_id,
@@ -710,6 +711,8 @@ class OSInstaller:
             "kernel": entry("vmlinuz"), "initrd": entry("initrd.img"),
             "verity_root_hash": metadata.verity_root_hash,
         }
+        if getattr(self, "_token_boot", False):
+            payload["token_boot"] = 1
         container = self.session.container
         if container.data.working_key_cert_json:
             document = poa_trust.sign_document(org_root.working_key(container),
@@ -876,6 +879,19 @@ class OSInstaller:
                 raise InstallError("Полномочие на выпуск не подтверждено.")
 
         identity = self._new_identity(device, config)
+        if device.token_serial:
+            from .. import rutoken
+            if (not machine_binding.is_enabled(config) or not access_enabled(config)
+                    or device.token_serial == "unknown" or (not dry_run and (type(payload.get("token_boot")) is not int or payload["token_boot"] != 1))):
+                raise InstallError("Нужны подтверждённый Рутокен, выпуск с поддержкой Flash, привязка ПК и сервер.")
+            identity.token_serial = device.token_serial
+            identity.token_nonce = os.urandom(32).hex()
+            if not dry_run:
+                try:
+                    user_passphrase = rutoken.unlock_volume(identity.token_serial, identity.media_id,
+                                                            identity.token_nonce, user_passphrase)
+                except (ValueError, OSError) as exc:
+                    raise InstallError(f"Рутокен не подтверждён. {exc}") from exc
         layout = identity.layout
         plan = CommandPlan(device=device.path)
         state = _TeardownState()
@@ -1161,7 +1177,7 @@ class OSInstaller:
             f"{layout.mount_root}/{access_files.CONFIG_PATH}",
             access_files.medium_config(config, identity.media_id, key_pem, pins,
                                        org_root.anchors(self.session.container),
-                                       assignment_owner=owner_key, trial_debug=bool(self.trial and self.trial[2])),
+                                       assignment_owner=owner_key, token_serial=identity.token_serial, trial_debug=bool(self.trial and self.trial[2])),
             plan, dry_run, confirm_device, mode=0o600,
         )
         if pins:
@@ -1236,12 +1252,8 @@ class OSInstaller:
         # Лежит на зашифрованном корне, то есть доступен только после того, как
         # корень открыт парольной фразой; 0400 и владелец root, потому что в
         # работающей системе его не читает никто, кроме systemd-cryptsetup.
-        # Путь спрашивается у вида носителя, а не берётся константой: у токена
-        # ключ живёт в чипе, и файла на носителе не будет вовсе (см.
-        # `install/medium.py`). Сегодня вид один -- флешка, -- и ответ тот же
-        # самый; смысл в том, что при появлении второго вида меняется одно
-        # место, а не каждое обращение к константе.
-        key_path = medium.profile().service_key_path
+        # Служебные тома остаются доступны администратору при заблокированном PIN.
+        key_path = medium.profile("rutoken" if identity.token_serial else "flash").service_key_path
         if key_path:
             run(["mkdir", "-p", f"{layout.mount_root}/{SERVICE_KEY_DIR}"])
             self._write_file(
@@ -1728,10 +1740,14 @@ class OSInstaller:
         for slot in slots:
             code = crypto.derive_recovery_code(admin_secret, identity.media_id, slot)
             salt = crypto.new_salt()
+            recovery_key = crypto.derive_recovery_passphrase(code, salt)
+            if identity.token_serial:
+                import hashlib
+                recovery_key = hashlib.sha256(user_passphrase + recovery_key).digest()
             self.luks_manager.add_keyslot(
                 layout.system_partition,
                 user_passphrase,
-                crypto.derive_recovery_passphrase(code, salt),
+                recovery_key,
                 slot=slot,
                 dry_run=dry_run,
                 confirm_device=confirm_device,
@@ -1975,10 +1991,24 @@ class OSInstaller:
             self._write_file(target, content, plan, dry_run, confirm, mode=mode)
         self._install_recovery_module_files(backend, config, root, medium_initrd.GENERIC,
                                             plan, dry_run, confirm)
+        from . import token_boot
+        self._token_boot = False
+        if config.target_os == "redos" and config.arch == "x86_64" and machine_binding.is_enabled(config):
+            parts = token_boot.components()
+            for relative, (content, mode) in parts.items():
+                target = f"{root}/{relative}"
+                run(["mkdir", "-p", target.rsplit("/", 1)[0]])
+                self._write_file(target, content, plan, dry_run, confirm, mode=mode,
+                                 binary=isinstance(content, bytes))
+        else:
+            parts = {}
         relabel = backend.restore_labels_command(root, ("/etc", "/usr", "/boot"))
         if relabel is not None:
             run(relabel, timeout=BOOTSTRAP_TIMEOUT)
         run(backend.initramfs_command(root), timeout=BOOTSTRAP_TIMEOUT)
+        if parts and not dry_run:
+            run(backend.chroot(root, "sh", "-c", token_boot.VERIFY), timeout=BOOTSTRAP_TIMEOUT)
+            self._token_boot = True
         return True
 
     def _write_medium_initrd(self, backend, identity, config, plan, dry_run, confirm_device) -> None:
@@ -1987,6 +2017,8 @@ class OSInstaller:
         layout = identity.layout
         env = recovery_env(config, identity.media_id, layout.luks_uuid, layout.mapper_name,
                            layout.images_uuid)
+        if identity.token_serial:
+            env += f"POA_TOKEN_SERIAL={identity.token_serial}\nPOA_TOKEN_NONCE={identity.token_nonce}\n"
         requests = RecoveryRequest.table(identity.media_id, machine_binding.recovery_keyslots(config))
         crypttab = None
         if backend.initramfs_crypttab_path:

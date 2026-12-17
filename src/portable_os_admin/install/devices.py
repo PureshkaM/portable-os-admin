@@ -70,6 +70,7 @@ class BlockDevice:
     diskseq: int = 0
     mounts_known: bool = False
     loop_file: tuple[int, int] | None = None
+    token_serial: str = ""
 
     @property
     def is_mounted(self) -> bool:
@@ -244,8 +245,37 @@ def busy_holders(path: str) -> "list[str]":
     return found
 
 
+def rutoken_serial(sys_device, entry):
+    from pathlib import Path
+    from ..rutoken import serial_number
+    if entry["type"] != "disk":
+        return ""
+    recognized = False
+
+    def read(path):
+        return path.read_text(encoding="ascii").strip()
+    try:
+        for parent in (Path(sys_device)/"device").resolve(strict=True).parents:
+            if not (parent/"idVendor").is_file():
+                continue
+            if read(parent/"idVendor").lower() != "0a89":
+                return ""
+            recognized = True
+            if read(parent/"idProduct").lower() != "0030":
+                return "unknown"
+            serial = serial_number(read(parent/"serial"))
+            if serial_number(entry.get("serial") or "") != serial:
+                return "unknown"
+            return serial
+    except (OSError, ValueError):
+        pass
+    if recognized or "RUTOKEN" in str(entry.get("vendor","")).upper():
+        return "unknown"
+    return ""
+
+
 class DeviceLister:
-    LSBLK_COLUMNS = "NAME,PATH,SIZE,MODEL,RM,TRAN,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINTS,SERIAL,WWN"
+    LSBLK_COLUMNS = "NAME,PATH,SIZE,MODEL,VENDOR,RM,TRAN,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINTS,SERIAL,WWN"
 
     def list_removable(self) -> list[BlockDevice]:
         return [d for d in self.list_all() if d.removable]
@@ -284,9 +314,10 @@ class DeviceLister:
         removable = kind == "disk" and (
             _truthy(entry.get("rm")) or (entry.get("tran") or "").strip().lower() == "usb"
         )
+        token_serial = rutoken_serial(sys_device, entry)
         return BlockDevice(
-            name=name, path=entry["path"], size_bytes=int(entry.get("size") or 0),
-            model=(entry.get("model") or "").strip(), removable=removable,
+            name=name, token_serial=token_serial, path=entry["path"], size_bytes=int(entry.get("size") or 0),
+            model=("Рутокен Flash · "+token_serial if token_serial else (entry.get("model") or "").strip()), removable=removable,
             mountpoints=collect_mountpoints(entry), partitions=collect_partitions(entry),
             kind=kind, diskseq=diskseq, serial=(entry.get("serial") or "").strip(),
             wwn=(entry.get("wwn") or "").strip(), loop_file=loop_file,

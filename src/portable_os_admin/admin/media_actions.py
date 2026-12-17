@@ -152,6 +152,8 @@ class MediaActions:
         import os
         if not org_root.anchors(self.container) or record.is_revoked:
             raise PortableOSAdminError("Не подтверждены корень организации или статус носителя.")
+        if record.token_serial and (type(payload.get("token_boot")) is not int or payload["token_boot"] != 1):
+            raise PortableOSAdminError("Выпуск не поддерживает Рутокен Flash.")
         client(self.container).command("update_allowed", media=record.media_id, serial=payload["serial"],
             digest=distribution.sha256_of(os.path.join(directory, distribution.RELEASE_NAME)))
         found = self.connected([record]).get(record.media_id)

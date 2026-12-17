@@ -49,6 +49,8 @@ def find_partition_by_luks_uuid(luks_uuid: str) -> str:
         raise ServiceVolumeError(
             f"носитель с томом {luks_uuid} не найден — подключён ли он к этой машине?"
         )
+    if len(devices) != 1:
+        raise ServiceVolumeError("UUID тома встречается несколько раз. Отключите копии.")
     return devices[0]
 
 
@@ -66,6 +68,7 @@ class ServiceVolume:
         key: bytes,
         mapper_name: str,
         *,
+        token_serial: str = "",
         read_only: bool = False,
         mountpoint: str | None = None,
         runner: CommandRunner | None = None,
@@ -75,6 +78,7 @@ class ServiceVolume:
                 "в контейнере администратора нет ключа для этого носителя, "
                 "поэтому открыть его том нечем"
             )
+        self.token_serial = token_serial
         self.luks_uuid = luks_uuid
         self.key = key
         self.mapper_name = mapper_name
@@ -88,6 +92,12 @@ class ServiceVolume:
 
     def __enter__(self) -> "ServiceVolume":
         partition = find_partition_by_luks_uuid(self.luks_uuid)
+        if self.token_serial:
+            from ..install.devices import DeviceLister
+            matches = [d for d in DeviceLister().list_removable()
+                       if d.token_serial == self.token_serial and partition in d.partition_paths]
+            if len(matches) != 1:
+                raise ServiceVolumeError("Не подтверждён серийный номер Рутокена.")
         plan = CommandPlan(device=partition)
         try:
             self.luks.open(
@@ -258,6 +268,7 @@ def open_logs(record, **kwargs) -> ServiceVolume:
         record.logs_luks_uuid,
         record.service_key,
         f"poa-{record.media_id}-logs-admin",
+        token_serial=record.token_serial,
         read_only=True,
         **kwargs,
     )
@@ -271,6 +282,7 @@ def open_exchange(record, **kwargs) -> ServiceVolume:
         record.exchange_luks_uuid,
         record.service_key,
         f"poa-{record.media_id}-exch-admin",
+        token_serial=record.token_serial,
         read_only=False,
         **kwargs,
     )

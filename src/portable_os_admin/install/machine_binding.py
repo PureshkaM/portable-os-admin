@@ -633,6 +633,7 @@ poa_registration_slot_alive() {{
 # Текст задаётся один раз: снятие ищет сообщение по совпадению строки, и
 # разойдись эти две хоть многоточием -- не нашлось бы и там, где работает.
 POA_CHECKING_MESSAGE="Проверяю пароль…"
+[ -z "${{POA_TOKEN_SERIAL:-}}" ] || POA_CHECKING_MESSAGE="Проверяю ключ Рутокена…"
 
 poa_checking_show() {{
     if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
@@ -650,7 +651,22 @@ POA_MAX_ATTEMPTS={attempts}
 
 attempt=1
 while [ "$attempt" -le "$POA_MAX_ATTEMPTS" ]; do
-    passphrase=$(poa_ask_passphrase)
+    if [ -n "${{POA_TOKEN_SERIAL:-}}" ]; then
+        # Один запрос на загрузку. Повторный запуск initqueue не расходует попытки.
+        mkdir /run/poa-token-attempt 2>/dev/null || exit 1
+        . /poa/ui.sh
+        pin=$(poa_ask_secret "PIN Рутокена") || exit 1
+        passphrase=$(printf '%s' "$pin" | /usr/bin/python3 -ISB /poa/rutoken.py \
+            "$POA_TOKEN_SERIAL" "$POA_MEDIA_ID" "$POA_TOKEN_NONCE") || {{
+            unset pin
+            poa_say "Рутокен не открыл том. Проверьте устройство и PIN. Для сброса обратитесь к администратору."
+            exit 1
+        }}
+        unset pin
+        [ "${{#passphrase}}" = 64 ] || exit 1
+    else
+        passphrase=$(poa_ask_passphrase)
+    fi
     if [ -n "$passphrase" ]; then
         # Слот известен заранее, и открываем строго его. Без --key-slot
         # cryptsetup перебирает весь заголовок -- тридцать занятых слотов на
@@ -695,7 +711,12 @@ while [ "$attempt" -le "$POA_MAX_ATTEMPTS" ]; do
     # человеком, которому дальше всё равно звонить администратору, --
     # замечено на прогоне 29.08.2026.
     if ! poa_registration_slot_alive; then
+        [ -z "${{POA_TOKEN_SERIAL:-}}" ] || ( umask 077; printf '%s' "$passphrase" > /run/poa-token-recover )
         break
+    fi
+    if [ -n "${{POA_TOKEN_SERIAL:-}}" ]; then
+        poa_say "Не удалось открыть том ключом Рутокена."
+        exit 1
     fi
     echo "Пароль не подошёл." > /dev/console 2>/dev/null || true
     attempt=$((attempt + 1))

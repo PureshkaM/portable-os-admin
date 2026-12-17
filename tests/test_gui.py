@@ -3387,11 +3387,18 @@ def test_flash_recovery_requires_online_approval_before_hardware(gui_app, monkey
     from portable_os_admin.gui.screens.recovery import RecoveryFrame
     gui_app.show_frame(RecoveryFrame)
     info = SimpleNamespace(ulUserRetryCountLeft=0, ulAdminRetryCountLeft=10)
-    record = SimpleNamespace(employee_id="17", owner="Test", is_revoked=False, media_id="test")
+    container.data.revocation_server_url = "https://192.0.2.21"
+    record = SimpleNamespace(employee_id="17", owner="Test", is_revoked=False, media_id="test",
+                             device_public_key_b64="device")
     popup = token.TokenDialog(gui_app._current_frame, "1234abcd", info, True, record)
     calls = []
-    monkeypatch.setattr(token.revocation_publish, "query_record",
-                        lambda *a: SimpleNamespace(state=state) if state else None)
+    def command(name, **kwargs):
+        assert name == "recovery"
+        assert kwargs == dict(media="test", device="device", employee="17", pin_action="unblock")
+        if state is None:
+            raise OSError("offline")
+        return {"authorized": state == "ok"}
+    monkeypatch.setattr(token.access_actions, "client", lambda c: SimpleNamespace(command=command))
     monkeypatch.setattr(token.token_tool, "operate", lambda *args, **kw: calls.append(args[0]))
     monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
     popup.current.set("sensitive")
