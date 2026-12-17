@@ -191,17 +191,35 @@ class Store:
 
     # -- сертификаты ------------------------------------------------------------
     @staticmethod
-    def suspend_assignments(db, media: str, *, permanent=False) -> None:
+    def close_session(db, media: str, *, keep_login=False) -> dict:
+        from . import event_fields
+        row = db.execute("SELECT session_id,target_id,generation FROM employee_sessions WHERE media_id=?",
+                         (media,)).fetchone()
+        if keep_login:
+            db.execute("UPDATE employee_sessions SET target_id=NULL, revision=NULL, lease_until=NULL"
+                       " WHERE media_id=?", (media,))
+        else:
+            db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
+        revoked = Store.revoke_certs_of(db, media)
+        if not row or not row["session_id"] or not row["target_id"]:
+            return dict(revoked_certs=revoked)
+        return dict(resource=row["target_id"], generation=row["generation"], revoked_certs=revoked,
+                    connection=event_fields.connection_id(row["session_id"], row["generation"]))
+
+    @staticmethod
+    def suspend_assignments(db, media: str, *, permanent=False) -> dict:
         # При сужении области оставляем версию подписанного пакета для
         # защиты от повтора. Для каждого ресурса нужно новое одобрение.
-        for table in ("employee_sessions", "approvals", "targets"):
+        impact = Store.close_session(db, media)
+        for table in ("approvals", "targets"):
             db.execute(f"DELETE FROM {table} WHERE media_id=?", (media,))
-        Store.revoke_certs_of(db, media)
         if permanent:
             db.execute("UPDATE media SET blocked=1,state='revoked' WHERE media_id=?", (media,))
             db.execute("DELETE FROM work_assignments WHERE media_id=?", (media,))
             db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
             db.execute("UPDATE activations SET expires=0 WHERE media_id=? AND used_by IS NULL", (media,))
+
+        return impact
 
     @staticmethod
     def revoke_certs_of(db, media: str) -> int:

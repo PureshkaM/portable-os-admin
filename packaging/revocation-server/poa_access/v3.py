@@ -339,9 +339,7 @@ def session(h) -> None:
             _record_step(h, "totp_failed", media, fails=fails)
             if fails >= getattr(h, "totp_fail_limit", TOTP_FAIL_LIMIT):
                 db.execute("UPDATE media SET blocked = 1 WHERE media_id = ?", (media,))
-                db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
-                Store.revoke_certs_of(db, media)
-                _record_step(h, "blocked_totp_limit", media)
+                _record_step(h, "blocked_totp_limit", media, **Store.close_session(db, media))
             raise Refused(401, {"error": "totp"})
         db.execute("UPDATE access SET last_step = ?, fails = 0 WHERE media_id = ?", (step_no, media))
 
@@ -365,15 +363,14 @@ def session(h) -> None:
         elif db.execute("SELECT 1 FROM link_history WHERE media_id = ? AND h = ?",
                         (media, presented)).fetchone():
             db.execute("UPDATE media SET blocked = 1 WHERE media_id = ?", (media,))
-            revoked = Store.revoke_certs_of(db, media)
-            _record_step(h, "clone", media, revoked_certs=revoked)
+            _record_step(h, "clone", media, **Store.close_session(db, media))
             raise Refused(409, {"error": "clone"})
         else:
             raise Refused(403, FORBIDDEN)
 
         proposal, proposal_h = new_link()
         db.execute("UPDATE access SET link_p = ? WHERE media_id = ?", (proposal_h, media))
-        db.execute("DELETE FROM employee_sessions WHERE media_id = ?", (media,))
+        Store.close_session(db, media)
         db.execute("INSERT INTO employee_sessions (media_id, media_counter, mfa_until, status)"
                    " VALUES (?, ?, ?, ?)", (media, record["counter"], int(time.time()) + MFA_SECONDS,
                                             json.dumps(status)))
@@ -533,8 +530,9 @@ def _openvpn_for_stand(h, db, media, request, settings):
     return vpn
 
 
-def _end_mfa(db, media, code, reason):
-    db.execute("DELETE FROM employee_sessions WHERE media_id = ?", (media,))
+def _end_mfa(h, db, media, code, reason):
+    impact = Store.close_session(db, media)
+    _record_step(h, "lease_denied", media, employee=h.employee, reason=reason, **impact)
     raise Refused(code, {"error": reason})
 
 
@@ -554,20 +552,20 @@ def _selection(h, action):
             raise Refused(403, FORBIDDEN)
         now = int(time.time())
         if now >= state["mfa_until"] or (state["lease_until"] is not None and now >= state["lease_until"]):
-            _end_mfa(db, media, 401, "session_expired")
+            _end_mfa(h, db, media, 401, "session_expired")
         status = json.loads(state["status"])
         if status.get("virt") not in ("none", "", None) and not Store.effective(db, record["group_id"], "allow_vm"):
-            _end_mfa(db, media, 403, "virtualization")
+            _end_mfa(h, db, media, 403, "virtualization")
         release, minimum = _release_info(db, record)
         if release and minimum and (type(status.get("serial")) is not int or status["serial"] < minimum):
-            _end_mfa(db, media, 426, "update_required")
+            _end_mfa(h, db, media, 426, "update_required")
 
         settings = _vpn_settings(db)
         entries, profiles, bundle = _work_catalog(h, db, media, settings)
         by_id = {entry["id"]: entry for entry in entries}
         active = by_id.get(state["target_id"])
         if state["target_id"] and (not active or active["revision"] != state["revision"]):
-            _end_mfa(db, media, 409, "assignment_changed")
+            _end_mfa(h, db, media, 409, "assignment_changed")
         common = {"purpose": action, "media": media, "session": state["session_id"], "nonce": challenge,
                   **_catalog_grant(entries, bundle)}
         if action == "catalog":
@@ -580,8 +578,7 @@ def _selection(h, action):
         common["generation"] = generation
         if action == "release":
             common["released"] = state["target_id"]
-            db.execute("UPDATE employee_sessions SET target_id = NULL, revision = NULL, lease_until = NULL"
-                       " WHERE media_id = ?", (media,))
+            Store.close_session(db, media, keep_login=True)
             return 200, common
         chosen_id = obj.get("target_id")
         entry = by_id.get(chosen_id) if isinstance(chosen_id, str) else None
@@ -895,8 +892,7 @@ def _cmd_activation(h, db, obj):
                (code_hash, media, expires, int(time.time())))
     db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
     db.execute("UPDATE access SET activated=0,totp=NULL,link_c=NULL,link_p=NULL WHERE media_id=?", (media,))
-    db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
-    Store.revoke_certs_of(db, media)
+    Store.close_session(db, media)
     return {"expires": expires}
 
 
@@ -1023,8 +1019,10 @@ def _cmd_decision(h, db, obj):
                (employee, resource, int(obj["allowed"])))
     if not obj["allowed"]:
         db.execute("DELETE FROM decision_holds WHERE employee=? AND resource=?", (employee, resource))
-        db.execute("DELETE FROM employee_sessions WHERE target_id=? AND media_id IN"
-                   " (SELECT media_id FROM issuance WHERE employee=?)", (resource, employee))
+        rows = db.execute("SELECT media_id FROM employee_sessions WHERE target_id=? AND media_id IN"
+                          " (SELECT media_id FROM issuance WHERE employee=?)", (resource, employee))
+        for row in rows:
+            h.impacts[row[0]] = Store.close_session(db, row[0])
     row = db.execute("SELECT revision FROM decisions WHERE employee=? AND resource=?", (employee, resource)).fetchone()
     return {"revision": row[0]}
 
@@ -1126,7 +1124,7 @@ def _cmd_unblock(h, db, obj):
     _require_media(db, obj.get("media"))
     db.execute("UPDATE media SET blocked = 0 WHERE media_id = ?", (obj["media"],))
     db.execute("UPDATE access SET fails = 0 WHERE media_id = ?", (obj["media"],))
-    db.execute("DELETE FROM employee_sessions WHERE media_id = ?", (obj["media"],))
+    Store.close_session(db, obj["media"])
     return {}
 
 
@@ -1363,7 +1361,7 @@ def _cmd_retire(h, db, obj):
         db.execute("INSERT INTO retired_signers VALUES (?) ON CONFLICT DO NOTHING", (signer,))
         for row in db.execute("SELECT key_id FROM release_keys WHERE signer=?", (signer,)):
             if authority.policy(db, row[0]):
-                authority.configure(db, row[0], [], [], [], True)
+                h.impacts.update(authority.configure(db, row[0], [], [], [], True))
             affected.add(row[0])
     return {"affected": sorted(affected)}
 
@@ -1376,7 +1374,10 @@ def _cmd_get_permissions(h, db, obj):
     if key not in h.admins and not (row and json.loads(row["policy"]).get("login_public")):
         raise Refused(404, {"error":"unknown_key"})
     signers = [r[0] for r in db.execute("SELECT signer FROM release_keys WHERE key_id=?", (key,))]
-    return {"rights":authority.policy(db, key), "revoked":bool(row and row[0]), "signers":signers}
+    revoked = bool(row and row["revoked"])
+    old = json.loads(row["policy"]) if revoked else {}
+    previous = {k: old[k] for k in ("roles", "objects", "read", "builds") if k in old}
+    return dict(rights=authority.policy(db, key), revoked=revoked, previous=previous, signers=signers)
 
 
 def _release_authority(db, owner, signer, checksum):
@@ -1475,8 +1476,9 @@ def _cmd_permissions(h, db, obj):
                     or db.execute("SELECT 1 FROM retired_signers WHERE signer=?", (signer,)).fetchone()):
                 raise ValueError
             db.execute("INSERT INTO release_keys VALUES (?,?) ON CONFLICT DO NOTHING", (signer, obj.get("key")))
-        authority.configure(db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
-                            obj.get("read", []), obj.get("revoke", False), builds=obj.get("builds"))
+        h.impacts.update(authority.configure(
+            db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
+            obj.get("read", []), obj.get("revoke", False), builds=obj.get("builds")))
     except ValueError:
         raise Refused(400, {"error": "bad_policy"}) from None
     return {}
@@ -1583,6 +1585,22 @@ def _audit(h, kind, media, **fields):
         print("Не удалось записать событие службы", flush=True)
 
 
+def _audit_impacts(h, actor):
+    """Каждая запись доступна только в области соответствующего носителя."""
+    try:
+        with h.store.tx() as db:
+            for media, detail in h.impacts.items():
+                identity = db.execute("SELECT employee FROM issuance WHERE media_id=?", (media,)).fetchone()
+                if identity:
+                    detail["employee"] = identity[0]
+                kind = "admin_lease_revoked"
+                if "permanent" in detail:
+                    kind = "admin_key_revoked" if detail.pop("permanent") else "admin_scope_removed"
+                Store.log(db, kind, media, admin=actor, **detail)
+    except Exception:
+        print("Не удалось записать область отзыва", flush=True)
+
+
 def admin_command(h, name: str) -> None:
     command = COMMANDS.get(name) if name != "result" else True
     if command is None:
@@ -1600,6 +1618,7 @@ def admin_command(h, name: str) -> None:
     try:
         obj = parse_json(body)
         h.command_key = key_id
+        h.impacts = {}
         lookup = name == "result"
         if lookup:
             obj = obj.get("request")
@@ -1663,6 +1682,8 @@ def admin_command(h, name: str) -> None:
                 fields["slot"] = obj["slot"]
             if name == "recovery" and "pin_action" in obj:
                 fields["pin_action"] = obj["pin_action"]
+            if h.impacts:
+                _audit_impacts(h, key_id)
             _audit(h, f"admin_{name}", media if name in MEDIA_ACTIONS else None, **fields)
         send_json(h, 200, {"ok": True, **result})
     except Refused as refusal:

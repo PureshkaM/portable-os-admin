@@ -107,6 +107,7 @@ SERVER_EVENTS = {
     "media_registered": "Подтверждена регистрация носителя",
     "media_revoked": "Подтверждён отзыв носителя",
     "activation": "Начата привязка фактора",
+    "lease_denied": "Допуск прекращён · {reason}",
     "lease_select": "Выдан допуск к ресурсу {resource}",
     "lease_renew": "Продлён допуск к ресурсу {resource}",
     "resource_lock": "Блокировка рабочего места {resource} · {result}",
@@ -127,6 +128,9 @@ SERVER_EVENTS = {
 }
 #: Команды администратора, касающиеся носителя (`admin_<команда>`).
 ADMIN_EVENTS = {
+    "key_revoked": "отозвал ключ владельца",
+    "scope_removed": "снял право назначения",
+    "lease_revoked": "прекратил допуск",
     "activation": "выдал код активации",
     "targets": "изменил рабочие места",
     "replace_factor": "начал замену фактора",
@@ -158,11 +162,14 @@ def server_event_text(kind: str, detail) -> str:
             action = "предоставил право" if fields["allowed"] else "отозвал право"
         if kind == "admin_recovery" and fields.get("pin_action"):
             action = "получил разрешение на обслуживание PIN"
-        who = " · ".join(str(fields[k]) for k in ("employee", "resource") if fields.get(k))
+        who = " · ".join(str(fields[k]) for k in ("employee", "resource", "connection") if fields.get(k))
         return f"Администратор {fields.get('admin', '')[:8]} {action}".replace("  ", " ") + (
             " · " + who if who else "")
     template = SERVER_EVENTS.get(kind)
-    return template.format_map(fields) if template else f"{kind} {detail or ''}".strip()
+    text = template.format_map(fields) if template else f"{kind} {detail or ''}".strip()
+    if fields.get("connection"):
+        text += " · " + str(fields["connection"])
+    return text
 
 
 def _when(stamp) -> str:

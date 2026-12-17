@@ -108,6 +108,7 @@ def configure(db, key, roles, objects, read, revoke=False, *, builds=None):
     if revoke:
         db.execute("INSERT INTO retired_signers SELECT signer FROM release_keys WHERE key_id=?"
                    " ON CONFLICT DO NOTHING", (key,))
+    impacts = {}
     if revoke or "assign" in existing.get("roles", ()):
         from .store import Store
         previous = existing.get("objects", ())
@@ -116,7 +117,9 @@ def configure(db, key, roles, objects, read, revoke=False, *, builds=None):
             was_allowed = "*" in previous or media in previous
             allowed = "assign" in roles and ("*" in objects or media in objects)
             if revoke or (was_allowed and not allowed):
-                Store.suspend_assignments(db, media, permanent=revoke)
+                impact = Store.suspend_assignments(db, media, permanent=revoke)
+                impacts[media] = dict(impact, owner=key, permanent=revoke)
+    return impacts
 
 
 if __name__ == "__main__":

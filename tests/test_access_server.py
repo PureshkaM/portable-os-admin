@@ -1228,3 +1228,38 @@ def test_concurrent_activation_has_one_secret_and_only_one_confirmation(server):
     with server.handler.store.tx() as db:
         assert db.execute("SELECT count(*) FROM employee_sessions WHERE session_id IS NOT NULL").fetchone()[0] == 1
         assert db.execute("SELECT count(*) FROM activations WHERE used_by IS NOT NULL").fetchone()[0] == 1
+
+
+def test_release_withdraws_vpn_certificate_without_waiting_for_expiry(server, device):
+    configure_workplaces(server)
+    params, grant = device.choose(device.login()["grant"])
+    serial = x509.load_pem_x509_certificate(grant["vpn"]["cert"].encode()).serial_number
+    status, _, _ = server.request("GET", "/v3/crl")
+    assert status == 200
+    assert device.post("/v3/session/release", {**params, "nonce": secrets.token_hex(16)})[0] == 200
+    _, raw, _ = server.request("GET", "/v3/crl")
+    assert x509.load_pem_x509_crl(raw).get_revoked_certificate_by_serial_number(serial) is not None
+    assert device.post("/v3/session/catalog", dict(session=params["session"], nonce=secrets.token_hex(16)))[0] == 200
+
+
+def test_key_revocation_allows_only_scoped_reader_to_trace_previous_session(server, device):
+    configure_workplaces(server)
+    params, _ = device.choose(device.login()["grant"])
+    owner = server.admin_id
+    chief = ed25519.Ed25519PrivateKey.generate()
+    cid = srv.fingerprint(chief.public_key())
+    server.handler.admins[cid] = chief.public_key()
+    assert server.admin_cmd("permissions", key=cid, roles=["reader", "chief"], objects=["*"], read=[MEDIA])[0] == 200
+    server.admin, server.admin_id = chief, cid
+    assert server.admin_cmd("permissions", key=owner, revoke=True)[0] == 200
+    previous = server.admin_cmd("get_permissions", key=owner)[1]
+    assert previous["revoked"] and not previous["rights"] and previous["previous"]["objects"] == ["*"]
+    rows = server.admin_cmd("log", media=MEDIA)[1]["server"]
+    events = {r["kind"]: json.loads(r["detail"]) for r in rows if r["detail"]}
+    traced = events["admin_key_revoked"]
+    assert traced["resource"] == params["target_id"] and traced["owner"] == owner
+    assert traced["connection"] == events["lease_select"]["connection"]
+    assert params["session"] not in json.dumps(rows)
+    assert server.admin_cmd("permissions", key=cid, roles=["reader", "chief"], objects=["*"], read=["deadbeef"])[0] == 200
+    assert server.admin_cmd("log", media=MEDIA)[0] == 403
+    assert not server.admin_cmd("log")[1]["server"]

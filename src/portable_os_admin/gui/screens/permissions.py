@@ -77,7 +77,7 @@ class PermissionsDialog(tk.Toplevel):
         def done(reply):
             if key != self.identity.get().strip():
                 return
-            rights = reply["rights"]
+            rights = reply.get("previous") if reply["revoked"] and reply.get("previous") else reply["rights"]
             self.login_only = bool(rights.get("login_public"))
             for name, flag in self.roles.items():
                 flag.set(name in rights.get("roles", ()))
@@ -86,7 +86,7 @@ class PermissionsDialog(tk.Toplevel):
             self.builds.set(", ".join(rights.get("builds", ())))
             self.signer.set(next(iter(reply["signers"]), ""))
             if reply["revoked"]:
-                self.bar.error("Этот ключ отозван.")
+                self.bar.error("Ключ отозван. Показаны прежние права." if reply.get("previous") else "Ключ отозван.")
             else:
                 self.loaded = key
                 self.bar.info("Полномочия получены.")
