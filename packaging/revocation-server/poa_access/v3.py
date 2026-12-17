@@ -662,11 +662,16 @@ def current_catalog(h):
     _selection(h, "catalog")
 
 
-def _event_content(h, media, item):
+def _event_content(h, db, media, item):
     params = event_fields.safe_fields(item.get("p"))
     params.pop("employee", None)
     if h.employee != media:
         params["employee"] = h.employee
+    if item["code"] == "L05":
+        slot = params.get("n")
+        matched = type(slot) is int and 1 <= slot <= 31 and db.execute(
+            "SELECT 1 FROM recovery_use WHERE media_id=? AND slot=?", (media, slot)).fetchone()
+        params = dict(n=slot, result="confirmed" if matched else "unconfirmed")
     when = item.get("t")
     return (item["code"], when if type(when) is int and 0 <= when < 2**63 else None,
             event_fields.verified_boot(item.get("boot")), json.dumps(params, ensure_ascii=False, sort_keys=True))
@@ -697,7 +702,7 @@ def events(h) -> None:
                 if previous <= acked:
                     stored = db.execute("SELECT code,t,boot,params FROM device_events"
                                         " WHERE media_id=? AND seq=?", (media, previous)).fetchone()
-                    if not stored or tuple(stored[k] for k in ("code", "t", "boot", "params")) != _event_content(h, media, event):
+                    if not stored or tuple(stored[k] for k in ("code", "t", "boot", "params")) != _event_content(h, db, media, event):
                         raise Refused(409, {"error": "event_conflict"})
         good = []
         for item in batch:
@@ -716,7 +721,7 @@ def events(h) -> None:
                 Store.log(db, "events_gap", media, first=acked + 1, last=item["seq"] - 1)
             db.execute("INSERT INTO device_events (media_id, seq, code, t, boot, params,"
                        " received) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (media, item["seq"], *_event_content(h, media, item), now))
+                       (media, item["seq"], *_event_content(h, db, media, item), now))
             acked = item["seq"]
         db.execute("UPDATE access SET events_acked = ? WHERE media_id = ?", (acked, media))
         if challenge:
@@ -1629,6 +1634,8 @@ def admin_command(h, name: str) -> None:
                 fields["employee"] = obj["employee"]
             if name == "decision":
                 fields["allowed"] = obj["allowed"]
+            if name == "recovery" and "slot" in obj:
+                fields["slot"] = obj["slot"]
             if name == "recovery" and "pin_action" in obj:
                 fields["pin_action"] = obj["pin_action"]
             _audit(h, f"admin_{name}", media if name in MEDIA_ACTIONS else None, **fields)

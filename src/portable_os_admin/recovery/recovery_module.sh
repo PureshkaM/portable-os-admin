@@ -298,6 +298,38 @@ cryptsetup luksKillSlot "$device" "$recovery_slot" --batch-mode \
     --key-file "$NEW_KEY" \
     || fail "не удалось удалить использованный recovery keyslot"
 
+# В журнале фиксируется только уже завершённое применение. Маркер
+# переживает перезагрузку внутри LUKS. Для доступа к разделу используем
+# только что проверенный ключ, который далее удаляется из памяти.
+record_recovery() (
+    umask 077
+    dir=$(mktemp -d /run/poa-recovery.XXXXXX) || exit 1
+    mapper="poa-recovered-$$"
+    opened=no
+    mounted=no
+    finish_record() {
+        if [ "$mounted" = yes ]; then umount "$dir" || return 1; fi
+        if [ "$opened" = yes ]; then cryptsetup close "$mapper" || return 1; fi
+        rmdir "$dir"
+    }
+    trap finish_record EXIT
+    cryptsetup open --type luks2 --key-file "$NEW_KEY" --key-slot "$POA_USER_SLOT" "$device" "$mapper" || exit 1
+    opened=yes
+    mount -t ext4 -o nodev,nosuid,noexec "/dev/mapper/$mapper" "$dir" || exit 1
+    mounted=yes
+    state="$dir/state/poa"
+    [ -d "$state" ] && [ ! -L "$state" ] && [ ! -L "$dir/state" ] || exit 1
+    stamp=$(date +%s) || exit 1
+    read -r boot < /proc/sys/kernel/random/boot_id || exit 1
+    marker=$(mktemp "$state/.recovery.XXXXXX") || exit 1
+    printf '%s %s %s %s\n' "$POA_MEDIA_ID" "$recovery_slot" "$stamp" "$boot" > "$marker" || exit 1
+    mv -T "$marker" "$state/recovery-$recovery_slot" || exit 1
+    sync -f "$state" || exit 1
+    trap - EXIT
+    finish_record
+)
+
+record_recovery || poa_say "Восстановление выполнено. Запись результата не подтверждена."
 cleanup
 # Перезагрузка, а не продолжение загрузки: заголовок изменился под уже
 # работающим initramfs, и регистрация этой машины должна пройти обычным путём

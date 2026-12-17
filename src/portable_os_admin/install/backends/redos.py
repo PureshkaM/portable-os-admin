@@ -388,7 +388,7 @@ class RedOSInstallBackend(InstallBackend):
             "    # выполниться, и молчал он об этом так же, как хук привязки.\n"
             # awk -- для таблицы готовых строк запроса: модуль ищет в ней
             # строку по слоту и виду, а не считает base32 сам.
-            "    inst_multiple cryptsetup openssl od stty sha256sum awk grep\n"
+            "    inst_multiple cryptsetup openssl od stty sha256sum awk grep mount umount mktemp mv date sync rmdir\n"
             # Графический экран загрузки собирается здесь, потому что модуль
             # plymouth сам его не доносит. Проверено осмотром initramfs
             # 29.08.2026: `two-step.so` он копирует, а `label.so` -- нет, и

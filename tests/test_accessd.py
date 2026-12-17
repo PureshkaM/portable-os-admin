@@ -820,3 +820,23 @@ def test_unreadable_trust_state_never_falls_back_to_initial_authority(world):
     (tmp/"rev").write_text("{")
     with pytest.raises(accessd.poa_client.AccessError, match="untrusted_boot"):
         service._revocation([], None)
+
+
+def test_applied_recovery_is_delivered_after_reboot_and_checked_against_issue(world):
+    server, service, _, _, tmp = world
+    media = service.config["media"]
+    boot = "c50ac5a5-06ef-44ad-ab86-b7720343a254"
+    for slot in (3, 4):
+        marker = tmp / f"recovery-{slot}"
+        marker.write_text(f"{media} {slot} 1000 {boot}\n")
+        marker.chmod(0o600)
+    with server.handler.store.tx() as db:
+        db.execute("INSERT INTO recovery_use VALUES (?,?,?)", (media, 3, "a"*64))
+    service.flush_events()
+    service.flush_events()
+    assert not list(tmp.glob("recovery-*"))
+    with server.handler.store.tx() as db:
+        rows = list(db.execute("SELECT * FROM device_events ORDER BY seq"))
+        assert [(r["code"], r["t"], r["boot"]) for r in rows] == [("L05", 1000, boot)]*2
+        assert [json.loads(r["params"]) for r in rows] == [
+            dict(n=3, result="confirmed"), dict(n=4, result="unconfirmed")]

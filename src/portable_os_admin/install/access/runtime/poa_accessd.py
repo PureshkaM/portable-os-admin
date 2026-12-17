@@ -607,6 +607,7 @@ class Service:
         try:
             import poa_events
             queue = poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR))
+            queue.recoveries(self.config["state"], self.config["media"])
             batch = []
             size = 0
             for event in queue.pending():

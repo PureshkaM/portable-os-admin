@@ -148,6 +148,36 @@ class Queue:
                 os.fsync(handle.fileno())
             return seq
 
+    def recoveries(self, state, media):
+        """Перенос несекретного результата из зашифрованного состояния в очередь."""
+        import stat
+        directory = os.path.dirname(state)
+        for slot in range(1, 32):
+            path = os.path.join(directory, f"recovery-{slot}")
+            try:
+                info = os.lstat(path)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                        or info.st_mode & 0o077 or info.st_size > 128):
+                    continue
+                with open(path, encoding="ascii") as stream:
+                    fields = stream.read(129).split()
+                if len(fields) != 4 or fields[:2] != [media, str(slot)] or not verified_boot(fields[3]):
+                    continue
+                when = int(fields[2])
+                if not 0 < when < 2**63:
+                    continue
+                with self._locked():
+                    rows = self._read()
+                    if not any(r["code"] == "L05" and r["p"].get("n") == slot for r in rows):
+                        if os.path.exists(self.path) and os.path.getsize(self.path) >= LIMIT_BYTES + RESERVE:
+                            return
+                        rows.append(dict(seq=self._next_seq(rows[-1]["seq"] if rows else 0), code="L05",
+                                         t=when, boot=fields[3], p={"n": slot}))
+                        self._replace(rows)
+                    os.unlink(path)
+            except (OSError, ValueError):
+                continue
+
     def _overflow_count(self) -> int:
         try:
             with open(os.path.join(self.directory, "overflow"), encoding="ascii") as handle:
