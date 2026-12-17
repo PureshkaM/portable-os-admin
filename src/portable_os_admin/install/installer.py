@@ -85,9 +85,11 @@ def slot_files_script(source_boot: str, slot_dir: str) -> str:
 
 def slot_cfg(root_hash: str, serial: int) -> str:
     """То, что GRUB читает о слоте (`source`): хеш образа и номер выпуска."""
-    if not (len(root_hash) == 64 and all(c in "0123456789abcdef" for c in root_hash)):
-        raise InstallError("корневой хеш образа не похож на sha256")
-    return f"set poa_roothash={root_hash}\nset poa_serial={int(serial)}\n"
+    from .access.runtime import poa_slot
+    try:
+        return poa_slot.config(root_hash, serial)
+    except poa_slot.SlotError as exc:
+        raise InstallError(str(exc)) from exc
 
 
 def _release_verity_archive(directory: str, metadata: distribution.DistributionMetadata) -> bytes:
@@ -897,6 +899,7 @@ class OSInstaller:
         state = _TeardownState()
 
         with contextlib.nullcontext() if dry_run else reserve_writer(device):
+            self._written_files = {}
             try:
                 self._deploy(
                     device, config, backend, identity, user_passphrase, plan, state,
@@ -910,6 +913,10 @@ class OSInstaller:
                 raise InstallError(f"установка прервана: {exc}") from exc
             else:
                 self._teardown(layout, state, plan, dry_run=dry_run, confirm_device=confirm_device)
+                if not dry_run:
+                    check_kernel_device(device)
+            finally:
+                self._written_files = None
 
         media_record, recovery_records = self._save_records(
             identity, device, config, media_name, media_owner
@@ -1063,12 +1070,16 @@ class OSInstaller:
         self._progress.step("Завершение записи и отключение носителя")
         run(["sync"])
         if not dry_run:
-            import json
-            with open(os.path.join(slot_boot, distribution.RELEASE_NAME), encoding="utf-8") as stream:
-                if json.load(stream) != self._verified_release:
-                    raise InstallError("Описание выпуска на носителе изменилось.")
             distribution.verify_slot_files(self._verified_release["release"],
-                                           os.path.join(layout.images_root, "slot-a"), slot_boot)
+                                           os.path.join(layout.images_root, "slot-a"), slot_boot,
+                                           release_digest=metadata.release_sha256)
+            from .access.runtime import poa_slot
+            for path, digest in self._written_files.items():
+                poa_slot.verify_file(path, digest)
+            if config.target_os == "redos" and config.arch == "x86_64":
+                integrity.verify_efi(source, layout.mount_root, backend.grub_menu(layout, config))
+            if self._collect_boot_manifest(layout, False) != identity.boot_manifest:
+                raise InstallError("Состав загрузочного раздела изменился во время записи.")
 
     def _write_revocation_key(self, config, identity, plan, dry_run, confirm_device) -> None:
         """Открытый ключ ресурса отзыва -- на носитель, обоими путями.
@@ -2422,6 +2433,9 @@ class OSInstaller:
             handle.write(content)
         if mode is not None:
             os.chmod(path, mode)
+        if getattr(self, "_written_files", None) is not None:
+            import hashlib
+            self._written_files[path] = hashlib.sha256(content if binary else content.encode("utf-8")).hexdigest()
 
     def _probe_uuids(self, layout: MediaLayout, dry_run: bool) -> None:
         """Fills the layout's UUID fields from the filesystems just created.

@@ -213,3 +213,31 @@ def test_flash_requires_signed_support_for_the_chip(world):
     assert not any(command[0] == "grub-editenv" for command in calls)
     publish({**_payload(11), "token_boot": 1})
     assert updater.apply(INFO) == "b"
+
+
+@pytest.mark.parametrize("filename", ["initrd.img", "release.json", "slot.cfg", "rootfs.squashfs"])
+def test_online_update_detects_damage_after_sync_before_offer(world, filename):
+    updater, publish, boot, images, _srv, calls, _keys = world
+    publish(_payload(11))
+
+    def run(argv, check=False):
+        calls.append(argv)
+        if argv == ["sync"]:
+            root = images if filename == "rootfs.squashfs" else boot
+            (root/"slot-b"/filename).write_bytes(b"damaged")
+    updater.run = run
+    with pytest.raises(update.UpdateError):
+        updater.apply(INFO)
+    assert not any(c[0] == "grub-editenv" for c in calls)
+    assert json.loads(pathlib.Path(updater.state).read_text())["state"] == "failed"
+
+
+def test_running_slot_does_not_accept_modified_menu_or_conflicting_arguments(world):
+    updater, publish, boot, _images, _srv, _calls, (root, _working) = world
+    publish(_payload(11))
+    updater.apply(INFO)
+    args = f"poa.slot=b poa.roothash={'ab'*32} poa.serial=11"
+    assert update.check_running_slot([root.entry], str(boot), args) == []
+    assert update.check_running_slot([root.entry], str(boot), args + " poa.slot=a")
+    (boot/"slot-b"/"slot.cfg").write_text("set poa_serial=12\n")
+    assert update.check_running_slot([root.entry], str(boot), args)

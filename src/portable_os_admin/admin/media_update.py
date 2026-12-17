@@ -26,17 +26,12 @@ import shutil
 from typing import Callable
 
 from ..errors import PortableOSAdminError
-from ..install import distribution, grubenv, overlay
-from ..install.access.runtime import poa_trust
+from ..install import distribution, grubenv
+from ..install.access.runtime import poa_slot, poa_trust
 from ..install.backends.constants import BOOT_TRIES, GRUB_ENV_DIR
 
 #: Файл дистрибутива -> (раздел, имя в слоте, ключ в release.json).
-SLOT_FILES = (
-    ("images", overlay.SLOT_IMAGE, "image"),
-    ("images", overlay.SLOT_VERITY, "verity"),
-    ("boot", "vmlinuz", "kernel"),
-    ("boot", "initrd.img", "initrd"),
-)
+SLOT_FILES = tuple((where, name, key) for name, where, key in poa_slot.FILES)
 _CHUNK = 4 * 1024 * 1024
 
 
@@ -49,7 +44,7 @@ def _require_redos(family: str | None) -> None:
         raise MediaUpdateError("Обновление доступно только для переносных систем на базе РЕД ОС.")
 
 
-def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> dict:
+def load_release(directory: str, anchors: list[dict], admin_secret: bytes, *, raw=None, revoked=None) -> dict:
     """Выпуск дистрибутива после проверки -- payload `release.json`.
 
     С корнем организации выпуск обязан быть подписан: так же его проверит
@@ -57,8 +52,10 @@ def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> di
     доверие замыкается на подписи дистрибутива этим же контейнером.
     """
     try:
-        with open(os.path.join(directory, distribution.RELEASE_NAME), encoding="utf-8") as handle:
-            document = json.load(handle)
+        if raw is None:
+            with open(os.path.join(directory, distribution.RELEASE_NAME), "rb") as handle:
+                raw = handle.read()
+        document = json.loads(raw)
     except (OSError, ValueError) as exc:
         raise MediaUpdateError(
             f"в каталоге нет выпуска ({distribution.RELEASE_NAME}): дистрибутив собран "
@@ -66,7 +63,7 @@ def load_release(directory: str, anchors: list[dict], admin_secret: bytes) -> di
         ) from exc
     if anchors:
         try:
-            payload = poa_trust.verify_document(anchors, document, "release")
+            payload = poa_trust.verify_document(anchors, document, "release", revoked)
         except poa_trust.TrustError as exc:
             raise MediaUpdateError(f"выпуск не прошёл проверку подписи: {exc}") from exc
     else:
@@ -145,13 +142,20 @@ def _copy(source: str, dest: str, done: int, total: int, progress) -> str:
 
 
 def write_slot(directory: str, payload: dict, esp: str, boot: str, images: str,
-               progress: Callable[[int, int], None] = lambda done, total: None) -> dict:
+               progress: Callable[[int, int], None] = lambda done, total: None, *, raw=None) -> dict:
     """Записать проверенный выпуск в неактивный слот смонтированного носителя."""
+    if raw is None:
+        with open(os.path.join(directory, distribution.RELEASE_NAME), "rb") as handle:
+            raw = handle.read()
+    if json.loads(raw).get("release") != payload:
+        raise MediaUpdateError("Описание выпуска изменилось после проверки.")
     where = plan(esp, boot, payload)
     target = where["target"]
     dirs = {"boot": os.path.join(boot, f"slot-{target}"),
             "images": os.path.join(images, f"slot-{target}")}
-    sources = {key: os.path.join(directory, payload[key]["file"]) for _p, _n, key in SLOT_FILES}
+    if any(payload[key].get("file") != name for _, name, key in SLOT_FILES):
+        raise MediaUpdateError("Имена файлов не соответствуют разметке выпуска.")
+    sources = {key: os.path.join(directory, name) for _, name, key in SLOT_FILES}
     total = sum(int(payload[key]["size"]) for _p, _n, key in SLOT_FILES)
     for key, path in sources.items():
         if not os.path.isfile(path) or os.path.getsize(path) != int(payload[key]["size"]):
@@ -191,9 +195,13 @@ def write_slot(directory: str, payload: dict, esp: str, boot: str, images: str,
 
     with open(os.path.join(dirs["boot"], "slot.cfg"), "w", encoding="ascii") as handle:
         handle.write(slot_cfg(payload["verity_root_hash"], int(payload["serial"])))
-    shutil.copyfile(os.path.join(directory, distribution.RELEASE_NAME),
-                    os.path.join(dirs["boot"], "release.json"))
+    with open(os.path.join(dirs["boot"], "release.json"), "wb") as handle:
+        handle.write(raw)
     os.sync()
+    try:
+        poa_slot.verify(payload, dirs["images"], dirs["boot"], release_digest=hashlib.sha256(raw).hexdigest())
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise MediaUpdateError(f"Сверка записанного слота не пройдена. {exc}") from exc
     grubenv.update(where["env"], {"poa_try": target, "poa_tries": str(BOOT_TRIES)})
     return {"slot": target, "serial": int(payload["serial"]), "name": payload.get("name", ""),
             "previous": int(where["current"].get("serial", 0))}

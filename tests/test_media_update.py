@@ -166,3 +166,23 @@ def test_a_medium_without_slots_is_explained(medium):
     (esp / "EFI/poa/grubenv").unlink()
     with pytest.raises(media_update.MediaUpdateError, match="перезаписью"):
         _write(anchors, esp, boot, images, dist)
+
+
+@pytest.mark.parametrize("filename", ["vmlinuz", "slot.cfg", "release.json"])
+def test_manual_update_detects_damage_after_sync_before_offer(medium, monkeypatch, filename):
+    anchors, publish, esp, boot, images, dist = medium
+    publish(_payload(11))
+    monkeypatch.setattr(media_update.os, "sync", lambda: (boot/"slot-b"/filename).write_bytes(b"damaged"))
+    with pytest.raises(media_update.MediaUpdateError):
+        _write(anchors, esp, boot, images, dist)
+    assert grubenv.read(str(esp/"EFI/poa/grubenv")) == {"poa_good": "a"}
+
+
+def test_manual_update_refuses_a_replaced_description_before_copy(medium):
+    anchors, publish, esp, boot, images, dist = medium
+    publish(_payload(11))
+    payload = media_update.load_release(str(dist), anchors, b"")
+    publish(_payload(12))
+    with pytest.raises(media_update.MediaUpdateError):
+        media_update.write_slot(str(dist), payload, str(esp), str(boot), str(images))
+    assert not (boot/"slot-b").exists()

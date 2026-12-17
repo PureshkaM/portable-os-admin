@@ -706,16 +706,11 @@ def unpack_command(archive: str, root: str) -> list[str]:
     ]
 
 
-def verify_slot_files(payload, images, boot):
+def verify_slot_files(payload, images, boot, *, release_digest=None):
     """Проверить файлы на целевых разделах после sync, до сохранения карточки."""
-    from pathlib import Path
+    from .access.runtime import poa_slot
     from ..errors import InstallError
-    for component, root, filename in (
-        ("image", images, ARCHIVE_NAME), ("verity", images, VERITY_NAME),
-        ("kernel", boot, "vmlinuz"), ("initrd", boot, "initrd.img"),
-    ):
-        path = Path(root) / filename
-        expected = payload[component]
-        if (path.is_symlink() or not path.is_file() or path.stat().st_size != expected["size"]
-                or sha256_of(str(path)) != expected["sha256"]):
-            raise InstallError(f"Файл {filename} не совпадает с утверждённым выпуском. Выдача запрещена.")
+    try:
+        poa_slot.verify(payload, images, boot, release_digest=release_digest)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise InstallError(f"Выдача запрещена. {exc}") from exc

@@ -145,17 +145,22 @@ class MediaActions:
         from . import org_root
         from .media_update import load_release, write_slot
 
-        payload = load_release(directory, org_root.anchors(self.container),
-                               self.container.admin_secret)
+        import hashlib
+        import json
+        import os
         from .access_actions import client
         from ..install import distribution
-        import os
+        with open(os.path.join(directory, distribution.RELEASE_NAME), "rb") as stream:
+            raw = stream.read()
+        revoked = self.container.data.revoked_keys_json
+        payload = load_release(directory, org_root.anchors(self.container), self.container.admin_secret,
+                               raw=raw, revoked=json.loads(revoked) if revoked else None)
         if not org_root.anchors(self.container) or record.is_revoked:
             raise PortableOSAdminError("Не подтверждены корень организации или статус носителя.")
         if record.token_serial and (type(payload.get("token_boot")) is not int or payload["token_boot"] != 1):
             raise PortableOSAdminError("Выпуск не поддерживает Рутокен Flash.")
         client(self.container).command("update_allowed", media=record.media_id, serial=payload["serial"],
-            digest=distribution.sha256_of(os.path.join(directory, distribution.RELEASE_NAME)))
+            digest=hashlib.sha256(raw).hexdigest())
         found = self.connected([record]).get(record.media_id)
         if found is None:
             raise PortableOSAdminError(
@@ -169,7 +174,7 @@ class MediaActions:
                 PlainVolume(boot_part, writable=True) as boot, \
                 PlainVolume(images_part, writable=True) as images:
             return write_slot(directory, payload, esp.mountpoint, boot.mountpoint,
-                              images.mountpoint, progress)
+                              images.mountpoint, progress, raw=raw)
 
     # -- журналы ------------------------------------------------------------
     def read_logs(self, record, filter_text: "str | None" = None) -> "list[str]":

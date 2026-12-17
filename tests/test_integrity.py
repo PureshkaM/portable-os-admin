@@ -159,3 +159,31 @@ def test_only_the_exact_redos_boot_success_transition_is_allowed(tmp_path):
         assert integrity.compare(before, integrity.collect(roots))["changed"] == ["boot:grub2/grubenv"]
     assert integrity.compare({"boot:kernel": next(iter(before.values()))},
                              {"boot:kernel": next(iter(after.values()))})["changed"] == ["boot:kernel"]
+
+
+def test_efi_is_compared_to_the_source_including_generated_fallback_and_menu(tmp_path):
+    import shutil
+    from portable_os_admin.errors import InstallError
+    from portable_os_admin.install import integrity
+
+    source, written = tmp_path/"source", tmp_path/"written"
+    vendor = source/"boot/efi/EFI/redos"
+    vendor.mkdir(parents=True)
+    for name in ("shimx64.efi", "grubx64.efi", "mmx64.efi"):
+        (vendor/name).write_bytes(name.encode())
+    shutil.copytree(source, written)
+    tree = written/"boot/efi/EFI"
+    fallback = tree/"BOOT"
+    shutil.copytree(vendor, fallback)
+    (fallback/"shimx64.efi").rename(fallback/"BOOTX64.EFI")
+    (tree/"redos/grub.cfg").write_text("menu")
+    integrity.verify_efi(source, written, "menu")
+    for path in (fallback/"BOOTX64.EFI", tree/"redos/grub.cfg", tree/"redos/grubx64.efi"):
+        original = path.read_bytes()
+        path.write_bytes(b"damage")
+        with pytest.raises(InstallError):
+            integrity.verify_efi(source, written, "menu")
+        path.write_bytes(original)
+    (fallback/"more.efi").write_bytes(b"unexpected")
+    with pytest.raises(InstallError):
+        integrity.verify_efi(source, written, "menu")

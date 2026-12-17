@@ -149,9 +149,12 @@ class Service:
         хранилище LUKS), а после замены корня -- из постоянного состояния."""
         try:
             with open(self.config.get("roots_state", ROOTS), encoding="utf-8") as handle:
-                return json.load(handle)["roots"]
-        except (OSError, ValueError, KeyError):
+                roots = json.load(handle)["roots"]
+                return roots if isinstance(roots, list) and all(isinstance(r, dict) for r in roots) else []
+        except FileNotFoundError:
             return list(self.config.get("roots") or [])
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
 
     def _apply_root_updates(self, updates) -> list[dict]:
         """Замены корня, приехавшие с описателем. Каждую подписывает другой
@@ -176,8 +179,11 @@ class Service:
         try:
             with open(path, encoding="utf-8") as handle:
                 stored = json.load(handle)
-        except (OSError, ValueError):
+            poa_trust.check_revocation_list(anchors, stored)
+        except FileNotFoundError:
             stored = None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, poa_trust.TrustError) as exc:
+            raise poa_client.AccessError(403, "untrusted_boot") from exc
         best = stored
         if isinstance(incoming, dict):
             try:
@@ -234,8 +240,10 @@ class Service:
             raise poa_client.AccessError(403, "blocked")
         if self.config.get("verify_slot"):
             import poa_update
+            anchors = self.anchors()
             if (not os.path.exists(self.config.get("authorized", AUTHORIZED))
-                    or poa_update.check_running_slot(self.anchors(), revoked=self._revocation(self.anchors(), None))):
+                    or poa_update.check_running_slot(anchors, revoked=self._revocation(anchors, None),
+                                                      profile=self.config)):
                 raise poa_client.AccessError(403, "untrusted_boot")
 
     def status(self) -> dict:

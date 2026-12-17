@@ -31,7 +31,7 @@ UPDATE_UNIT_PATH = "etc/systemd/system/poa-image-update.service"
 AUTOSTART_PATH = "etc/xdg/autostart/poa-connect.desktop"
 RUNTIME_FILES = ("poa_palette.py", "poa_program.py", "poa_wifi.py", "poa_client.py", "poa_accessd.py", "poa_launch.py", "poa_connect.py",
                  "poa_qr.py", "poa_vnc.py", "poa_events.py", "poa_firewall.py",
-                 "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_portal.py",
+                 "poa_trust.py", "poa_gost.py", "poa_update.py", "poa_slot.py", "poa_portal.py",
                  "poa_assignment.py", "poa_openvpn.py", "poa_routes.py", "poa_rudesktop.py")
 FIREWALL_SERVICE_NAME = "poa-firewall.service"
 FIREWALL_SERVICE_PATH = f"etc/systemd/system/{FIREWALL_SERVICE_NAME}"
@@ -268,6 +268,7 @@ def medium_config(config: InstallConfig, media_id: str, server_key_pem: str,
         "tls_spki": list(tls_spki),
         "server_sign_keys": [base64.b64encode(raw).decode("ascii")],
         "media": media_id,
+        "arch": config.arch,
         "device_key": "/etc/poa/device.key",
         "state": STATE_PATH,
         "kiosk_user": config.account.username,

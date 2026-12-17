@@ -865,3 +865,24 @@ def test_a_new_slot_is_confirmed_only_after_the_whole_image_is_read():
     assert script.index('[ "$trial" = "$slot" ]') < read < script.index("set poa_good")
     assert "exit 1" in script[read:script.index("set poa_good")]
     assert "TimeoutStartSec=" in files[backend.BOOT_OK_UNIT][0]
+
+
+def test_new_slot_without_verity_device_cannot_be_committed(tmp_path):
+    import subprocess
+    backend = RedOSInstallBackend()
+    script = backend.boot_ok_files()[backend.BOOT_OK_SCRIPT][0]
+    (tmp_path/"cmdline").write_text("poa.slot=b poa.serial=2\n")
+    (tmp_path/"grubenv").touch()
+    tool = tmp_path/"editenv"
+    tool.write_text('#!/bin/sh\nif [ "$2" = list ]; then echo poa_try=b; else echo "$*" >> "' +
+                    str(tmp_path/"changes") + '" ; fi\n')
+    tool.chmod(0o700)
+    script = (script.replace("/proc/cmdline", str(tmp_path/"cmdline"))
+              .replace("/boot/efi/EFI/poa/grubenv", str(tmp_path/"grubenv"))
+              .replace("/dev/mapper/poa-root", str(tmp_path/"missing"))
+              .replace("/var/lib/poa", str(tmp_path/"state"))
+              .replace("/etc/poa/access.json", str(tmp_path/"access"))
+              .replace(backend.GRUB_EDITENV, str(tool)).replace("logger -t poa-boot-ok", "echo"))
+    result = subprocess.run(["sh"], input=script, text=True, capture_output=True)
+    assert result.returncode != 0
+    assert not (tmp_path/"changes").exists()

@@ -810,3 +810,13 @@ def test_large_queue_is_split_without_deleting_unconfirmed_events(world):
     assert not q.pending()
     with server.handler.store.tx() as db:
         assert db.execute("SELECT COUNT(*) FROM device_events").fetchone()[0] == 2000
+
+
+def test_unreadable_trust_state_never_falls_back_to_initial_authority(world):
+    _, service, _, _, tmp = world
+    service.config.update(roots=[{"role":"initial"}], roots_state=str(tmp/"roots"), revoked_state=str(tmp/"rev"))
+    (tmp/"roots").write_text("{")
+    assert not service.anchors()
+    (tmp/"rev").write_text("{")
+    with pytest.raises(accessd.poa_client.AccessError, match="untrusted_boot"):
+        service._revocation([], None)

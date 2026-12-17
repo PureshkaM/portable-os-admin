@@ -311,3 +311,39 @@ WantedBy=multi-user.target
         SELF_CHECK_SCRIPT: script,
         SELF_CHECK_UNIT: unit,
     }
+
+
+def verify_efi(source, target, menu):
+    """Сверить записанные EFI-файлы с проверенным образом и сгенерированным меню."""
+    from pathlib import Path
+    from ..errors import InstallError
+
+    origin = Path(source) / "boot/efi/EFI"
+    actual = Path(target) / "boot/efi/EFI"
+
+    def executables(root):
+        if not root.is_dir() or root.is_symlink():
+            raise InstallError("Раздел EFI не подтверждён.")
+        result = {}
+        for file in root.rglob("*"):
+            if file.is_symlink():
+                raise InstallError("В дереве EFI обнаружена ссылка.")
+            if file.is_file() and file.suffix.lower() == ".efi":
+                name = file.relative_to(root).as_posix().lower()
+                if name in result:
+                    raise InstallError("Неоднозначное имя файла EFI.")
+                result[name] = _hash_file(file)
+        return result
+
+    expected = executables(origin)
+    for name in ("grubx64.efi", "mmx64.efi"):
+        if "redos/" + name in expected:
+            expected["boot/" + name] = expected["redos/" + name]
+    if "boot/bootx64.efi" not in expected and "redos/shimx64.efi" in expected:
+        expected["boot/bootx64.efi"] = expected["redos/shimx64.efi"]
+    if (not {"boot/bootx64.efi", "boot/grubx64.efi", "redos/grubx64.efi"} <= expected.keys()
+            or expected != executables(actual)):
+        raise InstallError("Состав или содержимое исполняемых файлов EFI отличается от выпуска.")
+    cfg = actual / "redos/grub.cfg"
+    if not cfg.is_file() or cfg.read_bytes() != menu.encode("utf-8"):
+        raise InstallError("Конфигурация GRUB не совпадает с параметрами носителя.")

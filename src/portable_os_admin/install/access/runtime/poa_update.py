@@ -40,13 +40,10 @@ STATE = "/run/poa/update.json"
 TRIES = 3
 #: Попыток докачать файл, прежде чем сдаться до следующего входа.
 ATTEMPTS = 30
-#: Имя файла выпуска -> (где лежит в слоте, ключ sha256 в release.json).
-FILES = (
-    ("rootfs.squashfs", "images", "image"),
-    ("rootfs.verity", "images", "verity"),
-    ("vmlinuz", "boot", "kernel"),
-    ("initrd.img", "boot", "initrd"),
-)
+import poa_slot  # noqa: E402
+
+FILES = poa_slot.FILES
+sha256_file = poa_slot.sha256_file
 
 
 class UpdateError(Exception):
@@ -57,22 +54,12 @@ def cmdline_value(name: str, cmdline: str | None = None) -> str:
     if cmdline is None:
         with open("/proc/cmdline", encoding="ascii") as handle:
             cmdline = handle.read()
-    for word in cmdline.split():
-        if word.startswith(name + "="):
-            return word.split("=", 1)[1]
-    return ""
+    values = [word.split("=", 1)[1] for word in cmdline.split() if word.startswith(name + "=")]
+    return values[0] if len(values) == 1 else ""
 
 
 def other_slot(slot: str) -> str:
     return {"a": "b", "b": "a"}[slot]
-
-
-def sha256_file(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class Updater:
@@ -121,8 +108,10 @@ class Updater:
             if os.path.exists(release_part):
                 os.unlink(release_part)
             self.endpoint.download(f"{base}/release.json", release_part)
-            with open(release_part, encoding="utf-8") as handle:
-                document = json.load(handle)
+            with open(release_part, "rb") as handle:
+                raw = handle.read()
+            release_digest = hashlib.sha256(raw).hexdigest()
+            document = json.loads(raw)
             payload = self.verify(document, info)
             total = sum(int(payload[key].get("size", 0)) for _f, _w, key in FILES)
             done = 0
@@ -142,11 +131,14 @@ class Updater:
             for name, where, _key in FILES:
                 directory = images_dir if where == "images" else boot_dir
                 os.replace(os.path.join(directory, name + ".part"), os.path.join(directory, name))
-            poa_client.atomic_write(os.path.join(boot_dir, "slot.cfg"),
-                                    (f"set poa_roothash={payload['verity_root_hash']}\n"
-                                     f"set poa_serial={int(payload['serial'])}\n").encode(), 0o644)
-            os.replace(release_part, os.path.join(boot_dir, "release.json"))
-            self.run(["sync"], check=False)
+            try:
+                cfg = poa_slot.config(payload["verity_root_hash"], payload["serial"])
+                poa_client.atomic_write(os.path.join(boot_dir, "slot.cfg"), cfg.encode(), 0o644)
+                os.replace(release_part, os.path.join(boot_dir, "release.json"))
+                self.run(["sync"], check=True)
+                poa_slot.verify(payload, images_dir, boot_dir, release_digest=release_digest)
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                raise UpdateError(f"Сверка записанного слота не пройдена. {exc}") from exc
             env = os.path.join(self.boot, "efi", "EFI", "poa", "grubenv")
             self.run([self.editenv, env, "set", f"poa_try={target}", f"poa_tries={TRIES}"], check=True)
             self.report(state="ready", serial=info["serial"], slot=target)
@@ -216,7 +208,7 @@ class Updater:
         return payload
 
 
-def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | None = None, *, revoked=None) -> list[str]:
+def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | None = None, *, revoked=None, profile=None) -> list[str]:
     """Расхождения работающего слота с его подписанным выпуском (Э5).
 
     `slot.cfg` и файлы слота лежат на незашифрованном разделе: на флешке их
@@ -231,15 +223,26 @@ def check_running_slot(anchors: list[dict], boot: str = BOOT, cmdline: str | Non
     try:
         with open(os.path.join(directory, "release.json"), encoding="utf-8") as handle:
             payload = poa_trust.verify_document(anchors, json.load(handle), "release", revoked)
-    except (OSError, ValueError, poa_trust.TrustError) as exc:
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, poa_trust.TrustError) as exc:
         return [f"выпуск слота {slot} не проверен: {exc}"]
     problems = []
     if payload.get("employee_profile") != poa_trust.EMPLOYEE_PROFILE:
         problems.append("Не подтверждён обязательный профиль сотрудника")
-    for name, key in (("vmlinuz", "kernel"), ("initrd.img", "initrd")):
-        path = os.path.join(directory, name)
-        if not os.path.exists(path) or sha256_file(path) != payload[key]["sha256"]:
-            problems.append(f"слот {slot}: {name} не совпадает с подписанным выпуском")
+    if profile is not None:
+        if (profile.get("verify_slot") is not True or payload.get("family") != "redos"
+                or payload.get("layout") != 3 or payload.get("arch") != profile.get("arch", "x86_64")):
+            problems.append("Выпуск не соответствует профилю носителя")
+        for field, capability in (("assignment_key", "assignment_protocol"), ("token_serial", "token_boot")):
+            version = payload.get(capability)
+            if profile.get(field) and (type(version) is not int or version != 1):
+                problems.append(f"Не подтверждена поддержка {capability}")
+    try:
+        cfg = poa_slot.config(payload["verity_root_hash"], payload["serial"]).encode()
+        poa_slot.verify_file(os.path.join(directory, "slot.cfg"), hashlib.sha256(cfg).hexdigest(), len(cfg))
+        for name, key in (("vmlinuz", "kernel"), ("initrd.img", "initrd")):
+            poa_slot.verify_file(os.path.join(directory, name), payload[key]["sha256"], payload[key]["size"])
+    except (OSError, TypeError, ValueError, KeyError) as exc:
+        return problems + [f"слот {slot}: {exc}"]
     if cmdline_value("poa.roothash", cmdline) != payload["verity_root_hash"]:
         problems.append(f"слот {slot}: загружен образ не с тем корневым хешем, что в выпуске")
     if cmdline_value("poa.serial", cmdline) != str(payload["serial"]):
@@ -255,7 +258,9 @@ def main(argv: list[str]) -> int:
             config = json.load(handle)
         import poa_accessd
 
-        problems = check_running_slot(poa_accessd.Service(config).anchors())
+        service = poa_accessd.Service(config)
+        anchors = service.anchors()
+        problems = check_running_slot(anchors, revoked=service._revocation(anchors, None), profile=config)
         for problem in problems:
             subprocess.run(["logger", "-t", "poa-integrity", problem], check=False)
         return 1 if problems else 0
