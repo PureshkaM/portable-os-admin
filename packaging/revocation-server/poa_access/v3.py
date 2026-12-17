@@ -587,7 +587,8 @@ def _selection(h, action):
                    " WHERE media_id = ?", (chosen_id, entry["revision"], expires, generation, media))
         common.update(target_id=chosen_id, revision=entry["revision"], not_after=expires)
         Store.log(db, "lease_" + action, media, resource=chosen_id, generation=generation,
-                  employee=h.employee, version=entry["version"])
+                  employee=h.employee, version=entry["version"],
+                  connection=event_fields.connection_id(state["session_id"], generation))
         return 200, signed_grant(h, common)
 
     def protect(grant):
@@ -621,9 +622,15 @@ def logout(h):
                              (media, session_id)).rowcount
         if deleted:
             Store.revoke_certs_of(db, media)
-        return 200, signed_grant(h, dict(purpose="logout", media=media, session=session_id, nonce=challenge))
+        return 200, signed_grant(h, dict(purpose="logout", media=media, session=session_id,
+                                          nonce=challenge, closed=bool(deleted)))
 
-    run_step(h, step)
+    def audit(answer):
+        if answer["grant"]["closed"]:
+            _audit(h, "logout", media, employee=h.employee)
+        return answer
+
+    run_step(h, step, after_commit=audit)
 
 
 def select_target(h):
@@ -665,11 +672,11 @@ def events(h) -> None:
                 continue
             good.append(item)
         good.sort(key=lambda e: e["seq"])
-        if good and good[0]["seq"] > acked + 1:
-            # Пропуск: носитель потерял часть очереди (переполнение -- E03).
-            Store.log(db, "events_gap", media, first=acked + 1, last=good[0]["seq"] - 1)
-            acked = good[0]["seq"] - 1
         for item in good:
+            if item["seq"] <= acked:
+                continue
+            if item["seq"] > acked + 1:
+                Store.log(db, "events_gap", media, first=acked + 1, last=item["seq"] - 1)
             params = event_fields.safe_fields(item.get("p"))
             params.pop("employee", None)
             if h.employee != media:
@@ -680,9 +687,7 @@ def events(h) -> None:
                         item.get("t") if type(item.get("t")) is int and 0 <= item["t"] < 2**63 else None,
                         event_fields.verified_boot(item.get("boot")),
                         json.dumps(params, ensure_ascii=False, sort_keys=True)[:4096], now))
-        while db.execute("SELECT 1 FROM device_events WHERE media_id = ? AND seq = ?",
-                         (media, acked + 1)).fetchone():
-            acked += 1
+            acked = item["seq"]
         db.execute("UPDATE access SET events_acked = ? WHERE media_id = ?", (acked, media))
         return 200, {"acked": acked}
 
@@ -1419,6 +1424,19 @@ MEDIA_ACTIONS = {"registry_result", "decision_status", "update_allowed", "recove
 READ_ONLY = {"registry_result", "prepare_release", "decision_status", "read_device", "get_permissions", "update_allowed", "log", "get_targets", "overview"}
 
 
+def _audit(h, kind, media, **fields):
+    # Сбой учёта не отменяет уже подтверждённое решение.
+    try:
+        with h.store.tx() as db:
+            if media and not fields.get("employee"):
+                row = db.execute("SELECT employee FROM issuance WHERE media_id=?", (media,)).fetchone()
+                if row:
+                    fields["employee"] = row[0]
+            Store.log(db, kind, media, **fields)
+    except Exception:
+        print("Не удалось записать событие службы", flush=True)
+
+
 def admin_command(h, name: str) -> None:
     command = COMMANDS.get(name) if name != "result" else True
     if command is None:
@@ -1487,12 +1505,15 @@ def admin_command(h, name: str) -> None:
                 db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
                            (key_id, obj["counter"], digest, json.dumps(result)))
         if not lookup and name not in READ_ONLY:
-            try:
-                with h.store.tx() as db:
-                    Store.log(db, f"admin_{name}", obj.get("media"), admin=key_id,
-                              resource=obj.get("resource") if name in ("decision", "approve") else None)
-            except Exception:
-                print("Не удалось записать событие административной операции", flush=True)
+            fields = {"admin": key_id}
+            if name in ("decision", "approve"):
+                fields["resource"] = obj["resource"]
+                fields["employee"] = obj["employee"]
+            if name == "decision":
+                fields["allowed"] = obj["allowed"]
+            if name == "recovery" and "pin_action" in obj:
+                fields["pin_action"] = obj["pin_action"]
+            _audit(h, f"admin_{name}", media if name in MEDIA_ACTIONS else None, **fields)
         send_json(h, 200, {"ok": True, **result})
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)

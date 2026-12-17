@@ -552,6 +552,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                        410: "revoked identity requires reissue", 422: "registered keys require reissue"}
             self.send_error(code, reasons[code])
             return
+        v3._audit(self, "media_revoked" if state == "revoked" else "media_registered",
+                  media, admin=key_id, counter=counter)
         print(f"носитель {media}: владелец {key_id}, состояние {state}, номер {counter}", flush=True)
         self._send(code)
 

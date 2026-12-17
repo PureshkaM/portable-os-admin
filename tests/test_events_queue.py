@@ -42,3 +42,18 @@ def test_local_event_schema_discards_secrets_before_storage(tmp_path):
     queue.append("W01", {"password": "do-not-store", "reason": "token=do-not-store", "generation": 2})
     assert queue.pending()[0]["p"] == {"generation": 2}
     assert "do-not-store" not in pathlib.Path(queue.path).read_text()
+
+
+def test_overflow_is_bounded_and_reported_once_after_ack(tmp_path, monkeypatch):
+    monkeypatch.setattr(events, "LIMIT_BYTES", 1)
+    monkeypatch.setattr(events, "RESERVE", 0)
+    q = events.Queue(str(tmp_path))
+    assert q.append("E01") == 1
+    for _ in range(20):
+        assert q.append("D02") is None
+    assert (tmp_path/"overflow").stat().st_size < 32
+    q.ack(1)
+    alert, = q.pending()
+    assert alert["code"] == "E03" and alert["p"]["count"] == 20
+    q.ack(alert["seq"])
+    assert not q.pending()

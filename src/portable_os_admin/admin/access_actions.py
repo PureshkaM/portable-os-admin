@@ -104,6 +104,8 @@ def unblock(container, media_id: str) -> None:
 #: Записи журнала сервера словами (Э20). Поля -- из detail записи; чего нет,
 #: то просто не подставляется. Неизвестный вид показывается как есть.
 SERVER_EVENTS = {
+    "media_registered": "Подтверждена регистрация носителя",
+    "media_revoked": "Подтверждён отзыв носителя",
     "activation": "Начата привязка фактора",
     "lease_select": "Выдан допуск к ресурсу {resource}",
     "lease_renew": "Продлён допуск к ресурсу {resource}",
@@ -152,7 +154,13 @@ def server_event_text(kind: str, detail) -> str:
         fields = _Fields()
     if kind.startswith("admin_"):
         action = ADMIN_EVENTS.get(kind[len("admin_"):], kind[len("admin_"):])
-        return f"Администратор {fields.get('admin', '')[:8]} {action}".replace("  ", " ")
+        if kind == "admin_decision" and type(fields.get("allowed")) is bool:
+            action = "предоставил право" if fields["allowed"] else "отозвал право"
+        if kind == "admin_recovery" and fields.get("pin_action"):
+            action = "получил разрешение на обслуживание PIN"
+        who = " · ".join(str(fields[k]) for k in ("employee", "resource") if fields.get(k))
+        return f"Администратор {fields.get('admin', '')[:8]} {action}".replace("  ", " ") + (
+            " · " + who if who else "")
     template = SERVER_EVENTS.get(kind)
     return template.format_map(fields) if template else f"{kind} {detail or ''}".strip()
 
@@ -193,6 +201,10 @@ def media_events(container, media_id: str) -> list[str]:
         text = e["text"]
         if text.startswith(f"{media_id}: "):
             text = text[len(media_id) + 2:]
+        if e.get("source") == "device":
+            timing = {"delayed": "доставка задержана", "unknown": "время события не подтверждено"}
+            suffix = timing.get(e.get("timing"), "")
+            text = f"Носитель · {text} · принято {_when(e['received'])}" + (" · " + suffix if suffix else "")
         items.append((int(e.get("t") or e["received"]), text))
     for e in log.get("server", []):
         if e.get("media_id") == media_id:

@@ -791,3 +791,22 @@ def test_open_catalog_observes_removal_without_relogin(world):
     service.maintain()
     service._catalog_worker.join(timeout=5)
     assert service.status()["authenticated"] and service.status()["targets"] == []
+
+
+def test_large_queue_is_split_without_deleting_unconfirmed_events(world):
+    import poa_events
+    server, service, _, _, _ = world
+    q = poa_events.Queue(service.config["events_dir"])
+    with open(q.path, "w") as stream:
+        for i in range(1, 2001):
+            stream.write(json.dumps(dict(seq=i, code="W02", t=1, p=dict(resource="a"*64, generation=i)))+"\n")
+    assert os.path.getsize(q.path) > harness.v3.EVENTS_LIMIT
+    service.flush_events()
+    assert len(q.pending()) < 2000
+    for _ in range(5):
+        if not q.pending():
+            break
+        service.flush_events()
+    assert not q.pending()
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT COUNT(*) FROM device_events").fetchone()[0] == 2000

@@ -1116,3 +1116,12 @@ def test_profile_can_tighten_totp_limit_across_connections(server, device, monke
     assert device.session()[0] == 423
     assert server.admin_cmd("unblock", media=device.media)[0] == 200
     assert device.session()[0] == 200
+
+
+def test_gaps_inside_and_between_batches_are_counted_once(server, device):
+    events = [dict(seq=i, code="W02", t=1) for i in (1, 3, 5)]
+    assert device.post("/v3/events", {"events": events})[1]["acked"] == 5
+    assert device.post("/v3/events", {"events": events})[1]["acked"] == 5
+    rows = server.admin_cmd("log", media=MEDIA)[1]["server"]
+    gaps = [json.loads(e["detail"]) for e in rows if e["kind"] == "events_gap"]
+    assert [(g["first"],g["last"]) for g in gaps] == [(2,2),(4,4)]

@@ -93,6 +93,9 @@ class Service:
                                                          config["state"] + ".assignment")
         self.lock = threading.Lock()
         self._idle_lock = threading.Lock()
+        self._flush_lock = threading.Lock()
+        self._next_flush = 0.0
+        self._flush_worker = None
         self.catalog: dict | None = None
         self.entry: dict | None = None
         self.grant: dict | None = None
@@ -414,7 +417,7 @@ class Service:
             self.window_deadline = now + 15
             self.input_deadline = now + self.config.get("idle_seconds", 900) - milliseconds / 1000
 
-    def _event(self, code, **fields):
+    def _event(self, code, *, catalog=None, **fields):
         try:
             import poa_events
             params = dict(generation=self.generation, **fields)
@@ -422,6 +425,9 @@ class Service:
                 params["resource"] = self.entry["id"]
             if self.catalog and self.catalog.get("employee"):
                 params["employee"] = self.catalog["employee"]
+            session = self.catalog or catalog
+            if session and session.get("session") and params.get("resource") and self.generation:
+                params["connection"] = poa_events.connection_id(session["session"], self.generation)
             poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR)).append(code, params)
         except Exception:
             pass
@@ -512,6 +518,11 @@ class Service:
     def maintain(self) -> None:
         self.enforce()
         now = poa_client.boottime()
+        if (self.catalog and now >= self._next_flush
+                and not (self._flush_worker and self._flush_worker.is_alive())):
+            self._next_flush = now + 30
+            self._flush_worker = threading.Thread(target=self.flush_events, daemon=True)
+            self._flush_worker.start()
         if (self._pending_logout and now >= self._next_logout
                 and not (self._logout_worker and self._logout_worker.is_alive())):
             self._next_logout = now + 10
@@ -563,7 +574,7 @@ class Service:
                     self.debug("denied")
                 self._renewal_failed(exc)
                 if self.decision_received is not None:
-                    self._event("W08", resource=entry["id"], reason="denied")
+                    self._event("W08", catalog=catalog, resource=entry["id"], reason="denied")
 
     def _renewal_failed(self, error: Exception) -> None:
         if isinstance(error, poa_client.AccessError):
@@ -582,17 +593,27 @@ class Service:
             time.sleep(1)
 
     def flush_events(self) -> None:
-        """Журнал событий -- на сервер при каждом входе (Э20). Удаляется только
-        подтверждённое; сбой выгрузки входу не мешает -- очередь подождёт."""
+        """Одна порция при входе и затем в фоне, без удержания блокировки сеанса."""
+        if not self._flush_lock.acquire(blocking=False):
+            return
         try:
             import poa_events
-
             queue = poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR))
-            pending = queue.pending()
-            if pending:
-                queue.ack(self.client().send_events(1, pending))
-        except Exception:  # noqa: BLE001 -- журнал не должен ронять вход
+            batch = []
+            size = 0
+            for event in queue.pending():
+                size += len(poa_client.canonical(event)) + 1
+                if size > 192 * 1024:
+                    break
+                batch.append(event)
+            if batch:
+                ack = self.client().send_events(1, batch)
+                if type(ack) is int and batch[0]["seq"] <= ack <= batch[-1]["seq"]:
+                    queue.ack(ack)
+        except Exception:
             pass
+        finally:
+            self._flush_lock.release()
 
     def start_work(self, generation, display: str, password: str) -> dict:
         self.enforce()
@@ -781,11 +802,11 @@ class Service:
 
     def _invalidate(self, reason: str) -> None:
         active = self.entry
-        self.catalog = None
+        previous, self.catalog = self.catalog, None
         self.last_error = reason
         self._close_local()
         if active:
-            self._event("W02", resource=active["id"], reason=reason)
+            self._event("W02", catalog=previous, resource=active["id"], reason=reason)
             self.debug("closed")
 
     def disconnect(self) -> dict:
