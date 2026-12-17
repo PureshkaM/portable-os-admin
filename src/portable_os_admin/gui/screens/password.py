@@ -57,7 +57,9 @@ class PasswordFrame(ttk.Frame):
         with error_guard(self.message_bar):
             try:
                 container = self.app.session.container
-                if container.remote:
+                if container.remote and container.remote.hardware:
+                    container.remote.change_password(container, password)
+                elif container.remote:
                     path = filedialog.asksaveasfilename(parent=self, title="Новый файл личного ключа",
                                                        defaultextension=".pem", confirmoverwrite=False)
                     if not path:
@@ -71,4 +73,4 @@ class PasswordFrame(ttk.Frame):
             self.password_var.set("")
             self.repeat_var.set("")
             self.message_bar.success("Пароль изменён. Используйте новый файл ключа."
-                                     if container.remote else "Пароль изменён.")
+                                     if container.remote and not container.remote.hardware else "Пароль изменён.")

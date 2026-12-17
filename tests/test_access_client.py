@@ -545,3 +545,65 @@ def test_gui_personal_vault_over_tls(tls_vault, tmp_path, monkeypatch):
                                                                        b"ciphertext", b"PRIVATE KEY"))
     finally:
         app.destroy()
+
+
+def test_hardware_login_tls_uses_rsa_but_cannot_manage_roles(tls_vault, tmp_path, monkeypatch):
+    from portable_os_admin import rutoken
+    from portable_os_admin.admin import vault
+    from portable_os_admin.container import ContainerManager
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    class Card:
+        key_object = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        removed = False
+
+        def key(self, label):
+            assert label == rutoken.ADMIN
+            return 7, self.key_object.public_key().public_numbers().n.to_bytes(256, "big")
+
+        def sign_sha256(self, handle, data):
+            assert handle == 7
+            if self.removed:
+                raise rutoken.TokenError("Отключён")
+            return self.key_object.sign(data, padding.PKCS1v15(), hashes.SHA256())
+
+        def close(self):
+            self.closed = True
+
+    def open_card(serial, pin, flash):
+        assert serial == "00112233" and pin == "test-pin" and not flash
+        return Card()
+
+    monkeypatch.setattr(rutoken, "open_token", open_card)
+    public = tmp_path/"public.pem"
+    public.write_bytes(Card.key_object.public_key().public_bytes(serialization.Encoding.PEM,
+                                                                serialization.PublicFormat.SubjectPublicKeyInfo))
+    fp, raw = vault.public_login(public)
+    opts = dict(token_serial="00112233", pin="test-pin")
+    def enter(password="Vault-test-123", **kw):
+        return vault.connect(tls_vault.url, None, password, **opts, **kw)
+    with pytest.raises(access_client.AccessServerError):
+        enter(mode="create")
+    tls_vault.command("permissions", key=fp[:16], login_public=raw)
+    obj = enter(mode="create")
+    original = obj.admin_secret
+    assert obj.path is None and obj.remote.hardware
+    with pytest.raises(access_client.AccessServerError):
+        obj.remote.login.command("permissions")
+    obj.remote.change_password(obj, "NewPassword-345")
+    card = obj.remote.login.login_key.token
+    obj.scrub()
+    assert card.closed
+    with pytest.raises(access_client.AccessServerError):
+        enter()
+    obj = enter("NewPassword-345")
+    assert original == obj.admin_secret
+    obj.data.revocation_server_url = "https://192.0.2.2"
+    obj.remote.login.login_key.token.removed = True
+    with pytest.raises(access_client.AccessServerError):
+        ContainerManager().save(obj)
+    obj.scrub()
+    tls_vault.command("permissions", key=fp[:16], revoke=True)
+    with pytest.raises(access_client.AccessServerError):
+        enter("NewPassword-345")

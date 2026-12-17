@@ -115,7 +115,8 @@ class AccessClient:
     def identity(self):
         if self.login_key is None:
             return key_id(self.seed)
-        return hashlib.sha256(poa_assignment.raw_public(self.login_key.public_key())).hexdigest()[:16]
+        raw = getattr(self.login_key, "der", None) or poa_assignment.raw_public(self.login_key.public_key())
+        return hashlib.sha256(raw).hexdigest()[:16]
 
     def _counter(self) -> int:
         global _LAST_COUNTER

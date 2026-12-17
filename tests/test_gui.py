@@ -3342,3 +3342,80 @@ def test_register_login_from_permissions_requires_public_pem_and_confirmation(gu
     assert calls == [("permissions", dict(key=digest[:16], login_public=raw)),
                      ("get_permissions", dict(key=digest[:16]))]
     dialog.destroy()
+
+
+def test_token_login_and_pin_dialog_clear_secrets(gui_app, monkeypatch):
+    from types import SimpleNamespace
+    from portable_os_admin.gui.screens import token
+
+    info = SimpleNamespace(ulUserRetryCountLeft=10, ulAdminRetryCountLeft=10)
+    screen = gui_app._current_frame
+    monkeypatch.setattr(token.token_tool, "inventory", lambda flash: ("1234abcd", info))
+    screen.path_var.set("/tmp/old.pem")
+    screen._use_token()
+    assert screen.token_serial == "1234abcd" and not screen.path_var.get()
+    screen.pin_var.set("example")
+    screen._switch("create")
+    assert not screen.pin_var.get()
+    popup = token.TokenDialog(screen, "1234abcd", info, False)
+    popup.current.set("sensitive")
+    popup.operation.set("Смена PIN пользователя")
+    popup._render()
+    assert not popup.current.get()
+    calls = []
+    monkeypatch.setattr(token.token_tool, "operate", lambda *args, **kw: calls.append(args))
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
+    popup.current.set("old")
+    popup.new.set("different")
+    popup.repeat.set("different")
+    popup._apply()
+    assert not any(v.get() for v in (popup.current, popup.new, popup.repeat))
+    _pump(gui_app, lambda: not popup.busy)
+    assert calls == [("change-pin", "1234abcd", False, "old", "different", "different")]
+    screen.pin_var.set("sensitive")
+    screen._file_key()
+    assert not screen.pin_var.get() and not screen.token_serial
+
+
+@pytest.mark.parametrize("state", [None, "revoked", "ok"])
+def test_flash_recovery_requires_online_approval_before_hardware(gui_app, monkeypatch, tmp_path, state):
+    from types import SimpleNamespace
+    from portable_os_admin.gui.screens import token
+
+    container = gui_app.container_manager.create(tmp_path/"admin.poa", "TestPassword123")
+    gui_app.open_session(container, container.path)
+    from portable_os_admin.gui.screens.recovery import RecoveryFrame
+    gui_app.show_frame(RecoveryFrame)
+    info = SimpleNamespace(ulUserRetryCountLeft=0, ulAdminRetryCountLeft=10)
+    record = SimpleNamespace(employee_id="17", owner="Test", is_revoked=False, media_id="test")
+    popup = token.TokenDialog(gui_app._current_frame, "1234abcd", info, True, record)
+    calls = []
+    monkeypatch.setattr(token.revocation_publish, "query_record",
+                        lambda *a: SimpleNamespace(state=state) if state else None)
+    monkeypatch.setattr(token.token_tool, "operate", lambda *args, **kw: calls.append(args[0]))
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
+    popup.current.set("sensitive")
+    popup._apply()
+    _pump(gui_app, lambda: not popup.busy)
+    assert calls == (["unblock"] if state == "ok" else [])
+
+
+def test_removing_admin_chip_waits_for_release_cleanup(gui_app, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    token = SimpleNamespace(authenticated=lambda: False)
+    remote = SimpleNamespace(hardware=True, login=SimpleNamespace(login_key=SimpleNamespace(token=token)))
+    session = SimpleNamespace(is_open=True, container=SimpleNamespace(remote=remote))
+    monkeypatch.setattr(gui_app, "session", session)
+    screen = gui_app._current_frame
+    screen._running = True
+    screen._release = Mock()
+    monkeypatch.setattr(gui_app, "end_session", Mock())
+    monkeypatch.setattr(gui_app, "_quit", Mock())
+    gui_app._check_login_token(session)
+    screen._release.abort.assert_called_once()
+    gui_app._quit.assert_not_called()
+    screen._running = False
+    _pump(gui_app, lambda: gui_app._quit.called)
+    gui_app.end_session.assert_called_once_with(force=True)

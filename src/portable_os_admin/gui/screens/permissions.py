@@ -54,7 +54,7 @@ class PermissionsDialog(tk.Toplevel):
         try:
             fingerprint, raw = public_login(filename)
         except Exception:
-            self.bar.error("Требуется открытый ключ Ed25519 в формате PEM.")
+            self.bar.error("Выберите открытый PEM Ed25519 или RSA-2048 Рутокена.")
             return
         if not messagebox.askyesno("Сверка открытого ключа",
                 f"SHA-256\n{fingerprint[:32]}\n{fingerprint[32:]}\n\nРазрешить доступ к личному контейнеру?",

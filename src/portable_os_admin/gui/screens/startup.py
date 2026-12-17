@@ -18,6 +18,8 @@ class StartupFrame(ttk.Frame):
         self.busy = False
         self.url = tk.StringVar(value=preferences.get("vault_url", ""))
         self.path_var = tk.StringVar()
+        self.token_serial = None
+        self.pin_var = tk.StringVar()
         self.password_var = tk.StringVar()
         self.confirm_var = tk.StringVar()
         self.theme_btn = theme.toggle_button(self, self.app)
@@ -58,8 +60,15 @@ class StartupFrame(ttk.Frame):
         form.pack(anchor="center")
         server, row = add_field(form, 0, "IP сервера", self.url, width=30)
         server.grid(row=0, column=1, columnspan=2, sticky="ew")
-        key, row = add_field(form, row, "Личный ключ", self.path_var, width=30)
-        ttk.Button(form, text="Выбрать ключ…", command=self._browse).grid(row=1, column=2, padx=(8, 0))
+        if self.token_serial is None:
+            key, row = add_field(form, row, "Личный ключ", self.path_var, width=30)
+            ttk.Button(form, text="Выбрать ключ…", command=self._browse).grid(row=1, column=2, padx=(8, 0))
+            ttk.Button(form, text="Рутокен", command=self._use_token).grid(row=1, column=3, padx=(8, 0))
+        else:
+            key, row = add_field(form, row, "PIN · "+self.token_serial, self.pin_var, show="*", width=30)
+            ttk.Button(form, text="К файлу ключа", command=self._file_key).grid(row=1, column=2, padx=(8, 0))
+            from .token import show_token
+            ttk.Button(form, text="Подготовить…", command=lambda: show_token(self, flash=False)).grid(row=1, column=3, padx=(8, 0))
         password, row = add_field(form, row, "Пароль", self.password_var, show="*", width=30)
         password.grid(row=row-1, column=1, columnspan=2, sticky="ew")
         last = password
@@ -80,7 +89,9 @@ class StartupFrame(ttk.Frame):
                 self.create_btn.widget.get_style_context().add_class("login-secondary")
         else:
             ttk.Button(self.card, text="Назад", command=lambda: self._switch("open")).pack(fill="x", pady=(8, 0))
-        if self.path_var.get():
+        if self.token_serial:
+            key.focus_set()
+        elif self.path_var.get():
             password.focus_set()
         elif not self.url.get():
             server.focus_set()
@@ -94,8 +105,26 @@ class StartupFrame(ttk.Frame):
         self._render()
 
     def _clear(self):
-        for var in (self.password_var, self.confirm_var):
+        for var in (self.password_var, self.confirm_var, self.pin_var):
             var.set("")
+
+    def _use_token(self):
+        if self.busy:
+            return
+        from ...admin.token_tool import inventory
+        from ...rutoken import TokenError
+        try:
+            self.token_serial, _ = inventory(False)
+        except (TokenError, OSError) as exc:
+            self.message_bar.error(str(exc))
+            return
+        self.path_var.set("")
+        self._switch(self.mode)
+
+    def _file_key(self):
+        if not self.busy:
+            self.token_serial = None
+            self._switch(self.mode)
 
     def _browse(self):
         if not self.busy:
@@ -113,7 +142,11 @@ class StartupFrame(ttk.Frame):
         if mode == "create" and password != self.confirm_var.get():
             self.message_bar.error("Пароли не совпадают.")
             return
-        if not url or not path or not password:
+        serial, pin = self.token_serial, self.pin_var.get()
+        if serial and not pin:
+            self.message_bar.error("Введите PIN личного токена.")
+            return
+        if not url or not (path or serial) or not password:
             self.message_bar.error("Укажите сервер, личный ключ и пароль.")
             return
         try:
@@ -129,7 +162,8 @@ class StartupFrame(ttk.Frame):
         self.message_bar.info("Обращение к серверу…")
 
         def work():
-            return vault.connect(url, Path(path).expanduser(), password, mode=mode,
+            return vault.connect(url, None if serial else Path(path).expanduser(), password, mode=mode,
+                                 token_serial=serial, pin=pin,
                                  minimum=lambda ident: preferences.get("vault."+ident, 0),
                                  remember=lambda ident, v: preferences.set_value("vault."+ident, v))
 

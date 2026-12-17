@@ -45,12 +45,27 @@ def allows(db, key, action, media=None):
     return "*" in scope or (media is not None and media in scope)
 
 
+def login_public_key(raw):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+    if len(raw) == 32:
+        return ed25519.Ed25519PublicKey.from_public_bytes(raw)
+    if len(raw) != 294:
+        raise ValueError
+    key = serialization.load_der_public_key(raw)
+    if (not isinstance(key, rsa.RSAPublicKey) or key.key_size != 2048 or key.public_numbers().e != 65537
+            or key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) != raw):
+        raise ValueError
+    return key
+
+
 def register_login(db, key, public, *, first=False):
     """Главный администратор связывает открытый ключ только с его хранилищем."""
     if not isinstance(public, str):
         raise ValueError
     raw = base64.b64decode(public, validate=True)
-    if len(raw) != 32 or hashlib.sha256(raw).hexdigest()[:16] != key:
+    login_public_key(raw)
+    if hashlib.sha256(raw).hexdigest()[:16] != key:
         raise ValueError
     if first and db.execute("SELECT 1 FROM permissions").fetchone():
         raise ValueError
@@ -105,9 +120,11 @@ if __name__ == "__main__":
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
             with open(args.first_login, "rb") as stream:
                 public = serialization.load_pem_public_key(stream.read(16384))
-            if not isinstance(public, Ed25519PublicKey):
-                parser.error("Нужен открытый ключ Ed25519.")
-            raw = public.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            if isinstance(public, Ed25519PublicKey):
+                raw = public.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            else:
+                raw = public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+                login_public_key(raw)
             fingerprint = hashlib.sha256(raw).hexdigest()[:16]
             register_login(db, fingerprint, base64.b64encode(raw).decode(), first=True)
             print(fingerprint)

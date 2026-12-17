@@ -323,8 +323,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with self.store.tx() as db:
                 public = authority.policy(db, key_id).get("login_public")
             if public:
-                admin = device_key_from_b64(public)
-                if admin is None or fingerprint(admin) != key_id:
+                try:
+                    raw = base64.b64decode(public, validate=True)
+                    admin = authority.login_public_key(raw)
+                except (ValueError, TypeError):
+                    return None
+                if hashlib.sha256(raw).hexdigest()[:16] != key_id:
                     return None
         if admin is None:
             print(f"отклонено: ключ {key_id or '(нет)'} не допущен", flush=True)
@@ -332,7 +336,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             signature = base64.b64decode(self.headers.get("X-POA-Signature") or "",
                                          validate=True)
-            admin.verify(signature, message)
+            if isinstance(admin, ed25519.Ed25519PublicKey):
+                admin.verify(signature, message)
+            else:
+                from cryptography.hazmat.primitives.asymmetric import padding
+                from cryptography.hazmat.primitives import hashes
+                admin.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
         except Exception:
             # Одинаковый ответ на «подписи нет» и «подпись чужая»: разница
             # ничего не даёт тому, кто имеет право, и подсказывает тому, кто

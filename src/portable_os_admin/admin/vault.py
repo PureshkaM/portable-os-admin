@@ -39,18 +39,69 @@ def server_address(value):
 
 
 def public_login(path):
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
     with Path(path).open("rb") as stream:
         key = serialization.load_pem_public_key(stream.read(16384))
-    if not isinstance(key, Ed25519PublicKey):
+    if isinstance(key, ed25519.Ed25519PublicKey):
+        raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    elif isinstance(key, rsa.RSAPublicKey) and key.key_size == 2048 and key.public_numbers().e == 65537:
+        raw = key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    else:
         raise ValueError
-    raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     return hashlib.sha256(raw).hexdigest(), base64.b64encode(raw).decode()
+
+
+class HardwareLogin:
+    """Закрытый ключ выполняет операции в чипе до закрытия сеанса."""
+
+    def __init__(self, token):
+        from ..rutoken import ADMIN
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        self.token = token
+        self.handle, modulus = token.key(ADMIN)
+        self.public = rsa.RSAPublicNumbers(65537, int.from_bytes(modulus, "big")).public_key()
+        self.der = self.public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+    def sign(self, data):
+        from ..rutoken import TokenError
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.exceptions import InvalidSignature
+        try:
+            sig = self.token.sign_sha256(self.handle, data)
+            self.public.verify(sig, data, padding.PKCS1v15(), hashes.SHA256())
+            return sig
+        except (TokenError, InvalidSignature) as exc:
+            raise AccessServerError("Не удалось подтвердить личный ключ Рутокена.") from exc
+
+    def close(self):
+        self.token.close()
+
+
+def hardware_login(url, serial, pin):
+    from ..rutoken import open_token, TokenError
+    import urllib.request
+    token = None
+    try:
+        token = open_token(serial, pin, False)
+        key = HardwareLogin(token)
+        return access_client.AccessClient(url, b"", login_key=key,
+            opener=urllib.request.build_opener(access_client._NoVaultRedirect()).open)
+    except Exception as exc:
+        if token:
+            token.close()
+        if isinstance(exc, TokenError):
+            raise AccessServerError(str(exc)) from exc
+        raise
 
 
 def _secret(login, password):
     # Отдельный контекст для шифрования. На сервер идут только подписи команд
     # и шифртекст. Далее используется обычный scrypt с солью контейнера.
+    if isinstance(login.login_key, HardwareLogin):
+        # Домен отличен от JSON-команд. Результат никогда не отправляется серверу.
+        proof = login.login_key.sign(b"workplace-vault-v1\0" + login.login_key.der)
+        return "K2" + hmac.digest(proof, password.encode(), "sha256").hex()
     raw = login.login_key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
                                         serialization.NoEncryption())
     return "K1" + hmac.digest(raw, b"admin-vault-v1\0" + password.encode(), "sha256").hex()
@@ -88,20 +139,25 @@ class Vault:
             self._saved = revision
             self.remember(version)
 
-    def change_password(self, container, password, destination):
+    @property
+    def hardware(self):
+        return self.login is not None and isinstance(self.login.login_key, HardwareLogin)
+
+    def change_password(self, container, password, destination=None):
         """Сначала сохранить новый защищённый PEM. Прежний файл не перезаписывается."""
         _strong(password)
         with self._lock:
             if self.login is None or container.closed:
                 raise AccessServerError("Сеанс хранилища закрыт.")
-            pem = self.login.login_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                       serialization.BestAvailableEncryption(password.encode()))
             params = crypto.calibrated_kdf_params()
             key = crypto.derive_key(_secret(self.login, password), params)
-            with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
-                stream.write(pem)
-                stream.flush()
-                os.fsync(stream.fileno())
+            if not self.hardware:
+                pem = self.login.login_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                           serialization.BestAvailableEncryption(password.encode()))
+                with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+                    stream.write(pem)
+                    stream.flush()
+                    os.fsync(stream.fileno())
             old = container.key, container.kdf_params
             container.rekey(key, params)
             try:
@@ -113,19 +169,31 @@ class Vault:
     def close(self):
         with self._lock:
             if self.login is not None:
+                if self.hardware:
+                    self.login.login_key.close()
                 self.login.login_key = None
                 self.login = None
 
 
-def connect(url, key_path, password, *, mode="open", source=None, previous="", minimum=None, remember=None):
+def connect(url, key_path, password, *, token_serial=None, pin=None, mode="open", source=None, previous="", minimum=None, remember=None):
     """Открыть, создать или однократно перенести контейнер. Файл результата не создаётся."""
-    login = access_client.vault_login(server_address(url), key_path, password)
+    url = server_address(url)
+    if token_serial is not None:
+        if not token_serial or not pin or not password or key_path:
+            raise AccessServerError("Нужны номер Рутокена, PIN и пароль контейнера.")
+        if pin == password:
+            raise AccessServerError("Задайте пароль контейнера, отличный от PIN.")
+        if mode in ("create", "migrate"):
+            _strong(password)
+        login = hardware_login(url, token_serial, pin)
+    else:
+        login = access_client.vault_login(url, key_path, password)
     owner = login.identity()
-    version = int(minimum(owner)) if minimum else 0
     store = Vault(login, lambda v: remember(owner, v) if remember else None)
     manager = ContainerManager()
     opened = None
     try:
+        version = int(minimum(owner)) if minimum else 0
         secret = _secret(login, password)
         if mode == "open":
             try:

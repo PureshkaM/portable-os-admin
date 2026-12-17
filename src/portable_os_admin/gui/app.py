@@ -162,7 +162,35 @@ class PortableOSAdminGUI(tk.Tk):
     def open_session(self, container: AdminContainer, path: Path | None) -> None:
         self.session = AdminSession(container)
         self.container_path = path
+        if container.remote and getattr(container.remote, "hardware", False):
+            session = self.session
+            self.after(1500, lambda: self._check_login_token(session))
         self.show_dashboard()
+
+    def _check_login_token(self, session):
+        if self.session is not session or not session.is_open:
+            return
+        remote = session.container.remote
+        if remote and remote.hardware and remote.login.login_key.token.authenticated():
+            self.after(1500, lambda: self._check_login_token(session))
+            return
+        # После отключения личного ключа доступ к расшифрованным данным запрещён.
+        frame = self._current_frame
+        self.withdraw()
+        if self.install_in_progress() and getattr(frame, "_release", None):
+            frame._release.abort()
+            self.after(200, lambda: self._finish_token_logout(session))
+            return
+        self._finish_token_logout(session)
+
+    def _finish_token_logout(self, session):
+        if self.session is not session:
+            return
+        if self.install_in_progress():
+            self.after(200, lambda: self._finish_token_logout(session))
+            return
+        self.end_session(force=True)
+        self._quit()
 
     def save_container(self) -> None:
         if self.session is not None:
