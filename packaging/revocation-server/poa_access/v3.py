@@ -293,6 +293,7 @@ def _release_info(db, record) -> tuple[dict | None, int]:
     info = {"distribution": distribution, "serial": latest["serial"],
             "min_serial": dist["min_serial"],
             "url": f"/v3/release/{distribution}/{latest['serial']}/",
+            "digest": json.loads(latest["files"]).get("release.json"),
             "files": sorted(json.loads(latest["files"]))}
     return info, dist["min_serial"]
 
@@ -1238,17 +1239,40 @@ def _cmd_vault(h, db, obj):
     return {"version": version+1}
 
 
-def _cmd_update_allowed(h, db, obj):
-    record = Store.media(db, obj["media"])
+def _check_update(db, record, obj, *, addressed):
     if record["state"] != "ok" or record["blocked"]:
         raise Refused(403, FORBIDDEN)
     info, minimum = _release_info(db, record)
-    if not info or info["serial"] < minimum or info["serial"] != obj.get("serial"):
+    if (not info or info["serial"] < minimum or type(obj.get("serial")) is not int
+            or info["serial"] != obj["serial"] or not info["digest"]
+            or info["digest"] != obj.get("digest")
+            or (addressed and info["distribution"] != obj.get("distribution"))):
         raise Refused(403, {"error": "release_not_assigned"})
-    row = Store.latest_release(db, info["distribution"])
-    if not obj.get("digest") or json.loads(row["files"]).get("release.json") != obj["digest"]:
-        raise Refused(403, {"error": "release_not_assigned"})
+    return info
+
+
+def _cmd_update_allowed(h, db, obj):
+    info = _check_update(db, Store.media(db, obj["media"]), obj, addressed=False)
     return {"serial": info["serial"]}
+
+
+def authorize_update(h):
+    """Проверка действует и при обязательном обновлении до входа сотрудника."""
+    try:
+        media, nonce, obj = authenticate(h, "/v3/update/authorize")
+        challenge = _challenge(obj)
+    except Refused as refusal:
+        send_json(h, refusal.code, refusal.body)
+        return
+
+    def step(db):
+        record = begin_step(h, db, media, nonce)
+        info = _check_update(db, record, obj, addressed=True)
+        return 200, signed_grant(h, dict(purpose="update", nonce=challenge, media=media,
+                                         distribution=info["distribution"], serial=info["serial"],
+                                         digest=info["digest"]))
+
+    run_step(h, step)
 
 
 def _cmd_retire(h, db, obj):

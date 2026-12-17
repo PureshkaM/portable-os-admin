@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 import sys
@@ -65,7 +66,9 @@ def other_slot(slot: str) -> str:
 class Updater:
     def __init__(self, endpoint: poa_client.Endpoint, anchors: list[dict], editenv: str,
                  run=subprocess.run, images: str = IMAGES, boot: str = BOOT,
-                 state: str = STATE, cmdline: str | None = None, *, require_assignments: bool = False, require_token: bool = False) -> None:
+                 state: str = STATE, cmdline: str | None = None, *, authorize,
+                 require_assignments: bool = False, require_token: bool = False) -> None:
+        self.authorize = authorize
         self.endpoint = endpoint
         self.anchors = anchors
         self.revoked = None
@@ -95,6 +98,9 @@ class Updater:
     def apply(self, info: dict) -> str:
         if not self.needed(info):
             return ""
+        if (type(info.get("serial")) is not int or not isinstance(info.get("distribution"), str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", info["distribution"])):
+            raise UpdateError("Недопустимый адрес выпуска.")
         target = other_slot(self.slot)
         base = f"/v3/release/{info['distribution']}/{int(info['serial'])}"
         boot_dir = os.path.join(self.boot, f"slot-{target}")
@@ -113,6 +119,16 @@ class Updater:
             release_digest = hashlib.sha256(raw).hexdigest()
             document = json.loads(raw)
             payload = self.verify(document, info)
+
+            def confirm():
+                try:
+                    if self.authorize(info["distribution"], info["serial"], release_digest) is True:
+                        return
+                except (poa_client.AccessError, OSError) as exc:
+                    raise UpdateError("Не получено разрешение службы на обновление носителя.") from exc
+                raise UpdateError("Не подтверждено разрешение на обновление носителя.")
+
+            confirm()
             total = sum(int(payload[key].get("size", 0)) for _f, _w, key in FILES)
             done = 0
             for name, where, key in FILES:
@@ -139,6 +155,7 @@ class Updater:
                 poa_slot.verify(payload, images_dir, boot_dir, release_digest=release_digest)
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 raise UpdateError(f"Сверка записанного слота не пройдена. {exc}") from exc
+            confirm()
             env = os.path.join(self.boot, "efi", "EFI", "poa", "grubenv")
             self.run([self.editenv, env, "set", f"poa_try={target}", f"poa_tries={TRIES}"], check=True)
             self.report(state="ready", serial=info["serial"], slot=target)
@@ -271,9 +288,9 @@ def main(argv: list[str]) -> int:
     import poa_accessd
 
     service = poa_accessd.Service(config)
-    server = service.server()
-    endpoint = poa_client.Endpoint(server["endpoint"], tuple(server.get("tls_spki") or ()))
-    updater = Updater(endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"),
+    client = service.client()
+    updater = Updater(client.endpoint, service.anchors(), config.get("grub_editenv", "grub-editenv"),
+                      authorize=client.authorize_update,
                       require_assignments=service.assignment is not None, require_token=bool(config.get("token_serial")))
     updater.revoked = service._revocation(service.anchors(), None)
     updater.apply(info)

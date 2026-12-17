@@ -517,3 +517,29 @@ def test_filtered_grants_do_not_reveal_names_or_packet_hashes(world, monkeypatch
     assert not empty["targets"] and "visible-office" not in json.dumps(empty)
     _approve(admin, media)
     assert len(client.catalog(session)["targets"]) == 2
+
+
+def test_update_authorization_binds_device_content_line_and_challenge(world, monkeypatch):
+    import hashlib
+
+    server, client, _state = world
+    data = b"release"
+    digest = hashlib.sha256(data).hexdigest()
+    assert server.admin_cmd("distribution", id="d1", family="redos", arch="x86_64", layout=3)[0] == 200
+    assert server.upload_release_file("d1", 5, "release.json", data)[0] == 200
+    assert server.admin_cmd("release", distribution="d1", serial=5, files={"release.json": digest})[0] == 200
+    with pytest.raises(rt.AccessError):
+        client.authorize_update("d1", 5, digest)
+    assert server.admin_cmd("assign", group="root", distribution="d1")[0] == 200
+    assert client.authorize_update("d1", 5, digest)
+    for args in (("other", 5, digest), ("d1", 6, digest), ("d1", 5, "0"*64)):
+        with pytest.raises(rt.AccessError):
+            client.authorize_update(*args)
+    old = client._signed_post("/v3/update/authorize", dict(nonce="a"*32, distribution="d1", serial=5, digest=digest))
+    with monkeypatch.context() as patch:
+        patch.setattr(client, "_signed_post", lambda *_: old)
+        with pytest.raises(rt.AccessError, match="grant_binding"):
+            client.authorize_update("d1", 5, digest)
+    server.handler.db.put(client.media, server.admin_id, "revoked", 2, None)
+    with pytest.raises(rt.AccessError):
+        client.authorize_update("d1", 5, digest)

@@ -490,6 +490,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         device_routes = {"/v3/nonce": v3.nonce, "/v3/activate": v3.activate,
                          "/v3/activation/status": v3.activation_status,
+                         "/v3/update/authorize": v3.authorize_update,
                          "/v3/session": v3.session, "/v3/session/confirm": v3.confirm,
                          "/v3/session/catalog": v3.current_catalog,
                          "/v3/session/select": v3.select_target, "/v3/session/renew": v3.renew,

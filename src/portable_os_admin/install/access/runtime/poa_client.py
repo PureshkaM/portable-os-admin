@@ -387,6 +387,16 @@ class Client:
         state.save(data)
         return result
 
+    def authorize_update(self, distribution: str, serial: int, digest: str) -> bool:
+        request = dict(distribution=distribution, serial=serial, digest=digest, nonce=secrets.token_hex(16))
+        sent = boottime()
+        grant = self._verified_grant(self._signed_post("/v3/update/authorize", request))
+        expected = dict(request, purpose="update", media=self.media)
+        if (boottime() - sent >= 30 or any(type(grant.get(k)) is not type(v) or grant[k] != v
+                                         for k, v in expected.items())):
+            raise AccessError(0, "grant_binding")
+        return True
+
     def _work_request(self, action: str, obj: dict) -> dict:
         challenge = secrets.token_hex(16)
         sent = boottime()

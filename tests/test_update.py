@@ -84,6 +84,7 @@ def world(tmp_path):
         (server_dir / "release.json").write_text(json.dumps(trust.sign_document(working, cert, "release", payload)))
 
     updater = update.Updater(Server(server_dir), [root.entry], "grub-editenv",
+                             authorize=lambda dist, serial, digest: True,
                              run=lambda argv, check=False: calls.append(argv),
                              images=str(images), boot=str(boot), state=str(tmp_path / "update.json"),
                              cmdline="BOOT_IMAGE=/slot-a/vmlinuz poa.slot=a poa.serial=10")
@@ -241,3 +242,19 @@ def test_running_slot_does_not_accept_modified_menu_or_conflicting_arguments(wor
     assert update.check_running_slot([root.entry], str(boot), args + " poa.slot=a")
     (boot/"slot-b"/"slot.cfg").write_text("set poa_serial=12\n")
     assert update.check_running_slot([root.entry], str(boot), args)
+
+
+def test_changed_assignment_during_sync_never_arms_grub(world):
+    updater, publish, _boot, _images, srv, calls, _keys = world
+    publish(_payload(11))
+    checks = []
+
+    def authorize(distribution, serial, digest):
+        checks.append((distribution, serial, digest))
+        return not any(command[0] == "sync" for command in calls)
+
+    updater.authorize = authorize
+    with pytest.raises(update.UpdateError, match="разрешение"):
+        updater.apply(INFO)
+    assert checks == [("debian-kiosk", 11, hashlib.sha256((srv / "release.json").read_bytes()).hexdigest())] * 2
+    assert not any(command[0] == "grub-editenv" for command in calls)
