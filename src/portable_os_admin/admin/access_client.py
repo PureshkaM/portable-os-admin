@@ -160,6 +160,8 @@ class AccessClient:
                 pass
             if detail == "no_decision":
                 raise AccessServerError("Нет действующего решения организации для этого ресурса.") from error
+            if detail == "build_not_approved":
+                raise AccessServerError("Состав выпуска не утверждён для этого ключа. Передайте опись главному администратору.") from error
             if detail == "release_key_not_authorized":
                 raise AccessServerError("Главный администратор не подтвердил ключ выпуска.") from error
             if detail == "concurrent_change":
@@ -181,8 +183,11 @@ class AccessClient:
 
     def issue_identity(self, media, employee, device, recipient):
         data = dict(media=media, employee=employee, device=device, recipient=recipient)
+        proof = getattr(self.records.get(media), "release_proof", {})
+        if proof:
+            data["release"] = hashlib.sha256(poa_assignment.canonical(proof)).hexdigest()
         signature = signing_key(self.seed).sign(b"issue " + poa_assignment.canonical(data))
-        self.command("issue", media=media, evidence=data, signature=poa_assignment.encode(signature))
+        self.command("issue", media=media, evidence=data, signature=poa_assignment.encode(signature), proof=proof)
 
     def _get_assignment(self, media: str, recipient: str) -> dict | None:
         response = self.command("get_targets", media=media)

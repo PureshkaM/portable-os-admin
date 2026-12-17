@@ -111,6 +111,7 @@ class MediaRecord:
     installed_clients: list[str] = field(default_factory=list)
     assignment_source: dict = field(default_factory=dict)
     token_serial: str = ""
+    release_proof: dict = field(default_factory=dict)
 
     @property
     def service_key(self) -> bytes:

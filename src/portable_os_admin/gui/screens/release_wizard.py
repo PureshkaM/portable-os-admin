@@ -533,6 +533,8 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
             )
             return
 
+        if self.target != TARGET_DISTRIBUTION:
+            ttk.Button(body, text="Сохранить опись…", command=self._export_inputs).pack(anchor="e", pady=6)
         preselect = self.selected_config_name or self.preselected_config_name
         if preselect in self._valid_names:
             children = self.config_table.get_children()
@@ -613,7 +615,24 @@ class ReleaseWizardFrame(DeviceStepMixin, TerminationGuardMixin, WizardFrame):
         ttk.Button(buttons, text="Убрать", command=self._remove_package).pack(
             side="left", padx=(theme.SPACE_SM, 0)
         )
+        ttk.Button(buttons, text="Сохранить опись…", command=self._export_inputs).pack(side="right")
         self._refresh_packages()
+
+    def _export_inputs(self):
+        from ...install import approval
+
+        if self.target != TARGET_DISTRIBUTION and not self._validate_step_config():
+            return
+        path = filedialog.asksaveasfilename(parent=self, title="Новая опись выпуска",
+                                           initialfile="inputs.json", defaultextension=".json")
+        if not path:
+            return
+        config, image = self.selected_config, self.image_path
+        packages = list(self.extra_packages) if self.target == TARGET_DISTRIBUTION else []
+        self.message_bar.info("Вычисляются контрольные суммы.")
+        run_in_background(self, lambda: approval.export(path, config, image, packages),
+                          on_success=lambda _: self.message_bar.success("Опись сохранена."),
+                          on_error=lambda exc: self.message_bar.error(str(exc)))
 
     def _package_suffix(self) -> str:
         """Какое расширение подходит выбранной конфигурации.

@@ -992,8 +992,10 @@ def test_release_authority_and_independent_log_access(server, device):
     key = canon.b64(secrets.token_bytes(32))
     assert server.admin_cmd("prepare_release", signer=key)[0] == 403
     assert server.admin_cmd("permissions", key=server.admin_id, roles=["media", "chief"],
-                            objects=["*"], signer=key)[0] == 200
-    assert server.admin_cmd("prepare_release", signer=key)[1]["authorized"]
+                            objects=["*"], signer=key, builds=["c"*64])[0] == 200
+    assert server.admin_cmd("prepare_release", signer=key)[0] == 403
+    assert server.admin_cmd("prepare_release", signer=key, build="a"*64)[0] == 403
+    assert server.admin_cmd("prepare_release", signer=key, build="c"*64)[1]["authorized"]
     assert server.admin_cmd("read_device", media=MEDIA)[0] == 403
     assert server.admin_cmd("get_permissions", key=server.admin_id)[1]["signers"] == [key]
     assert server.admin_cmd("permissions", key=server.admin_id, roles=["reader"], read=[MEDIA])[0] == 200

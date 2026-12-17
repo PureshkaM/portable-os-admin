@@ -81,7 +81,7 @@ def register_login(db, key, public, *, first=False):
         raise ValueError
 
 
-def configure(db, key, roles, objects, read, revoke=False):
+def configure(db, key, roles, objects, read, revoke=False, *, builds=None):
     if not isinstance(key, str) or not KEY.fullmatch(key) or type(revoke) is not bool:
         raise ValueError
     for values in (roles, objects, read):
@@ -91,10 +91,15 @@ def configure(db, key, roles, objects, read, revoke=False):
     if set(roles) - ROLES.keys() or ("assign" in roles and "media" not in roles):
         raise ValueError
     existing = policy(db, key)
+    if builds is None:
+        builds = existing.get("builds", [])
+    if (not isinstance(builds, list) or len(builds) > 64
+            or any(not isinstance(item, str) or not re.fullmatch("[0-9a-f]{64}", item) for item in builds)):
+        raise ValueError
     if existing.get("login_public") and not revoke:
         raise ValueError
     data = json.dumps(existing if revoke else
-                      dict(roles=roles, objects=objects, read=read))
+                      dict(roles=roles, objects=objects, read=read, builds=sorted(set(builds))))
     changed = db.execute("INSERT INTO permissions(key_id,policy,revoked) VALUES (?,?,?)"
                          " ON CONFLICT(key_id) DO UPDATE SET policy=excluded.policy,revoked=excluded.revoked"
                          " WHERE permissions.revoked=0", (key, data, int(revoke))).rowcount

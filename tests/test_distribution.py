@@ -906,3 +906,48 @@ def test_slot_readback_rejects_modified_written_image(tmp_path):
     (tmp_path / "vmlinuz").write_bytes(b"badfile")
     with pytest.raises(InstallError):
         distribution.verify_slot_files(payload, tmp_path, tmp_path)
+
+
+def test_release_inventory_binds_configuration_without_disclosing_scripts(tmp_path, kiosk_config):
+    import json
+    from portable_os_admin.install import approval
+    from portable_os_admin.errors import InstallError
+
+    image, rpm = tmp_path/"test.iso", tmp_path/"approved.rpm"
+    image.write_bytes(b"iso")
+    rpm.write_bytes(b"vendor")
+    kiosk_config.programs = [{"script": "private organization settings"}]
+    path = tmp_path/"inputs.json"
+    checksum = approval.export(path, kiosk_config, image, [rpm])
+    exported = json.loads(path.read_text())
+    assert "private organization" not in path.read_text()
+    items = exported["inputs"]
+    payload = dict(inputs=items, arch=items["arch"], token_boot=int(bool(items["token_driver"])))
+    assert checksum == exported["sha256"] == approval.verify_inputs(payload, kiosk_config.to_dict())
+    with pytest.raises(InstallError):
+        approval.inventory(kiosk_config, image, [rpm, rpm])
+    kiosk_config.programs.clear()
+    with pytest.raises(InstallError):
+        approval.verify_inputs(payload, kiosk_config.to_dict())
+
+
+def test_installer_rejects_replaced_rpm_before_install(session, tmp_path, kiosk_config):
+    from portable_os_admin.install import approval
+    from portable_os_admin.install.backends import get_backend
+    from portable_os_admin.errors import InstallError
+
+    image, package = tmp_path/"disk.iso", tmp_path/"vendor.rpm"
+    image.write_bytes(b"iso")
+    package.write_bytes(b"before")
+    installer = OSInstaller(session)
+    installer._extra_packages = [str(package)]
+    installer._inputs = approval.inventory(kiosk_config, image, [package])
+    package.write_bytes(b"after")
+
+    def stage(argv, **kwargs):
+        import subprocess
+        assert argv[0] in ("mkdir", "cp")
+        subprocess.run(argv, check=True)
+
+    with pytest.raises(InstallError, match="подмена пакета"):
+        installer._install_extra_packages(str(tmp_path/"root"), get_backend("redos"), stage, None, False, "")

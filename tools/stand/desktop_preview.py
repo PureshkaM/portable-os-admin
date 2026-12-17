@@ -60,6 +60,10 @@ if phase.startswith("after"):
     capture(app.widget, "dashboard")
     app.show_section("settings")
     capture(app.widget, "settings")
+    from portable_os_admin.gui.screens.permissions import PermissionsDialog
+    rights = PermissionsDialog(app._current_frame, app)
+    capture(rights.widget, "permissions")
+    rights.destroy()
     assert app._shell.close_btn.widget.get_tooltip_text()
     app._shell.theme_btn.invoke()
     assert preferences.get("theme") != mode
@@ -72,6 +76,15 @@ if phase.startswith("after"):
     from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame
     app.show_frame(ReleaseWizardFrame)
     capture(app.widget, "wizard")
+    from portable_os_admin.gui.screens.release_wizard import SOURCE_IMAGE, TARGET_DISTRIBUTION
+    wizard = app._current_frame
+    wizard.source_kind, wizard.target = SOURCE_IMAGE, TARGET_DISTRIBUTION
+    wizard.selected_config = InstallConfig.create_default("demo", "redos")
+    wizard.extra_packages = ["client.rpm"]
+    wizard._apply_step_plan()
+    wizard.step_index = 2
+    wizard._render_step()
+    capture(app.widget, "inventory")
     app.show_dashboard()
     config = InstallConfig.create_default("demo", "redos")
     config.packages = ["customer-client"]

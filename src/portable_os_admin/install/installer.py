@@ -342,6 +342,7 @@ class OSInstaller:
         """
         from .access.runtime.poa_program import reference
         media_record = MediaRecord(
+            release_proof=getattr(self, "_verified_release", {}),
             token_serial=identity.token_serial,
             program_refs=[reference(p) for p in config.programs],
             installed_clients=list(getattr(self, "_verified_clients", ())),
@@ -498,6 +499,12 @@ class OSInstaller:
             # Сборке нужен упаковщик, а не распаковщик: носителя здесь нет.
             check_tools_available([*backend.required_tools(), "mksquashfs"])
 
+        from .access.files import is_enabled as access_enabled
+        from . import approval
+        self._inputs = None
+        if not dry_run and access_enabled(config):
+            self._inputs = approval.inventory(config, image_path, self._extra_packages)
+            approval.require(self.session.container, config, approval.digest(self._inputs))
         build_id = crypto.new_short_id()
         root = os.path.join(destination, f"rootfs-{build_id}")
         plan = CommandPlan(device=root)
@@ -507,6 +514,9 @@ class OSInstaller:
 
         try:
             release, source_url = self._prepare_source(image, image_path, config, backend, dry_run=dry_run)
+            if self._inputs and config.network_packages and backend._certified_repos is None:
+                raise InstallError("Для сетевых пакетов нужна проверка подписей РЕД ОС 8.0c.")
+            self._approved_image = image_path
             backend.bind_install_source(
                 source_url, release, self._source_core_packages,
                 backend.normalize_arch(config.arch),
@@ -658,6 +668,11 @@ class OSInstaller:
             if os.access(os.path.join(root, "usr/bin/rudesktop"), os.X_OK):
                 metadata.installed_clients.append("rudesktop")
             if generic_initramfs:
+                if self._inputs:
+                    from . import approval
+                    if approval.inventory(config, self._approved_image, self._extra_packages) != self._inputs:
+                        raise InstallError("Состав изменился при сборке. Подпись выпуска отменена.")
+                    approval.require(self.session.container, config, approval.digest(self._inputs))
                 self._write_release(destination, root, metadata)
                 metadata.release_sha256 = distribution.sha256_of(os.path.join(destination, distribution.RELEASE_NAME))
             distribution.write_metadata(destination, metadata)
@@ -713,8 +728,13 @@ class OSInstaller:
             "kernel": entry("vmlinuz"), "initrd": entry("initrd.img"),
             "verity_root_hash": metadata.verity_root_hash,
         }
+        if getattr(self, "_inputs", None):
+            payload["inputs"] = self._inputs
         if getattr(self, "_token_boot", False):
             payload["token_boot"] = 1
+        if "inputs" in payload:
+            from . import approval
+            approval.verify_inputs(payload, metadata.config)
         container = self.session.container
         if container.data.working_key_cert_json:
             document = poa_trust.sign_document(org_root.working_key(container),
@@ -817,6 +837,7 @@ class OSInstaller:
         # Версии оболочек приехали вместе с дистрибутивом: образа здесь уже нет.
         self._image = _DeployedImage(metadata.desktop_versions or {})
         warnings = self._check_arch(backend, config)
+        self._verified_release = {}
         verity_archive = b""
         if not dry_run:
             unpacking = ["mount", "umount", "cp"] if distribution.is_squashfs(metadata.archive) else ["tar"]
@@ -872,13 +893,9 @@ class OSInstaller:
 
         self.check_possible(device, config)
         if not dry_run and access_enabled(config) and not self.trial:
-            from ..admin.access_actions import client
-            owner = self.session.container
-            if config.revocation.url.rstrip("/") != owner.data.revocation_server_url.rstrip("/"):
-                raise InstallError("Адрес службы выпуска изменился. Требуется сверка.")
-            reply = client(owner).command("prepare_release", signer=document["signer"]["cert"]["key"])
-            if reply.get("authorized") is not True:
-                raise InstallError("Полномочие на выпуск не подтверждено.")
+            from . import approval
+            checksum = approval.verify_inputs(payload, metadata.config)
+            approval.require(self.session.container, config, checksum, document["signer"]["cert"]["key"])
 
         identity = self._new_identity(device, config)
         if device.token_serial:
@@ -1476,9 +1493,13 @@ class OSInstaller:
         target_dir = f"{root}/{backend.EXTRA_PACKAGE_DIR}"
         run(["mkdir", "-p", target_dir])
         names = []
-        for path in self._extra_packages:
+        for i, path in enumerate(self._extra_packages):
             name = os.path.basename(path)
-            run(["cp", path, f"{target_dir}/{name}"])
+            run(["cp", "--", path, f"{target_dir}/{name}"])
+            if not dry_run and getattr(self, "_inputs", None):
+                from . import approval
+                if self._inputs["packages"][i] != dict(name=name, sha256=approval._file(f"{target_dir}/{name}")):
+                    raise InstallError("До установки обнаружена подмена пакета организации.")
             names.append(name)
 
         argv = backend.local_package_install_command(root, names)

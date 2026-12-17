@@ -543,3 +543,78 @@ def test_update_authorization_binds_device_content_line_and_challenge(world, mon
     server.handler.db.put(client.media, server.admin_id, "revoked", 2, None)
     with pytest.raises(rt.AccessError):
         client.authorize_update("d1", 5, digest)
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_approved_inputs_required_for_new_issue_publication_and_update(world, tmp_path):
+    import hashlib
+    import secrets
+    from types import SimpleNamespace
+    from portable_os_admin.admin import org_root
+    from portable_os_admin.config.schema import InstallConfig
+    from portable_os_admin.install import approval
+    from portable_os_admin.install.access.runtime import poa_trust as trust
+
+    server, client, _state = world
+    server.handler.legacy_lab = False
+    record = SimpleNamespace(media_id=client.media, assignment_source={}, release_proof={})
+    container = SimpleNamespace(admin_secret=secrets.token_bytes(32), admin_authority_secret=b"\x31"*32,
+        data=SimpleNamespace(media_records=[record], revoked_keys_json="", revocation_server_url=client.endpoint.url))
+    root = trust.GostSigner(secrets.randbelow(2**240)+1, "main")
+    org_root.set_anchors(container, [root.entry])
+    cert = org_root.certify_container(root, container)
+    config = InstallConfig("Проверка", arch="x86_64", profile="kiosk")
+    config.revocation.url = client.endpoint.url
+    config.revocation.enabled = True
+    iso, package = tmp_path/"disk.iso", tmp_path/"vendor.rpm"
+    iso.write_bytes(b"approved image")
+    package.write_bytes(b"approved package")
+    inputs = approval.inventory(config, iso, [package])
+    checksum = approval.digest(inputs)
+    admin = AccessClient(client.endpoint.url, container.admin_authority_secret, records={client.media: record})
+    roles = dict(key=server.admin_id, roles=["media", "chief"], objects=["*"], signer=cert["cert"]["key"])
+    admin.command("permissions", **roles, builds=[checksum])
+    approval.require(container, config, checksum)
+    for path in (iso, package):
+        original = path.read_bytes()
+        path.write_bytes(b"substitution")
+        with pytest.raises(AccessServerError, match="не утверждён"):
+            approval.require(container, config, approval.digest(approval.inventory(config, iso, [package])))
+        path.write_bytes(original)
+    config.programs.append({"script": "false"})
+    with pytest.raises(AccessServerError, match="не утверждён"):
+        approval.require(container, config, approval.digest(approval.inventory(config, iso, [package])))
+    config.programs.clear()
+    with server.handler.store.tx() as db:
+        db.execute("DELETE FROM issuance WHERE media_id=?", (client.media,))
+        public = harness.Store.media(db, client.media)["device_key"]
+    def issue():
+        admin.issue_identity(client.media, "staff-1", public, client.assignment.recipient)
+    with pytest.raises(AccessServerError, match="не утверждён"):
+        issue()
+    files = []
+    payload = dict(inputs=inputs, kind="poa-release", family="redos", serial=5, layout=3, arch="x86_64")
+    for part, name in (("image","rootfs.squashfs"),("verity","rootfs.verity"),("kernel","vmlinuz"),("initrd","initrd.img")):
+        path = tmp_path/name
+        path.write_bytes(name.encode())
+        payload[part] = dict(file=name, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        files.append(str(path))
+    proof = trust.sign_document(org_root.working_key(container), cert, "release", payload)
+    record.release_proof = {**proof, "release": {**payload, "serial": 12}}
+    with pytest.raises(AccessServerError, match="не утверждён"):
+        issue()
+    record.release_proof = proof
+    issue()
+    manifest = tmp_path/"release.json"
+    manifest.write_bytes(trust.canonical(proof))
+    files.append(str(manifest))
+    admin.distribution("d1", "redos", "x86_64", 3)
+    admin.publish_release("d1", 5, files)
+    admin.assign("root", "d1")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert client.authorize_update("d1", 5, digest)
+    admin.command("permissions", **roles, builds=[])
+    with pytest.raises(rt.AccessError):
+        client.authorize_update("d1", 5, digest)
+    with pytest.raises(AccessServerError, match="не утверждён"):
+        issue()

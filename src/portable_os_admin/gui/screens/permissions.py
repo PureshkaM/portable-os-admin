@@ -22,6 +22,7 @@ class PermissionsDialog(tk.Toplevel):
         body = ttk.Frame(self, padding=theme.SPACE_MD)
         body.pack(fill="both", expand=True)
         self.identity = tk.StringVar(value=revocation_client.key_id(app.container.admin_authority_secret))
+        self.builds = tk.StringVar()
         self.objects, self.read, self.signer = tk.StringVar(), tk.StringVar(), tk.StringVar()
         _, row = add_field(body, 0, "ID ключа", self.identity, width=36)
         ttk.Button(body, text="Показать права", command=self._load).grid(row=0, column=2, padx=4)
@@ -35,6 +36,7 @@ class PermissionsDialog(tk.Toplevel):
         _, row = add_field(body, row+1, "Объекты", self.objects, width=36)
         _, row = add_field(body, row, "Журнал носителей", self.read, width=36)
         _, row = add_field(body, row, "Открытый ключ выпуска", self.signer, width=36)
+        _, row = add_field(body, row, "Составы (SHA-256)", self.builds, width=36)
         self.bar = MessageBar(self)
         self.bar.pack(fill="x", padx=theme.SPACE_MD)
         actions = ttk.Frame(self, padding=theme.SPACE_MD)
@@ -81,6 +83,7 @@ class PermissionsDialog(tk.Toplevel):
                 flag.set(name in rights.get("roles", ()))
             self.objects.set(", ".join(rights.get("objects", ())))
             self.read.set(", ".join(rights.get("read", ())))
+            self.builds.set(", ".join(rights.get("builds", ())))
             self.signer.set(next(iter(reply["signers"]), ""))
             if reply["revoked"]:
                 self.bar.error("Этот ключ отозван.")
@@ -102,6 +105,11 @@ class PermissionsDialog(tk.Toplevel):
         roles = [k for k, v in self.roles.items() if v.get()]
         objects = self.objects.get().replace(",", " ").split()
         read = self.read.get().replace(",", " ").split()
+        import re
+        builds = self.builds.get().replace(",", " ").lower().split()
+        if not revoke and (len(builds) > 64 or any(not re.fullmatch("[0-9a-f]{64}", s) for s in builds)):
+            self.bar.error("Укажите SHA-256 проверенных описей через запятую.")
+            return
         if not revoke and "assign" in roles and "media" not in roles:
             self.bar.error("Право назначений требует роли администратора носителей.")
             return
@@ -112,13 +120,15 @@ class PermissionsDialog(tk.Toplevel):
                     f"Заменить полномочия ключа {key}?")
         if self.login_only and revoke:
             question = f"Необратимо отозвать личный ключ {key} и закрыть доступ к его контейнеру?"
+        if not revoke and builds:
+            question += f"\nУтвердить проверенные составы выпуска ({len(builds)})?"
         if not revoke and ("*" in objects or "*" in read):
             question += "\nЗвёздочка открывает всю соответствующую область."
         if not messagebox.askyesno("Полномочия", question, parent=self):
             return
         changes = dict(key=key, revoke=revoke)
         if not revoke:
-            changes.update(roles=roles, objects=objects, read=read, signer=self.signer.get().strip() or None)
+            changes.update(builds=builds, roles=roles, objects=objects, read=read, signer=self.signer.get().strip() or None)
         self.loaded = ""
         run_in_background(self, lambda: self.api.command("permissions", **changes),
                           on_success=lambda _: self.bar.success("Ключ отозван." if revoke else "Права сохранены."),

@@ -880,6 +880,8 @@ def _verify_issue(h, record, evidence, signature):
             raise ValueError
         expected = dict(media=record["media_id"], device=record["device_key"],
                         recipient=record["assignment_key"], employee=evidence["employee"])
+        if "release" in evidence and HEX64_RE.fullmatch(evidence["release"]):
+            expected["release"] = evidence["release"]
         if evidence != expected or not authority.OBJECT.fullmatch(evidence["employee"]):
             raise ValueError
         h.admins[record["owner"]].verify(canon.unb64(signature), b"issue " + canon.canonical(evidence))
@@ -921,6 +923,11 @@ def _cmd_recovery(h, db, obj):
 def _cmd_issue(h, db, obj):
     media, data = obj["media"], obj.get("evidence")
     _verify_issue(h, Store.media(db, media), data, obj.get("signature"))
+    if not getattr(h, "legacy_lab", False) or obj.get("proof"):
+        proof = obj.get("proof")
+        if data.get("release") != hashlib.sha256(canon.canonical(proof)).hexdigest():
+            raise Refused(403, {"error": "build_not_approved"})
+        _approved_release(db, proof, owner=h.command_key)
     old = db.execute("SELECT employee FROM issuance WHERE media_id=?", (media,)).fetchone()
     if old and old[0] != data["employee"]:
         raise Refused(409, {"error": "reissue_required"})
@@ -1148,6 +1155,14 @@ def _cmd_release(h, db, obj):
         path = directory / name
         if not path.is_file() or _file_sha256(path) != digest:
             raise Refused(409, {"error": "file_missing_or_differs", "file": name})
+    if not getattr(h, "legacy_lab", False):
+        proof = _published_proof(directory, files.get("release.json"))
+        _approved_release(db, proof, owner=h.command_key, serial=serial)
+        for part in ("image", "verity", "kernel", "initrd"):
+            entry = proof["release"].get(part)
+            if (not isinstance(entry, dict) or not isinstance(entry.get("file"), str)
+                    or not entry.get("sha256") or files.get(entry["file"]) != entry["sha256"]):
+                raise Refused(403, {"error": "build_not_approved"})
     latest = Store.latest_release(db, dist)
     if latest is not None and serial <= latest["serial"]:
         raise Refused(409, {"error": "stale_serial"})
@@ -1239,7 +1254,7 @@ def _cmd_vault(h, db, obj):
     return {"version": version+1}
 
 
-def _check_update(db, record, obj, *, addressed):
+def _check_update(h, db, record, obj, *, addressed):
     if record["state"] != "ok" or record["blocked"]:
         raise Refused(403, FORBIDDEN)
     info, minimum = _release_info(db, record)
@@ -1248,11 +1263,14 @@ def _check_update(db, record, obj, *, addressed):
             or info["digest"] != obj.get("digest")
             or (addressed and info["distribution"] != obj.get("distribution"))):
         raise Refused(403, {"error": "release_not_assigned"})
+    if not getattr(h, "legacy_lab", False):
+        directory = h.state_dir / "releases" / info["distribution"] / str(info["serial"])
+        _approved_release(db, _published_proof(directory, info["digest"]), serial=info["serial"])
     return info
 
 
 def _cmd_update_allowed(h, db, obj):
-    info = _check_update(db, Store.media(db, obj["media"]), obj, addressed=False)
+    info = _check_update(h, db, Store.media(db, obj["media"]), obj, addressed=False)
     return {"serial": info["serial"]}
 
 
@@ -1267,7 +1285,7 @@ def authorize_update(h):
 
     def step(db):
         record = begin_step(h, db, media, nonce)
-        info = _check_update(db, record, obj, addressed=True)
+        info = _check_update(h, db, record, obj, addressed=True)
         return 200, signed_grant(h, dict(purpose="update", nonce=challenge, media=media,
                                          distribution=info["distribution"], serial=info["serial"],
                                          digest=info["digest"]))
@@ -1302,14 +1320,57 @@ def _cmd_get_permissions(h, db, obj):
     return {"rights":authority.policy(db, key), "revoked":bool(row and row[0]), "signers":signers}
 
 
-def _cmd_prepare_release(h, db, obj):
-    signer = obj.get("signer")
+def _release_authority(db, owner, signer, checksum):
     if (not isinstance(signer, str) or not db.execute(
             "SELECT 1 FROM release_keys WHERE key_id=? AND signer=?"
             " AND NOT EXISTS (SELECT 1 FROM retired_signers WHERE signer=?)",
-            (h.command_key, signer, signer)).fetchone()):
-        raise Refused(403, {"error":"release_key_not_authorized"})
-    return {"authorized": True}
+            (owner, signer, signer)).fetchone()):
+        raise Refused(403, {"error": "release_key_not_authorized"})
+    if checksum not in authority.policy(db, owner).get("builds", []):
+        raise Refused(403, {"error": "build_not_approved"})
+
+
+def _cmd_prepare_release(h, db, obj):
+    checksum = obj.get("build")
+    _release_authority(db, h.command_key, obj.get("signer"), checksum)
+    return {"authorized": True, "build": checksum}
+
+
+def _approved_release(db, proof, *, owner=None, serial=None):
+    try:
+        # Публичный ключ закреплён главным администратором независимо от
+        # сертификата. Цепочку корня дополнительно проверяют обе стороны.
+        payload = proof["release"]
+        signer = proof["signer"]["cert"]["key"]
+        ed25519.Ed25519PublicKey.from_public_bytes(canon.unb64(signer)).verify(
+            canon.unb64(proof["signature"]), canon.canonical(payload))
+        if (payload["kind"] != "poa-release" or payload["family"] != PORTABLE_FAMILY
+                or type(payload["serial"]) is not int or (serial is not None and payload["serial"] != serial)
+                or not isinstance(payload["inputs"], dict) or payload["inputs"]["format"] != 1
+                or not isinstance(signer, str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", signer)):
+            raise ValueError
+        checksum = hashlib.sha256(canon.canonical(payload["inputs"])).hexdigest()
+    except Exception:
+        raise Refused(403, {"error": "build_not_approved"}) from None
+    if owner is not None:
+        _release_authority(db, owner, signer, checksum)
+        return
+    for row in db.execute("SELECT key_id FROM release_keys WHERE signer=?", (signer,)):
+        if authority.allows(db, row[0], "release") and checksum in authority.policy(db, row[0]).get("builds", []):
+            _release_authority(db, row[0], signer, checksum)
+            return
+    raise Refused(403, {"error": "build_not_approved"})
+
+
+def _published_proof(directory, digest):
+    try:
+        with (directory / "release.json").open("rb") as stream:
+            raw = stream.read(BODY_LIMIT + 1)
+        if len(raw) > BODY_LIMIT or hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError
+        return json.loads(raw)
+    except (OSError, ValueError):
+        raise Refused(403, {"error": "build_not_approved"}) from None
 
 
 def _cmd_registry_result(h, db, obj):
@@ -1356,7 +1417,7 @@ def _cmd_permissions(h, db, obj):
                 raise ValueError
             db.execute("INSERT INTO release_keys VALUES (?,?) ON CONFLICT DO NOTHING", (signer, obj.get("key")))
         authority.configure(db, obj.get("key"), obj.get("roles", []), obj.get("objects", []),
-                            obj.get("read", []), obj.get("revoke", False))
+                            obj.get("read", []), obj.get("revoke", False), builds=obj.get("builds"))
     except ValueError:
         raise Refused(400, {"error": "bad_policy"}) from None
     return {}
