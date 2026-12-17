@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -230,6 +231,21 @@ def publish_state(
         },
     )
 
+    def receipt():
+        from .access_client import AccessClient, AccessServerError
+        digest = hashlib.sha256(body).hexdigest()
+        try:
+            result = AccessClient(url, seed, opener=opener).command(
+                "registry_result", media=media_id, number=counter, digest=digest)
+            if (isinstance(result, dict) and result.get("ok") is True
+                    and result.get("digest") == digest and result.get("number") == counter
+                    and result.get("status") in (201, 204)):
+                return result["status"]
+        except (AccessServerError, OSError, ValueError, http.client.HTTPException):
+            pass
+        raise RevocationServerError("Результат неизвестен. Сервер недоступен или не подтвердил "
+                                    "именно эту команду. Сверьте состояние носителя.")
+
     try:
         with opener(request, timeout=timeout) as response:
             code = response.getcode()
@@ -243,13 +259,11 @@ def publish_state(
                 "носителя, а без ключа ресурс отзыва носитель не заводит. "
                 "Перезапишите носитель, чтобы он получил ключ"
             ) from error
-        raise RevocationServerError(_explain(error.code, media_id)) from error
-    except OSError as error:
-        # Сеть, имя, сертификат -- всё сюда: администратору важно, что команда
-        # не дошла, а не какой слой этому виной.
-        raise RevocationServerError(
-            f"ресурс отзыва недоступен: {error}"
-        ) from error
+        if error.code < 500:
+            raise RevocationServerError(_explain(error.code, media_id)) from error
+        code = receipt()
+    except (OSError, http.client.HTTPException):
+        code = receipt()
 
     if code == 201:
         return f"носитель {media_id} заведён на ресурсе отзыва, состояние «{state}»"

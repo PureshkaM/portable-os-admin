@@ -1281,6 +1281,19 @@ def _cmd_prepare_release(h, db, obj):
     return {"authorized": True}
 
 
+def _cmd_registry_result(h, db, obj):
+    media, number, digest = obj["media"], obj.get("number"), obj.get("digest")
+    if (type(number) is not int or not 0 <= number < 10**18 or not isinstance(digest, str)
+            or not HEX64_RE.fullmatch(digest)):
+        raise Refused(400, FORBIDDEN)
+    row = db.execute("SELECT digest,result FROM receipts WHERE key_id=? AND counter=?",
+                     (authority.registry_receipt_key(h.command_key, media), number)).fetchone()
+    if (not row or row["digest"] != digest or row["result"] not in ("201", "204")
+            or Store.media(db, media)["counter"] != number):
+        raise Refused(409, {"error": "unknown_result"})
+    return {"status": int(row["result"]), "digest": digest, "number": number}
+
+
 def _cmd_read_device(h, db, obj):
     _require_media(db, obj.get("media"))
     return {"authorized": True}
@@ -1387,6 +1400,7 @@ def _cmd_overview(h, db, obj):
 
 
 COMMANDS = {
+    "registry_result": _cmd_registry_result,
     "get_permissions": _cmd_get_permissions, "prepare_release": _cmd_prepare_release,
     "decision_status": _cmd_decision_status, "read_device": _cmd_read_device,
     "update_allowed": _cmd_update_allowed, "retire_signers": _cmd_retire,
@@ -1401,8 +1415,8 @@ COMMANDS = {
     "descriptor": _cmd_descriptor,
 }
 #: Команды, которые только читают: им не нужен счётчик (повтор безвреден).
-MEDIA_ACTIONS = {"decision_status", "update_allowed", "recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
-READ_ONLY = {"prepare_release", "decision_status", "read_device", "get_permissions", "update_allowed", "log", "get_targets", "overview"}
+MEDIA_ACTIONS = {"registry_result", "decision_status", "update_allowed", "recovery", "issue", "decision", "approve", "replace_factor", "activation", "targets", "get_targets", "unblock", "media_group", "dst"}
+READ_ONLY = {"registry_result", "prepare_release", "decision_status", "read_device", "get_permissions", "update_allowed", "log", "get_targets", "overview"}
 
 
 def admin_command(h, name: str) -> None:

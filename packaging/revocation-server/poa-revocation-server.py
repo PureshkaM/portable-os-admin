@@ -203,7 +203,7 @@ class Database:
         return dict(row) if row else None
 
     def put(self, media_id: str, owner: str, state: str, counter: int,
-            device_key: str | None, assignment_key: str | None = None) -> int:
+            device_key: str | None, assignment_key: str | None = None, *, digest=None) -> int:
         """Проверка владельца, номера и запись занимают одну транзакцию на всех узлах."""
         with self.database.tx() as db:
             if not authority.allows(db, owner, "register", media_id):
@@ -240,7 +240,11 @@ class Database:
                 for table in ("employee_sessions", "approvals", "targets", "work_assignments"):
                     db.execute(f"DELETE FROM {table} WHERE media_id=?", (media_id,))
                 Store.revoke_certs_of(db, media_id)
-            return 201 if current is None else 204
+            status = 201 if current is None else 204
+            if digest is not None:
+                db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
+                           (authority.registry_receipt_key(owner, media_id), counter, digest, str(status)))
+            return status
 
     def remember_contact(self, media_id: str, nonce: str, version: str,
                          machine: str, verified_key: str) -> str | None:
@@ -541,7 +545,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             assignment_key = parts[5]
 
-        code = self.db.put(media, key_id, state, counter, device_key, assignment_key)
+        code = self.db.put(media, key_id, state, counter, device_key, assignment_key,
+                           digest=hashlib.sha256(body).hexdigest())
         if code in (400, 403, 409, 410, 422):
             reasons = {400: "device key required", 403: "not the owner", 409: "stale counter",
                        410: "revoked identity requires reissue", 422: "registered keys require reissue"}

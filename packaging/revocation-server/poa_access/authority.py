@@ -16,7 +16,7 @@ ROLES = {
     "vault": {"vault_read", "vault_save"},
     "chief": {"permissions", "get_permissions", "retire_signers"},
     "system": {"vpn", "descriptor", "restore", "backup"},
-    "media": {"prepare_release", "update_allowed", "register", "query", "activation", "replace_factor", "unblock", "media_group",
+    "media": {"prepare_release", "update_allowed", "register", "registry_result", "query", "activation", "replace_factor", "unblock", "media_group",
               "dst", "recovery", "issue", "overview", "group", "assign", "policy",
               "distribution", "release", "upload"},
     "assign": {"decision_status", "targets", "get_targets", "decision", "approve"},
@@ -24,6 +24,12 @@ ROLES = {
 }
 KEY = re.compile("[0-9a-f]{16}")
 OBJECT = re.compile("[a-zA-Z0-9_.-]{1,128}")
+
+
+def registry_receipt_key(owner, media):
+    # В реестре нумерация отдельная у каждого носителя. У команд v3
+    # пространство имён состоит только из шестнадцатеричного ID ключа.
+    return f"registry/{owner}/{media}"
 
 
 def policy(db, key):

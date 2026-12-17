@@ -607,3 +607,34 @@ def test_hardware_login_tls_uses_rsa_but_cannot_manage_roles(tls_vault, tmp_path
     tls_vault.command("permissions", key=fp[:16], revoke=True)
     with pytest.raises(access_client.AccessServerError):
         enter("NewPassword-345")
+
+
+def test_registry_lost_response_reads_exact_receipt_without_resending(setup):
+    import urllib.request
+    server, client = setup
+    media = harness.MEDIA
+    key = revocation_client.public_key_b64(secrets.token_bytes(32))
+    posts = []
+
+    def lost(request, **kw):
+        if "/admin/media/" not in request.full_url:
+            return urllib.request.urlopen(request, **kw)
+        posts.append(request.data)
+        with urllib.request.urlopen(request, **kw) as response:
+            assert response.status in (201, 204)
+        raise OSError("reply lost")
+
+    for counter, status in ((1, "ok"), (2, "revoked")):
+        message = revocation_client.publish_state(client.url, client.seed, media, status, counter,
+                                                 device_public_key_b64=key, opener=lost)
+        assert status in message and len(posts) == counter
+    assert server.handler.db.record_of(media)["state"] == "revoked"
+    for counter, digest in [(2, "0"*64), (1, hashlib.sha256(posts[0]).hexdigest())]:
+        with pytest.raises(access_client.AccessServerError):
+            client.command("registry_result", media=media, number=counter, digest=digest)
+    params = dict(media=media, number=2, digest=hashlib.sha256(posts[1]).hexdigest())
+    assert client.command("registry_result", **params)["status"] == 204
+    with server.handler.store.tx() as db:
+        harness.v3.authority.configure(db, server.admin_id, ["reader"], [], [media])
+    with pytest.raises(access_client.AccessServerError):
+        client.command("registry_result", **params)

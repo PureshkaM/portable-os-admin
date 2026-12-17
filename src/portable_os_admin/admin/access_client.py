@@ -140,7 +140,7 @@ class AccessClient:
         try:
             return self._send(request, TIMEOUT_SECONDS)
         except AccessServerError as exc:
-            if (name not in {"decision_status", "prepare_release", "read_device", "get_permissions", "result", "log", "get_targets", "overview", "vault_read", "update_allowed"}
+            if (name not in {"registry_result", "decision_status", "prepare_release", "read_device", "get_permissions", "result", "log", "get_targets", "overview", "vault_read", "update_allowed"}
                     and (not isinstance(exc.__cause__, urllib.error.HTTPError) or exc.__cause__.code >= 500)):
                 try:
                     return self.command("result", request=json.loads(body))
