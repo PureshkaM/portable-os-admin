@@ -255,6 +255,31 @@ def activate(h) -> None:
     run_step(h, step)
 
 
+def activation_status(h) -> None:
+    """Сверка записанного звена без выдачи семени, каталога или нового сеанса."""
+    try:
+        media, nonce_value, obj = authenticate(h, "/v3/activation/status")
+        challenge = _challenge(obj)
+        presented = link_hash(obj.get("link"))
+    except Refused as refusal:
+        send_json(h, refusal.code, refusal.body)
+        return
+
+    def step(db):
+        begin_step(h, db, media, nonce_value)
+        access = Store.access(db, media)
+        state = "invalid"
+        if presented in (access["link_c"], access["link_p"]):
+            if access["activated"]:
+                state = "confirmed"
+            elif _pending_hash(db, media):
+                state = "pending"
+        return 200, signed_grant(h, dict(purpose="activation_status", nonce=challenge,
+                                        media=media, state=state))
+
+    run_step(h, step)
+
+
 def _release_info(db, record) -> tuple[dict | None, int]:
     distribution = Store.effective(db, record["group_id"], "distribution")
     if not distribution:
@@ -303,8 +328,10 @@ def session(h) -> None:
             fails = (access["fails"] or 0) + 1
             db.execute("UPDATE access SET fails = ? WHERE media_id = ?", (fails, media))
             Store.log(db, "totp_failed", media, fails=fails)
-            if fails >= TOTP_FAIL_LIMIT:
+            if fails >= getattr(h, "totp_fail_limit", TOTP_FAIL_LIMIT):
                 db.execute("UPDATE media SET blocked = 1 WHERE media_id = ?", (media,))
+                db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
+                Store.revoke_certs_of(db, media)
                 Store.log(db, "blocked_totp_limit", media)
             raise Refused(401, {"error": "totp"})
         db.execute("UPDATE access SET last_step = ?, fails = 0 WHERE media_id = ?", (step_no, media))
@@ -821,14 +848,19 @@ def _cmd_activation(h, db, obj):
     return {"expires": expires}
 
 
-def _pending(db, media):
+def _pending_hash(db, media):
     row = db.execute("SELECT a.code_hash FROM activations a JOIN pending_factor p"
                      " ON a.code_hash=p.code_hash AND a.media_id=p.media_id"
                      " WHERE a.media_id=? AND a.expires>? AND a.used_by IS NULL",
                      (media, int(time.time()))).fetchone()
-    if not row:
+    return row[0] if row else None
+
+
+def _pending(db, media):
+    code = _pending_hash(db, media)
+    if not code:
         raise Refused(403, FORBIDDEN)
-    return row[0]
+    return code
 
 
 def _verify_issue(h, record, evidence, signature):

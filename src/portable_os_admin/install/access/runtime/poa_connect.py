@@ -86,6 +86,7 @@ class ConnectWindow(Gtk.Window):
         self.add(outer)
         self.generation = None
         self.working = False
+        self.awaiting_logout = False
         self.targets: list[dict] = []
         self.qr_modules = None
         self.connect("delete-event", self._close_window)
@@ -245,9 +246,28 @@ class ConnectWindow(Gtk.Window):
         elif status.get("authenticated"):
             self.targets = status["targets"]
             self._show_targets()
+        elif status.get("activation_pending"):
+            self.busy_label.set_text("Проверяем привязку…")
+            self.stack.set_visible_child_name("busy")
+            self._background({"cmd": "activation_status"}, self._activation_result)
         else:
             self.stack.set_visible_child_name("totp" if status.get("activated") else "activate")
         return True
+
+    def _activation_result(self, answer):
+        if self.stack.get_visible_child_name() != "busy" or not self.power_button.get_sensitive():
+            return
+        if answer.get("error"):
+            self.wait_label.set_text("Не удалось проверить привязку. Повторяем…")
+            self.stack.set_visible_child_name("wait")
+        elif answer.get("state") == "invalid":
+            self.activate_error.set_text("Введите действующий код активации.")
+            self.stack.set_visible_child_name("activate")
+        else:
+            confirmed = answer.get("state") == "confirmed"
+            self._login_message("Привязка подтверждена." if confirmed else
+                                "Завершите привязку кодом из приложения.", confirmed=confirmed)
+            self.stack.set_visible_child_name("totp")
 
     def _close_window(self, *_):
         self._logout()
@@ -314,6 +334,7 @@ class ConnectWindow(Gtk.Window):
         self.busy_label.set_text("Закрываем доступ…")
 
         def done(reply):
+            self.awaiting_logout = bool(reply.get("local") and not reply.get("confirmed") and not poweroff)
             self.power_button.set_sensitive(True)
             if poweroff:
                 if reply.get("local"):
@@ -343,6 +364,18 @@ class ConnectWindow(Gtk.Window):
             pass
         status = poa_launch.ask(request, timeout=5)
         self.exit_button.set_sensitive(self.power_button.get_sensitive() and bool(status.get("authenticated") or self.working))
+        if self.awaiting_logout and status.get("logout_confirmed") is True:
+            self.awaiting_logout = False
+            if self.stack.get_visible_child_name() == "totp" and not status.get("authenticated"):
+                self._login_message("Выход подтверждён.", confirmed=True)
+        if self.stack.get_visible_child_name() == "targets" and not status.get("error"):
+            if not status.get("authenticated"):
+                self.targets = []
+                self._login_message(poa_launch.explain({"error": status.get("reason") or "session_expired"}))
+                self.stack.set_visible_child_name("totp")
+            elif "targets" in status and status["targets"] != self.targets:
+                self.targets = status["targets"]
+                self._show_targets()
         if status.get("reason") == "idle" and not status.get("authenticated") and (
                 self.working or self.stack.get_visible_child_name() in ("targets", "again", "rudesktop")):
             self.working = False

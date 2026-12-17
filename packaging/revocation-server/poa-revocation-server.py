@@ -487,6 +487,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._enroll()
             return
         device_routes = {"/v3/nonce": v3.nonce, "/v3/activate": v3.activate,
+                         "/v3/activation/status": v3.activation_status,
                          "/v3/session": v3.session, "/v3/session/confirm": v3.confirm,
                          "/v3/session/catalog": v3.current_catalog,
                          "/v3/session/select": v3.select_target, "/v3/session/renew": v3.renew,
@@ -637,7 +638,10 @@ def main() -> int:
                              "(по умолчанию -- каталог базы)")
     parser.add_argument("--history", type=pathlib.Path, help="Закрытый каталог независимой истории")
     parser.add_argument("--history-key", type=pathlib.Path, help="Отдельный 32-байтный ключ истории")
+    parser.add_argument("--totp-fail-limit", type=int, choices=range(1, v3.TOTP_FAIL_LIMIT+1),
+                        default=v3.TOTP_FAIL_LIMIT, help="ошибок TOTP подряд до блокировки носителя")
     args = parser.parse_args()
+    Handler.totp_fail_limit = args.totp_fail_limit
     history = None
     if args.history or args.history_key:
         from poa_access.history import History

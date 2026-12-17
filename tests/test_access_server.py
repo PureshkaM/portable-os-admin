@@ -1107,3 +1107,12 @@ def test_pin_recovery_checks_employee_and_never_consumes_a_machine_slot(server):
     assert server.admin_cmd("recovery", media=dev.media, slot=2, request_hash="a"*64)[0] == 200
     server.handler.db.put(dev.media, server.admin_id, "revoked", 2, None)
     assert server.admin_cmd("recovery", **params)[0] == 403
+
+
+def test_profile_can_tighten_totp_limit_across_connections(server, device, monkeypatch):
+    monkeypatch.setattr(server.handler, "totp_fail_limit", 2, raising=False)
+    for _ in range(2):
+        assert device.post("/v3/session", {"totp": "invalid", "link": device.link, "status": {}})[0] == 401
+    assert device.session()[0] == 423
+    assert server.admin_cmd("unblock", media=device.media)[0] == 200
+    assert device.session()[0] == 200

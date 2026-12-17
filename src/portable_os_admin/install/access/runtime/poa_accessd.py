@@ -97,7 +97,10 @@ class Service:
         self.entry: dict | None = None
         self.grant: dict | None = None
         self.generation = 0
-        self.next_renew = 0.0
+        self.next_renew = self.next_catalog = self._next_logout = 0.0
+        self._catalog_worker = self._logout_worker = None
+        self._pending_logout = self.state.load().get("pending_logout")
+        self._logout_confirmed = False
         self.input_deadline = self.window_deadline = 0.0
         self._renewal: threading.Thread | None = None
         self.route_state = "down"
@@ -237,6 +240,9 @@ class Service:
         data = self.state.load()
         return {
             "activated": bool(data.get("activated")),
+            "activation_pending": bool(data.get("link") and not data.get("activated")),
+            "logout_pending": bool(self._pending_logout),
+            "logout_confirmed": self._logout_confirmed,
             "authenticated": self.catalog is not None,
             "vpn": self.route_state if self.grant and self.route.uses_vpn else "down",
             "route_ready": self.route_state == "up",
@@ -266,6 +272,18 @@ class Service:
                f"&digits={grant['totp']['digits']}&period={grant['totp']['period']}")
         return {"otpauth": uri}
 
+    def activation_status(self) -> dict:
+        data = self.state.load()
+        if not data.get("link"):
+            return {"state": "invalid"}
+        state = self.client().activation_status(data["link"], data.get("employee", ""))
+        if state == "invalid":
+            self._invalidate("activation_expired")
+            data.pop("link", None)
+        data["activated"] = state == "confirmed"
+        self.state.save(data)
+        return {"state": state}
+
     def login(self, totp_code: str) -> dict:
         self._invalidate("")
         self._may_work()
@@ -284,6 +302,7 @@ class Service:
         with self._idle_lock:
             self.catalog = catalog
             now = poa_client.boottime()
+            self.next_catalog = now + 15
             self.input_deadline = now + self.config.get("idle_seconds", 900)
             self.window_deadline = now + 15
         self.generation = 0
@@ -407,18 +426,64 @@ class Service:
         except Exception:
             pass
 
+    def _record_logout(self, session):
+        self._pending_logout = session
+        try:
+            data = self.state.load()
+            if session:
+                data["pending_logout"] = session
+            else:
+                data.pop("pending_logout", None)
+            self.state.save(data)
+        except OSError:
+            # Сбой записи на носитель не препятствует ни закрытию, ни запросу.
+            pass
+
+    def _send_logout(self, session):
+        try:
+            return self.client().logout(session) is True
+        except Exception:
+            return False
+
+    def _ack_logout(self, session):
+        if self._pending_logout == session:
+            self._record_logout(None)
+            self._logout_confirmed = True
+            self._event("W05")
+
     def logout(self, reason="logout"):
         session = (self.catalog or {}).get("session")
+        self._logout_confirmed = False
         self._invalidate(reason)
         self._event("W04", reason=reason)
         if not session:
             return {"local": True, "confirmed": False}
-        try:
-            confirmed = self.client().logout(session)
-            self._event("W05")
-        except Exception:
-            confirmed = False
+        # На носитель приходится один сеанс. Успешный новый вход на сервере
+        # прекращает прежний. Каждый повтор адресуется конкретному сеансу.
+        self._record_logout(session)
+        confirmed = self._send_logout(session)
+        if confirmed:
+            self._ack_logout(session)
         return {"local": True, "confirmed": confirmed}
+
+    def _retry_logout(self, session):
+        if self._send_logout(session):
+            with self.lock:
+                self._ack_logout(session)
+
+    def _poll_catalog(self, catalog, targets, generation):
+        try:
+            answer = self.client().catalog(catalog["session"])
+        except (poa_client.AccessError, OSError, http.client.HTTPException) as exc:
+            answer = exc
+        with self.lock:
+            if (self.catalog is not catalog or self.entry or self.generation != generation
+                    or catalog["targets"] is not targets):
+                return
+            if isinstance(answer, poa_client.AccessError) and 400 <= answer.code < 500:
+                self._invalidate(answer.reason)
+            elif isinstance(answer, dict):
+                catalog["targets"] = answer["targets"]
 
     def enforce(self) -> None:
         with self._idle_lock:
@@ -446,6 +511,19 @@ class Service:
 
     def maintain(self) -> None:
         self.enforce()
+        now = poa_client.boottime()
+        if (self._pending_logout and now >= self._next_logout
+                and not (self._logout_worker and self._logout_worker.is_alive())):
+            self._next_logout = now + 10
+            self._logout_worker = threading.Thread(target=self._retry_logout,
+                                                   args=(self._pending_logout,), daemon=True)
+            self._logout_worker.start()
+        if (self.catalog and not self.entry and now >= self.next_catalog
+                and not (self._catalog_worker and self._catalog_worker.is_alive())):
+            self.next_catalog = now + 15
+            self._catalog_worker = threading.Thread(target=self._poll_catalog, daemon=True,
+                args=(self.catalog, self.catalog["targets"], self.generation))
+            self._catalog_worker.start()
         if (not self.grant or not self.work_process or poa_client.boottime() < self.next_renew
                 or (self._renewal is not None and self._renewal.is_alive())):
             return
@@ -989,6 +1067,8 @@ def handle(service: Service, conn: socket.socket, allowed_uid: int | None) -> No
                     answer = service.status()
                 elif command == "logout":
                     answer = service.logout()
+                elif command == "activation_status":
+                    answer = service.activation_status()
                 elif command == "activate":
                     answer = service.activate(str(request.get("code", "")))
                 elif command == "login":

@@ -717,3 +717,77 @@ def test_idle_observation_is_received_even_during_long_slot_verification(tmp_pat
     service.observe_idle(0)  # запоздалый отчёт не возобновляет доступ
     service.enforce()
     assert service.last_error == "idle" and not service.catalog
+
+
+def _activate_once(world):
+    server, service, _, _, _ = world
+    media = service.config["media"]
+    uri = service.activate(server.issue_code(media))["otpauth"]
+    server.clock.now += 30
+    return harness.totp.code_at(uri.split("secret=")[1].split("&")[0], int(server.clock.now // 30))
+
+
+def test_activation_result_after_lost_confirm_and_restart(world, monkeypatch):
+    server, service, _, runner, _ = world
+    code = _activate_once(world)
+    client = service.client()
+    original = client._signed_post
+
+    def drop_after_commit(path, body):
+        result = original(path, body)
+        if path == "/v3/session/confirm":
+            raise OSError("lost response")
+        return result
+
+    monkeypatch.setattr(client, "_signed_post", drop_after_commit)
+    monkeypatch.setattr(service, "client", lambda: client)
+    with pytest.raises(OSError):
+        service.login(code)
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT activated FROM access").fetchone()[0] == 1
+        assert db.execute("SELECT used_by FROM activations").fetchone()[0]
+    restarted = accessd.Service(service.config, runner=runner)
+    assert restarted.activation_status() == {"state": "confirmed"}
+    assert restarted.status()["activated"] and not restarted.catalog
+    assert "secret" not in restarted.state.load()
+    assert restarted.activation_status() == {"state": "confirmed"}
+    server.issue_code(service.config["media"], replace=True)
+    assert restarted.activation_status() == {"state": "invalid"}
+    assert not restarted.status()["activated"]
+
+
+def test_pending_factor_resumes_without_new_seed_or_session(world):
+    server, service, _, _, _ = world
+    code = _activate_once(world)
+    before = service.state.load()
+    assert service.activation_status() == {"state": "pending"}
+    assert service.state.load() == before and not service.catalog
+    assert service.login(code)["targets"]
+    assert service.activation_status() == {"state": "confirmed"}
+
+
+def test_logout_retry_survives_restart_and_forgets_only_after_receipt(world, monkeypatch):
+    server, service, _, runner, _ = world
+    service.login(_activate_once(world))
+    session = service.catalog["session"]
+    offline = SimpleNamespace(logout=lambda s: False)
+    monkeypatch.setattr(service, "client", lambda: offline)
+    assert service.logout() == {"local": True, "confirmed": False}
+    assert not service.catalog
+    assert service.state.load()["pending_logout"] == session
+    restarted = accessd.Service(service.config, runner=runner)
+    restarted.maintain()
+    restarted._logout_worker.join(timeout=5)
+    assert "pending_logout" not in restarted.state.load()
+    with server.handler.store.tx() as db:
+        assert not db.execute("SELECT * FROM employee_sessions").fetchone()
+
+
+def test_open_catalog_observes_removal_without_relogin(world):
+    server, service, _, _, _ = world
+    assert service.login(_activate_once(world))["targets"]
+    assert server.admin_cmd("targets", media=service.config["media"], targets=[])[0] == 200
+    service.next_catalog = 0
+    service.maintain()
+    service._catalog_worker.join(timeout=5)
+    assert service.status()["authenticated"] and service.status()["targets"] == []

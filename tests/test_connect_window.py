@@ -344,3 +344,23 @@ def test_centered_employee_cards_and_codes(monkeypatch, connect_module):
         assert window.totp_entry.get_alignment() == window.code_entry.get_alignment() == .5
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен X11")
+def test_visible_catalog_refreshes_and_removes_last_button(monkeypatch, connect_module):
+    answer = dict(authorized=True, activated=True, authenticated=True, targets=[dict(id="desk", name="Офис")])
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: dict(answer))
+    monkeypatch.setattr(connect_module.subprocess, "check_output", lambda *a, **kw: b"0")
+    window = connect_module.ConnectWindow()
+    try:
+        assert window.targets_box.get_children()
+        answer["targets"] = []
+        window._poll_update()
+        assert window.stack.get_visible_child_name() == "targets"
+        assert not window.targets_box.get_children()
+        assert "Нет назначенных" in window.targets_error.get_text()
+        answer.update(authenticated=False, reason="session_expired")
+        window._poll_update()
+        assert window.stack.get_visible_child_name() == "totp"
+    finally:
+        window.destroy()

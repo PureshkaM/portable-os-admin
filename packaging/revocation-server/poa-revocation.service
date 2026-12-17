@@ -11,10 +11,12 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Environment=POA_TOTP_FAIL_LIMIT=10
 ExecStart=/usr/local/sbin/poa-revocation-server.py \
     --key %d/revocation-key \
     --credentials %d \
     --state /var/lib/poa-revocation \
+    --totp-fail-limit ${POA_TOTP_FAIL_LIMIT} \
     --db ${POA_DB} \
     --admins /var/lib/poa-revocation/admins \
     --host 127.0.0.1 --port 8081

@@ -359,6 +359,16 @@ class Client:
         """Возвращает {"totp": {...}, "link": ...}; звено сохраняет вызывающий."""
         return self._verified_grant(self._signed_post("/v3/activate", {"code": code, "info": info}))
 
+    def activation_status(self, link: str, employee: str) -> str:
+        nonce = secrets.token_hex(16)
+        grant = self._verified_grant(self._signed_post("/v3/activation/status",
+                                                       {"link": link, "nonce": nonce}))
+        if (not employee or grant.get("employee") != employee or grant.get("nonce") != nonce
+                or grant.get("purpose") != "activation_status" or grant.get("media") != self.media
+                or grant.get("state") not in ("pending", "confirmed", "invalid")):
+            raise AccessError(403, "grant_binding")
+        return grant["state"]
+
     def login(self, state: State, totp: str, status: dict) -> dict:
         """Подтверждение звена после MFA открывает каталог мест."""
         data = state.load()
@@ -369,6 +379,7 @@ class Client:
         state.save(data)                                   # до подтверждения -- обязательно
         self.employee = data.get("employee", "")
         result = self._work_request("confirm", {"link": data["link"]})
+        data["activated"] = True
         data["employee"] = result["employee"]
         state.save(data)
         return result
