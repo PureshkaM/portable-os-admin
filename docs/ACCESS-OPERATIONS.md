@@ -80,9 +80,13 @@ python3 -m poa_access.history init --db "$DB" --snapshot "$COPY" --snapshot-key 
 python3 -m poa_access.history restore --db "$EMPTY_DB" --snapshot "$COPY" --snapshot-key "$COPY_KEY" \
   --operator "$OPERATOR" --trusted "$TRUSTED" --history "$HISTORY" --history-key "$LIVE_KEY" \
   --base "$BASE" --expected "$EXPECTED"
-python3 -m poa_access.history resume --db "$EMPTY_DB" --operator "$OPERATOR" \
+python3 -m poa_access.history resume --db "$EMPTY_DB" --operator "$OPERATOR" --admins "$ADMINS" --state "$STATE" \
   --trusted "$TRUSTED" --history "$HISTORY" --history-key "$LIVE_KEY"
 ```
+
+Значения ADMINS и STATE берутся из параметров --admins и --state обслуживающего процесса. Операция resume сверяет сохранённые идентификаторы командных ключей, ключи входа, подписанные выдачи и пакеты действующих носителей. Нужны все файлы опубликованных выпусков с хешами из восстановленного реестра. Подмена, символическая ссылка или отсутствие файла сохраняет запрет. После устранения расхождения повторите resume. Восстановление помечает прежние сертификаты встроенного VPN отозванными. До открытия рабочего трафика обновите список отзыва на шлюзе. Для внешнего VPN отдельно закройте прежние допуски по правилам организации.
+
+Настройки встроенного VPN и подписанный описатель входят в состояние БД. Для старых копий без этих записей требуется повторная публикация проверенных настроек. Файлы vpn.json и descriptor.json на восстанавливаемом узле больше не служат источником для ответов.
 
 При наличии pending либо неподтверждённой полноте цепочки не удаляйте защитные файлы вручную. Сохраните оба состояния для сверки. Обычный перенос между базами не заменяет восстановление с независимой историей.
 

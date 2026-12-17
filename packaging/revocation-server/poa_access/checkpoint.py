@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import secrets
+import time
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -112,6 +113,9 @@ def materialize(tables, digest, trusted, signer, empty_database):
         if not authority.allows(db, actor, "restore"):
             raise PermissionError
         db.execute("UPDATE access SET link_p=NULL")
+        # Действующие служебные сеансы не восстанавливаются. Сохраняем
+        # номера сертификатов для нового списка отзыва на шлюзе.
+        db.execute("UPDATE certs SET revoked_at=? WHERE revoked_at IS NULL", (int(time.time()),))
         if db.postgres:
             for table in ("device_events", "server_log"):
                 db.execute(f"SELECT setval(pg_get_serial_sequence('{table}','id'),"

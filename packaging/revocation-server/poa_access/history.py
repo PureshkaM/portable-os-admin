@@ -51,6 +51,47 @@ class HistoryError(RuntimeError):
     pass
 
 
+def _validate_recovery(db, admins, state_dir):
+    """Файлы и закреплённые открытые ключи проверяются до снятия запрета."""
+    from types import SimpleNamespace
+    from . import assignment, authority, canon, v3
+
+    try:
+        for record in db.execute("SELECT key_id,policy FROM permissions WHERE revoked=0"):
+            policy = json.loads(record["policy"])
+            key = record["key_id"]
+            if policy.get("login_public"):
+                raw = canon.unb64(policy["login_public"])
+                authority.login_public_key(raw)
+            else:
+                raw = assignment.raw_public(admins[key])
+            if _hash(raw)[:16] != key:
+                raise HistoryError("Не подтверждён ключ администратора")
+        handler = SimpleNamespace(admins=admins)
+        for record in db.execute("SELECT m.* FROM media m JOIN issuance i ON m.media_id=i.media_id"
+                                 " WHERE m.state='ok' AND m.blocked=0"):
+            v3._evidence(handler, db, record)
+            bundle = v3._assignment_bundle(db, record["media_id"])
+            if bundle is not None:
+                assignment.verify_bundle(bundle, admins[record["owner"]], record["media_id"],
+                                         record["assignment_key"])
+        for row in db.execute("SELECT distribution,serial,files FROM releases"):
+            if not state_dir or not v3.NAME_RE.fullmatch(row["distribution"]):
+                raise HistoryError("Укажите каталог состояния с файлами выпусков")
+            root = Path(state_dir).resolve(strict=True)
+            folder = root / "releases" / row["distribution"] / str(row["serial"])
+            files = json.loads(row["files"])
+            if not files or not isinstance(files, dict) or folder.resolve(strict=True) != folder:
+                raise HistoryError("Не подтверждён каталог выпуска")
+            for name, digest in files.items():
+                path = folder / name
+                if (not v3.NAME_RE.fullmatch(name) or path.is_symlink() or not path.is_file()
+                        or v3._file_sha256(path) != digest):
+                    raise HistoryError("Не подтверждена контрольная сумма выпуска")
+    except (OSError, KeyError, TypeError, ValueError, v3.Refused, assignment.AssignmentError) as exc:
+        raise HistoryError("Не подтверждены ключи, назначения или файлы выпуска") from exc
+
+
 class History:
     def __init__(self, path, key):
         self.path = Path(path)
@@ -204,7 +245,7 @@ class History:
             self._sync()
             return store
 
-    def resume(self, database, trusted, signer):
+    def resume(self, database, trusted, signer, *, state_dir=None, admins=None):
         """Явное решение после проверки файлов и внешних зависимостей всего кластера."""
         from . import authority
         from .store import Store
@@ -218,6 +259,7 @@ class History:
                 if (not row or row["digest"] != head["digest"] or (self.path/"paused").read_text() != head["digest"]
                         or _state_digest(_snapshot(db)) != head["state"] or not authority.allows(db,actor,"restore")):
                     raise HistoryError("Нет проверенного восстановления")
+                _validate_recovery(db, trusted if admins is None else admins, state_dir)
                 old = _snapshot(db)
                 Store.log(db, "service_resumed", admin=actor)
                 self._prepare(db,head,old,_snapshot(db))
@@ -238,6 +280,8 @@ def main():
     parser.add_argument("--history", required=True, type=Path)
     parser.add_argument("--history-key", required=True, type=Path)
     parser.add_argument("--db")
+    parser.add_argument("--state", type=Path, help="Каталог состояния службы с подкаталогом releases")
+    parser.add_argument("--admins", type=Path, help="Каталог открытых командных ключей службы")
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--snapshot-key", type=Path)
     parser.add_argument("--operator", type=Path, help="Закрытый ключ системного администратора в PEM")
@@ -267,7 +311,16 @@ def main():
     if checkpoint._identity(signer) not in trusted:
         parser.error("Ключ оператора не подтверждён")
     if args.action == "resume":
-        journal.resume(Database(args.db), trusted, signer)
+        if not args.admins or not args.admins.is_dir():
+            parser.error("Нужен каталог командных ключей службы --admins")
+        admins = {}
+        for path in args.admins.glob("*.pem"):
+            if path.is_symlink() or not path.is_file():
+                parser.error("Недопустимый файл командного ключа")
+            public = serialization.load_pem_public_key(path.read_bytes())
+            raw = public.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            admins[_hash(raw)[:16]] = public
+        journal.resume(Database(args.db), trusted, signer, state_dir=args.state, admins=admins)
     else:
         if not args.snapshot:
             parser.error("Укажите путь к снимку")

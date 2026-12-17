@@ -1057,7 +1057,19 @@ def test_recovery_keeps_denials_and_used_slots_after_checkpoint(server, tmp_path
     server.handler.db.put(lost.media, server.admin_id, "revoked", 2, None)
     with recovery_destination(tmp_path) as destination:
         recovered = ledger.reconcile([old], base, key, trusted, server.admin, destination, ledger.token())
-        ledger.resume(recovered.database, trusted, server.admin)
+        manifest = tmp_path / "releases/d1/1/release.json"
+        manifest.write_bytes(b"damaged")
+        with pytest.raises(history.HistoryError):
+            ledger.resume(recovered.database, trusted, server.admin)
+        with pytest.raises(history.HistoryError):
+            with recovered.tx():
+                pytest.fail("restored service must remain paused")
+        with pytest.raises(history.HistoryError):
+            ledger.resume(recovered.database, trusted, server.admin, state_dir=tmp_path)
+        manifest.write_bytes(b"release")
+        with pytest.raises(history.HistoryError):
+            ledger.resume(recovered.database, trusted, server.admin, state_dir=tmp_path, admins={})
+        ledger.resume(recovered.database, trusted, server.admin, state_dir=tmp_path)
         server.handler.store = Store(destination, history=ledger)
         server.handler.db = srv.Database(destination, history=ledger)
         assert server.admin_cmd("decision_status", **pair)[0] == 409
@@ -1263,3 +1275,16 @@ def test_key_revocation_allows_only_scoped_reader_to_trace_previous_session(serv
     assert server.admin_cmd("permissions", key=cid, roles=["reader", "chief"], objects=["*"], read=["deadbeef"])[0] == 200
     assert server.admin_cmd("log", media=MEDIA)[0] == 403
     assert not server.admin_cmd("log")[1]["server"]
+
+
+def test_restored_database_never_renews_a_pre_failure_vpn_certificate(server, device, tmp_path):
+    from poa_access.checkpoint import checkpoint, restore
+    configure_workplaces(server)
+    device.choose(device.login()["grant"])
+    key = secrets.token_bytes(32)
+    path = tmp_path / "issued.aes"
+    head = checkpoint(server.handler.store, server.admin, key, path)
+    result = restore([path], head, key, server.handler.admins, server.admin, tmp_path / "after.sqlite")
+    with result.tx() as db:
+        assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+        assert db.execute("SELECT revoked_at FROM certs").fetchone()[0] is not None
