@@ -28,6 +28,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from ..errors import PortableOSAdminError
+from . import transport
 
 #: Метка вывода ключа полномочий. Та же, что в install/revocation.py, потому
 #: что ключ тот же -- он выводится из отдельного семени контейнера.
@@ -101,7 +102,7 @@ def fetch_public_key(
     url: str,
     *,
     timeout: int = TIMEOUT_SECONDS,
-    opener=urllib.request.urlopen,
+    opener=transport.direct,
 ) -> str:
     """Забирает у сервера открытую часть ключа отзыва.
 
@@ -109,7 +110,7 @@ def fetch_public_key(
     приложения ещё нет. Носители носят в себе эту открытую часть и по ней
     проверяют подпись ответа «отозван».
     """
-    request = urllib.request.Request(f"{url.rstrip('/')}/pubkey", method="GET")
+    request = urllib.request.Request(f"{transport.endpoint(url, RevocationServerError)}/pubkey", method="GET")
     try:
         with opener(request, timeout=timeout) as response:
             pem = response.read(4096).decode("ascii")
@@ -134,7 +135,7 @@ def enroll(
     code: str,
     *,
     timeout: int = TIMEOUT_SECONDS,
-    opener=urllib.request.urlopen,
+    opener=transport.direct,
 ) -> str:
     """Знакомство: отправляет серверу открытую часть ключа полномочий.
 
@@ -149,7 +150,7 @@ def enroll(
 
     body = public_key_pem(seed).encode("ascii")
     request = urllib.request.Request(
-        f"{url.rstrip('/')}/admin/enroll",
+        f"{transport.endpoint(url, RevocationServerError)}/admin/enroll",
         data=body,
         method="POST",
         headers={
@@ -185,7 +186,7 @@ def publish_state(
     device_public_key_b64: str = "",
     assignment_public_key_b64: str = "",
     timeout: int = TIMEOUT_SECONDS,
-    opener=urllib.request.urlopen,
+    opener=transport.direct,
 ) -> str:
     """Сообщает серверу состояние одного носителя. Возвращает строку для человека.
 
@@ -221,7 +222,7 @@ def publish_state(
     body = fields.encode("ascii")
     signature = base64.b64encode(signing_key(seed).sign(body)).decode("ascii")
     request = urllib.request.Request(
-        f"{url.rstrip('/')}/admin/media/{media_id}",
+        f"{transport.endpoint(url, RevocationServerError)}/admin/media/{media_id}",
         data=body,
         method="POST",
         headers={
@@ -286,7 +287,7 @@ def query_media(
     media_id: str,
     *,
     timeout: int = TIMEOUT_SECONDS,
-    opener=urllib.request.urlopen,
+    opener=transport.direct,
 ) -> MediaStatus:
     """Спрашивает сервер о своём носителе: состояние и последнюю связь.
 
@@ -299,7 +300,7 @@ def query_media(
     message = f"poa-query {media_id} {moment}".encode("ascii")
     signature = base64.b64encode(signing_key(seed).sign(message)).decode("ascii")
     request = urllib.request.Request(
-        f"{url.rstrip('/')}/admin/media/{media_id}",
+        f"{transport.endpoint(url, RevocationServerError)}/admin/media/{media_id}",
         method="GET",
         headers={
             "X-POA-Key-Id": key_id(seed),

@@ -30,6 +30,7 @@ from copy import deepcopy
 from ..errors import PortableOSAdminError
 from ..install.access.runtime import poa_assignment
 from .revocation_client import key_id, signing_key
+from . import transport
 
 TIMEOUT_SECONDS = 30
 UPLOAD_TIMEOUT_SECONDS = 3600
@@ -106,7 +107,7 @@ _COUNTER_LOCK = threading.Lock()
 class AccessClient:
     url: str
     seed: bytes = field(repr=False)
-    opener: object = urllib.request.urlopen
+    opener: object = transport.direct
     sources: dict = field(default_factory=dict, repr=False)
     records: dict = field(default_factory=dict, repr=False)
     activation_expires: int = 0
@@ -127,6 +128,7 @@ class AccessClient:
     def command(self, name: str, **params) -> dict:
         if self.login_key is not None and name not in ("vault_read", "vault_save", "result"):
             raise AccessServerError("Ключ входа разрешён только для доступа к контейнеру.")
+        transport.endpoint(self.url, AccessServerError)
         signer = self.login_key or signing_key(self.seed)
         body = _canonical({"cmd": name, "counter": self._counter(), **params})
         request = urllib.request.Request(
@@ -278,6 +280,7 @@ class AccessClient:
 
     def upload(self, dist: str, serial: int, path: str, name: str | None = None) -> str:
         """Потоковая выгрузка файла выпуска. Возвращает SHA-256."""
+        transport.endpoint(self.url, AccessServerError)
         name = name or os.path.basename(path)
         digest = hashlib.sha256()
         with open(path, "rb") as handle:
@@ -325,11 +328,6 @@ class AccessClient:
         return self.command("log", since=since, events_since=events_since, media=media)
 
 
-class _NoVaultRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def vault_login(url, key_path, passphrase):
     """Расшифровать личный ключ на время сеанса хранилища."""
     from pathlib import Path
@@ -347,8 +345,7 @@ def vault_login(url, key_path, passphrase):
             raise ValueError
     except (OSError, ValueError, TypeError) as exc:
         raise AccessServerError("Не удалось открыть зашифрованный ключ входа Ed25519.") from exc
-    direct = urllib.request.build_opener(_NoVaultRedirect())
-    return AccessClient(url.rstrip("/"), b"", login_key=key, opener=direct.open)
+    return AccessClient(url.rstrip("/"), b"", login_key=key)
 
 
 def load_vault(login: AccessClient, password: str, local_path, minimum_version: int):

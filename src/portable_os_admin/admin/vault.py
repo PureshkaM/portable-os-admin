@@ -80,13 +80,12 @@ class HardwareLogin:
 
 def hardware_login(url, serial, pin):
     from ..rutoken import open_token, TokenError
-    import urllib.request
+    url = server_address(url)
     token = None
     try:
         token = open_token(serial, pin, False)
         key = HardwareLogin(token)
-        return access_client.AccessClient(url, b"", login_key=key,
-            opener=urllib.request.build_opener(access_client._NoVaultRedirect()).open)
+        return access_client.AccessClient(url, b"", login_key=key)
     except Exception as exc:
         if token:
             token.close()

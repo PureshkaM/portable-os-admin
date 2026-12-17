@@ -638,3 +638,38 @@ def test_registry_lost_response_reads_exact_receipt_without_resending(setup):
         harness.v3.authority.configure(db, server.admin_id, ["reader"], [], [media])
     with pytest.raises(access_client.AccessServerError):
         client.command("registry_result", **params)
+
+
+def test_admin_and_registry_refuse_redirects(setup, monkeypatch):
+    server, client = setup
+    forwarded = []
+
+    def redirect(handler):
+        if handler.path == "/other":
+            forwarded.append(handler.path)
+            handler._send(200, b"{}")
+            return
+        handler.send_response(302)
+        handler.send_header("Location", "/other")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    monkeypatch.setattr(server.handler, "do_GET", redirect)
+    monkeypatch.setattr(server.handler, "do_POST", redirect)
+    with pytest.raises(revocation_client.RevocationServerError):
+        revocation_client.fetch_public_key(client.url)
+    with pytest.raises(access_client.AccessServerError):
+        client.command("overview")
+    assert not forwarded
+
+
+@pytest.mark.parametrize("url", ["http://192.0.2.23", "https://user@example.com", "https://example.org?x=1",
+                                 "https://example.org#other", "https://example.org:70000"])
+def test_admin_transport_rejects_bad_endpoint_before_open(url):
+    def never(*args, **kwargs):
+        pytest.fail("Недоверенный адрес не должен получать запрос")
+
+    with pytest.raises(access_client.AccessServerError):
+        access_client.AccessClient(url, secrets.token_bytes(32), opener=never).command("overview")
+    with pytest.raises(revocation_client.RevocationServerError):
+        revocation_client.fetch_public_key(url, opener=never)
