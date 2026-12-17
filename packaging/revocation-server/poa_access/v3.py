@@ -213,6 +213,7 @@ def activate(h) -> None:
         return
     try:
         media, nonce_value, obj = authenticate(h, "/v3/activate")
+        challenge = _challenge(obj) if "nonce" in obj else None
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
         return
@@ -250,6 +251,8 @@ def activate(h) -> None:
         grant = {"totp": {"secret": secret, "digits": totp.DIGITS, "period": totp.PERIOD,
                           "algorithm": "SHA1"},
                  "link": link}
+        if challenge:
+            grant.update(purpose="activation", media=media, nonce=challenge)
         return 200, signed_grant(h, grant)
 
     run_step(h, step)
@@ -610,7 +613,8 @@ def _selection(h, action):
         result = resource_lock.request(h.state_dir, media=media, **fields)
         try:
             with h.store.tx() as db:
-                Store.log(db, "resource_lock", media, result=result, **fields)
+                Store.log(db, "resource_lock", media, result=result,
+                          connection=event_fields.connection_id(grant["session"], grant["generation"]), **fields)
         except Exception:
             print("Не записано подтверждение блокировки", flush=True)
         return signed_grant(h, {**grant, "lock": result})
@@ -672,6 +676,8 @@ def _event_content(h, db, media, item):
         matched = type(slot) is int and 1 <= slot <= 31 and db.execute(
             "SELECT 1 FROM recovery_use WHERE media_id=? AND slot=?", (media, slot)).fetchone()
         params = dict(n=slot, result="confirmed" if matched else "unconfirmed")
+        if h.employee != media:
+            params["employee"] = h.employee
     when = item.get("t")
     return (item["code"], when if type(when) is int and 0 <= when < 2**63 else None,
             event_fields.verified_boot(item.get("boot")), json.dumps(params, ensure_ascii=False, sort_keys=True))
@@ -955,6 +961,23 @@ def _cmd_recovery(h, db, obj):
     return {}
 
 
+def _register_missing(h, db, media, obj):
+    """Первая регистрация после обрыва между сохранением контейнера и отправкой."""
+    if not isinstance(media, str) or not MEDIA_RE.fullmatch(media) or not obj.get("proof"):
+        raise Refused(400, FORBIDDEN)
+    if Store.media(db, media):
+        return
+    try:
+        evidence = obj["evidence"]
+        device, recipient = evidence["device"], evidence["recipient"]
+        if assignment.decode(device, 32) == assignment.decode(recipient, 32):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, assignment.AssignmentError):
+        raise Refused(400, FORBIDDEN) from None
+    if h.db.put_in_transaction(db, media, h.command_key, "ok", 1, device, recipient) != 201:
+        raise Refused(403, FORBIDDEN)
+
+
 def _cmd_issue(h, db, obj):
     media, data = obj["media"], obj.get("evidence")
     _verify_issue(h, Store.media(db, media), data, obj.get("signature"))
@@ -963,12 +986,12 @@ def _cmd_issue(h, db, obj):
         if data.get("release") != hashlib.sha256(canon.canonical(proof)).hexdigest():
             raise Refused(403, {"error": "build_not_approved"})
         _approved_release(db, proof, owner=h.command_key)
-    old = db.execute("SELECT employee FROM issuance WHERE media_id=?", (media,)).fetchone()
-    if old and old[0] != data["employee"]:
+    old = db.execute("SELECT employee,evidence FROM issuance WHERE media_id=?", (media,)).fetchone()
+    if old and (old[0] != data["employee"] or json.loads(old[1]) != data):
         raise Refused(409, {"error": "reissue_required"})
     db.execute("INSERT INTO issuance VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
                (media, data["employee"], json.dumps(data), obj["signature"]))
-    return {}
+    return {"registry_counter": Store.media(db, media)["counter"]}
 
 
 def _pair(h, db, obj):
@@ -1606,6 +1629,8 @@ def admin_command(h, name: str) -> None:
             if not authority.allows(db, key_id, name, media if name in MEDIA_ACTIONS or name in ("log", "read_device") else None):
                 raise Refused(403, FORBIDDEN)
             if name in MEDIA_ACTIONS:
+                if name == "issue" and not lookup and obj.get("register") is True:
+                    _register_missing(h, db, media, obj)
                 media = obj.get("media")
                 _require_media(db, media)
                 if Store.media(db, media)["owner"] != key_id:

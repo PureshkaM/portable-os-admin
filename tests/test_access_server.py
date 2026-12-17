@@ -1209,3 +1209,22 @@ def test_descriptor_and_vpn_survive_restore_but_not_aborted_command(server, monk
     assert json.loads(server.request("GET", "/v3/descriptor")[1]) == doc
     with restored.tx() as db:
         assert v3._vpn_settings(db)["remotes"] == remotes
+
+
+def test_concurrent_activation_has_one_secret_and_only_one_confirmation(server):
+    device = Device(server)
+    server.register(device.media, device.key)
+    code = server.issue_code(device.media)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(device.activate, [code, code]))
+    assert [status for status, _ in results] == [200, 200]
+    a, b = [answer["grant"] for _, answer in results]
+    assert a["totp"] == b["totp"] and a["link"] == b["link"]
+    status, body = device.session()
+    assert status == 200
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(device.confirm, [body["proposal"]]*2))
+    assert sorted(status for status, _ in results) == [200, 403]
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT count(*) FROM employee_sessions WHERE session_id IS NOT NULL").fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM activations WHERE used_by IS NOT NULL").fetchone()[0] == 1

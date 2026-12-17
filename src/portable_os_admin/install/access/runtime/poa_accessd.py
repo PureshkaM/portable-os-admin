@@ -272,6 +272,7 @@ class Service:
         }
 
     def activate(self, code: str) -> dict:
+        self._may_work()
         grant = self.client().activate(code, self._info())
         data = self.state.load()
         # Семя TOTP на носителе не хранится: TOTP -- фактор телефона, а копия

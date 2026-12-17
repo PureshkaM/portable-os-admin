@@ -206,43 +206,48 @@ class Database:
             device_key: str | None, assignment_key: str | None = None, *, digest=None) -> int:
         """Проверка владельца, номера и запись занимают одну транзакцию на всех узлах."""
         with self.database.tx() as db:
-            if not authority.allows(db, owner, "register", media_id):
+            return self.put_in_transaction(db, media_id, owner, state, counter, device_key,
+                                           assignment_key, digest=digest)
+
+    @staticmethod
+    def put_in_transaction(db, media_id, owner, state, counter, device_key, assignment_key, *, digest=None):
+        if not authority.allows(db, owner, "register", media_id):
+            return 403
+        current = db.execute(
+            "SELECT owner, counter, state, device_key, assignment_key FROM media WHERE media_id = ?",
+            (media_id,),
+        ).fetchone()
+        if device_key is None and (current is None or assignment_key is not None):
+            return 400
+        if current is not None:
+            if current["owner"] != owner:
                 return 403
-            current = db.execute(
-                "SELECT owner, counter, state, device_key, assignment_key FROM media WHERE media_id = ?",
-                (media_id,),
-            ).fetchone()
-            if device_key is None and (current is None or assignment_key is not None):
-                return 400
-            if current is not None:
-                if current["owner"] != owner:
-                    return 403
-                if current["counter"] >= counter:
-                    return 409
-                if current["state"] == "revoked" and state == "ok":
-                    return 410
-                registered_key = current["assignment_key"]
-                if assignment_key not in (None, registered_key):
-                    return 422
-                if registered_key and device_key not in (None, current["device_key"]):
-                    return 422
-            db.execute(
-                "INSERT INTO media (media_id, owner, state, counter, updated_at, device_key, assignment_key)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT(media_id) DO UPDATE SET"
-                " state = excluded.state, counter = excluded.counter,"
-                " updated_at = excluded.updated_at,"
-                " device_key = COALESCE(excluded.device_key, media.device_key),"
-                " assignment_key = COALESCE(excluded.assignment_key, media.assignment_key)",
-                (media_id, owner, state, counter, utc_now_iso(), device_key, assignment_key),
-            )
-            if state == "revoked" and db.columns("employee_sessions"):
-                Store.suspend_assignments(db, media_id, permanent=True)
-            status = 201 if current is None else 204
-            if digest is not None:
-                db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
-                           (authority.registry_receipt_key(owner, media_id), counter, digest, str(status)))
-            return status
+            if current["counter"] >= counter:
+                return 409
+            if current["state"] == "revoked" and state == "ok":
+                return 410
+            registered_key = current["assignment_key"]
+            if assignment_key not in (None, registered_key):
+                return 422
+            if registered_key and device_key not in (None, current["device_key"]):
+                return 422
+        db.execute(
+            "INSERT INTO media (media_id, owner, state, counter, updated_at, device_key, assignment_key)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(media_id) DO UPDATE SET"
+            " state = excluded.state, counter = excluded.counter,"
+            " updated_at = excluded.updated_at,"
+            " device_key = COALESCE(excluded.device_key, media.device_key),"
+            " assignment_key = COALESCE(excluded.assignment_key, media.assignment_key)",
+            (media_id, owner, state, counter, utc_now_iso(), device_key, assignment_key),
+        )
+        if state == "revoked" and db.columns("employee_sessions"):
+            Store.suspend_assignments(db, media_id, permanent=True)
+        status = 201 if current is None else 204
+        if digest is not None:
+            db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",
+                       (authority.registry_receipt_key(owner, media_id), counter, digest, str(status)))
+        return status
 
     def remember_contact(self, media_id: str, nonce: str, version: str,
                          machine: str, verified_key: str) -> str | None:

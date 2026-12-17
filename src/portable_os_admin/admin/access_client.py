@@ -185,11 +185,24 @@ class AccessClient:
 
     def issue_identity(self, media, employee, device, recipient):
         data = dict(media=media, employee=employee, device=device, recipient=recipient)
-        proof = getattr(self.records.get(media), "release_proof", {})
+        record = self.records.get(media)
+        proof = getattr(record, "release_proof", {})
+        if record and (getattr(record, "is_revoked", False) or
+                       getattr(record, "device_public_key_b64", device) != device or
+                       getattr(record, "assignment_public_key_b64", recipient) != recipient):
+            raise AccessServerError("Не подтверждены статус или ключи носителя.")
         if proof:
             data["release"] = hashlib.sha256(poa_assignment.canonical(proof)).hexdigest()
         signature = signing_key(self.seed).sign(b"issue " + poa_assignment.canonical(data))
-        self.command("issue", media=media, evidence=data, signature=poa_assignment.encode(signature), proof=proof)
+        first = bool(proof and getattr(record, "revocation_counter", None) == 0
+                     and not getattr(record, "employee_id", ""))
+        result = self.command("issue", media=media, evidence=data, signature=poa_assignment.encode(signature),
+                              proof=proof, register=first)
+        if first:
+            counter = result.get("registry_counter")
+            if type(counter) is not int or counter < 1:
+                raise AccessServerError("Служба не подтвердила регистрацию носителя.")
+            record.revocation_counter = max(record.revocation_counter, counter)
 
     def _get_assignment(self, media: str, recipient: str) -> dict | None:
         response = self.command("get_targets", media=media)

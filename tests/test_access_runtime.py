@@ -603,8 +603,21 @@ def test_approved_inputs_required_for_new_issue_publication_and_update(world, tm
     record.release_proof = {**proof, "release": {**payload, "serial": 12}}
     with pytest.raises(AccessServerError, match="не утверждён"):
         issue()
+    # После записи диска контейнер сохранён, но первый запрос регистрации
+    # не дошёл. Ошибочная выдача не оставляет незавершённой регистрации.
+    with server.handler.store.tx() as db:
+        db.execute("DELETE FROM media WHERE media_id=?", (client.media,))
+    record.revocation_counter, record.employee_id, record.is_revoked = 0, "", False
+    record.device_public_key_b64, record.assignment_public_key_b64 = public, client.assignment.recipient
+    with pytest.raises(AccessServerError):
+        issue()
+    with server.handler.store.tx() as db:
+        assert harness.Store.media(db, client.media) is None
     record.release_proof = proof
     issue()
+    assert record.revocation_counter == 1
+    with server.handler.store.tx() as db:
+        assert harness.Store.media(db, client.media)["assignment_key"] == client.assignment.recipient
     manifest = tmp_path/"release.json"
     manifest.write_bytes(trust.canonical(proof))
     files.append(str(manifest))
@@ -634,3 +647,12 @@ def test_event_receipt_requires_same_media_batch_and_nonce(world, monkeypatch):
         monkeypatch.setattr(client, "_signed_post", lambda *_: answer)
         with pytest.raises(rt.AccessError):
             client.send_events(1, events)
+
+
+def test_activation_rejects_signed_result_from_another_attempt(world, monkeypatch):
+    server, client, _state = world
+    code = server.issue_code(client.media)
+    old = client._signed_post("/v3/activate", {"code": code, "nonce": "f"*32})
+    monkeypatch.setattr(client, "_signed_post", lambda *_: old)
+    with pytest.raises(rt.AccessError, match="grant_binding"):
+        client.activate(code, {})

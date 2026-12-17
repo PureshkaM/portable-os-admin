@@ -360,7 +360,13 @@ class Client:
     # -- шаги ------------------------------------------------------------------
     def activate(self, code: str, info: dict) -> dict:
         """Возвращает {"totp": {...}, "link": ...}; звено сохраняет вызывающий."""
-        return self._verified_grant(self._signed_post("/v3/activate", {"code": code, "info": info}))
+        challenge = secrets.token_hex(16)
+        grant = self._verified_grant(self._signed_post("/v3/activate",
+            {"code": code, "info": info, "nonce": challenge}))
+        if (grant.get("purpose") != "activation" or grant.get("media") != self.media
+                or grant.get("nonce") != challenge or not grant.get("employee")):
+            raise AccessError(0, "grant_binding")
+        return grant
 
     def activation_status(self, link: str, employee: str) -> str:
         nonce = secrets.token_hex(16)
