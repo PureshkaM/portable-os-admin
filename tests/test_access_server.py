@@ -1125,3 +1125,46 @@ def test_gaps_inside_and_between_batches_are_counted_once(server, device):
     rows = server.admin_cmd("log", media=MEDIA)[1]["server"]
     gaps = [json.loads(e["detail"]) for e in rows if e["kind"] == "events_gap"]
     assert [(g["first"],g["last"]) for g in gaps] == [(2,2),(4,4)]
+
+
+def test_removed_assignment_scope_does_not_restore_live_access(server, device):
+    configure_workplaces(server)
+    params, _ = device.choose(device.login()["grant"])
+    for roles in (["media", "chief"], ["media", "assign", "chief"]):
+        assert server.admin_cmd("permissions", key=server.admin_id, roles=roles, objects=["*"])[0] == 200
+    assert device.post("/v3/session/renew", {**params, "nonce": secrets.token_hex(16)})[0] != 200
+    assert not device.login()["grant"]["targets"]
+    with server.handler.store.tx() as db:
+        assert not db.execute("SELECT 1 FROM certs WHERE revoked_at IS NULL").fetchone()
+
+
+def test_permanent_revoke_retires_signer_and_cancels_pending_access(server, device):
+    key = canon.b64(secrets.token_bytes(32))
+    assert server.admin_cmd("permissions", key=server.admin_id, roles=["media", "assign", "chief", "system"],
+                            objects=["*"], signer=key)[0] == 200
+    configure_workplaces(server)
+    assert server.admin_cmd("permissions", key=server.admin_id, revoke=True)[0] == 200
+    with server.handler.store.tx() as db:
+        assert db.execute("SELECT 1 FROM retired_signers WHERE signer=?", (key,)).fetchone()
+        assert not db.execute("SELECT 1 FROM targets WHERE media_id=?", (MEDIA,)).fetchone()
+        assert not db.execute("SELECT 1 FROM activations WHERE used_by IS NULL AND expires>?",
+                              (int(time.time()),)).fetchone()
+        old = db.execute("SELECT policy FROM permissions WHERE key_id=?", (server.admin_id,)).fetchone()
+        assert json.loads(old[0])["objects"] == ["*"]
+
+
+def test_rejected_log_insert_cannot_undo_block_or_logout(server, device, monkeypatch):
+    monkeypatch.setattr(server.handler, "totp_fail_limit", 1, raising=False)
+    configure_workplaces(server)
+    device.choose(device.login()["grant"])
+    with server.handler.store.tx() as db:
+        if db.postgres:
+            db.execute("ALTER TABLE server_log ADD CHECK (kind IS NULL) NOT VALID")
+        else:
+            db.execute("CREATE TRIGGER broken_log BEFORE INSERT ON server_log "
+                       "BEGIN SELECT RAISE(ABORT, 'log unavailable'); END")
+    assert device.post("/v3/session", {"totp": "invalid", "link": device.link, "status": {}})[0] == 401
+    assert device.session()[0] == 423
+    with server.handler.store.tx() as db:
+        assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+        assert not db.execute("SELECT 1 FROM certs WHERE revoked_at IS NULL").fetchone()

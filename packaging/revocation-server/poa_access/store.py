@@ -190,6 +190,19 @@ class Store:
 
     # -- сертификаты ------------------------------------------------------------
     @staticmethod
+    def suspend_assignments(db, media: str, *, permanent=False) -> None:
+        # При сужении области оставляем версию подписанного пакета для
+        # защиты от повтора. Для каждого ресурса нужно новое одобрение.
+        for table in ("employee_sessions", "approvals", "targets"):
+            db.execute(f"DELETE FROM {table} WHERE media_id=?", (media,))
+        Store.revoke_certs_of(db, media)
+        if permanent:
+            db.execute("UPDATE media SET blocked=1,state='revoked' WHERE media_id=?", (media,))
+            db.execute("DELETE FROM work_assignments WHERE media_id=?", (media,))
+            db.execute("DELETE FROM pending_factor WHERE media_id=?", (media,))
+            db.execute("UPDATE activations SET expires=0 WHERE media_id=? AND used_by IS NULL", (media,))
+
+    @staticmethod
     def revoke_certs_of(db, media: str) -> int:
         now = int(time.time())
         cur = db.execute("UPDATE certs SET revoked_at = ? WHERE media_id = ? AND revoked_at IS NULL"

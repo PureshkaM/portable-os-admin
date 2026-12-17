@@ -237,9 +237,7 @@ class Database:
                 (media_id, owner, state, counter, utc_now_iso(), device_key, assignment_key),
             )
             if state == "revoked" and db.columns("employee_sessions"):
-                for table in ("employee_sessions", "approvals", "targets", "work_assignments"):
-                    db.execute(f"DELETE FROM {table} WHERE media_id=?", (media_id,))
-                Store.revoke_certs_of(db, media_id)
+                Store.suspend_assignments(db, media_id, permanent=True)
             status = 201 if current is None else 204
             if digest is not None:
                 db.execute("INSERT INTO receipts(key_id,counter,digest,result) VALUES (?,?,?,?)",

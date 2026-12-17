@@ -93,7 +93,7 @@ def configure(db, key, roles, objects, read, revoke=False):
     existing = policy(db, key)
     if existing.get("login_public") and not revoke:
         raise ValueError
-    data = json.dumps(existing if revoke and existing.get("login_public") else
+    data = json.dumps(existing if revoke else
                       dict(roles=roles, objects=objects, read=read))
     changed = db.execute("INSERT INTO permissions(key_id,policy,revoked) VALUES (?,?,?)"
                          " ON CONFLICT(key_id) DO UPDATE SET policy=excluded.policy,revoked=excluded.revoked"
@@ -101,12 +101,17 @@ def configure(db, key, roles, objects, read, revoke=False):
     if not changed:
         raise ValueError
     if revoke:
+        db.execute("INSERT INTO retired_signers SELECT signer FROM release_keys WHERE key_id=?"
+                   " ON CONFLICT DO NOTHING", (key,))
+    if revoke or "assign" in existing.get("roles", ()):
         from .store import Store
+        previous = existing.get("objects", ())
         for row in db.execute("SELECT media_id FROM media WHERE owner=?", (key,)):
             media = row["media_id"]
-            db.execute("UPDATE media SET blocked=1,state='revoked' WHERE media_id=?", (media,))
-            db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
-            Store.revoke_certs_of(db, media)
+            was_allowed = "*" in previous or media in previous
+            allowed = "assign" in roles and ("*" in objects or media in objects)
+            if revoke or (was_allowed and not allowed):
+                Store.suspend_assignments(db, media, permanent=revoke)
 
 
 if __name__ == "__main__":

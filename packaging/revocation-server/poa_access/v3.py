@@ -154,17 +154,16 @@ def begin_step(h, db, media: str, nonce: str):
 def run_step(h, step, *, after_commit=None) -> None:
     """Выполняет шаг в транзакции; отказ фиксирует транзакцию и отвечает."""
     try:
+        h.step_events = []
         with h.store.tx() as db:
             try:
                 code, body = step(db)
             except Refused as refusal:
                 code, body = refusal.code, refusal.body
+        for kind, media, detail in h.step_events:
+            _audit(h, kind, media, **detail)
         if code == 200 and after_commit is not None:
             body = after_commit(body)
-        if body.get("error") == "clone":
-            # После фиксации отзыва, а не внутри транзакции: иначе CRL,
-            # запрошенный в этот промежуток, закэшировался бы без отозванных.
-            invalidate_crl(h.store)
         send_json(h, code, body)
     except Refused as refusal:
         send_json(h, refusal.code, refusal.body)
@@ -298,6 +297,11 @@ def _release_info(db, record) -> tuple[dict | None, int]:
     return info, dist["min_serial"]
 
 
+def _record_step(h, kind, media, **detail):
+    # Ошибка записи в server_log не должна прерывать транзакцию блокировки.
+    h.step_events.append((kind, media, detail))
+
+
 def session(h) -> None:
     if not h.secrets.v3_ready:
         send_json(h, 503, {"error": "not_configured"})
@@ -319,7 +323,7 @@ def session(h) -> None:
 
         virt = status.get("virt", "none")
         if virt not in ("none", "", None) and Store.effective(db, record["group_id"], "allow_vm") != 1:
-            Store.log(db, "denied_virtualization", media, **event_fields.safe_fields({"virt":virt}))
+            _record_step(h, "denied_virtualization", media, **event_fields.safe_fields({"virt":virt}))
             raise Refused(403, {"error": "virtualization"})
 
         secret = h.secrets.unseal("totp", media, access["totp"]).decode("ascii")
@@ -327,19 +331,19 @@ def session(h) -> None:
         if step_no is None:
             fails = (access["fails"] or 0) + 1
             db.execute("UPDATE access SET fails = ? WHERE media_id = ?", (fails, media))
-            Store.log(db, "totp_failed", media, fails=fails)
+            _record_step(h, "totp_failed", media, fails=fails)
             if fails >= getattr(h, "totp_fail_limit", TOTP_FAIL_LIMIT):
                 db.execute("UPDATE media SET blocked = 1 WHERE media_id = ?", (media,))
                 db.execute("DELETE FROM employee_sessions WHERE media_id=?", (media,))
                 Store.revoke_certs_of(db, media)
-                Store.log(db, "blocked_totp_limit", media)
+                _record_step(h, "blocked_totp_limit", media)
             raise Refused(401, {"error": "totp"})
         db.execute("UPDATE access SET last_step = ?, fails = 0 WHERE media_id = ?", (step_no, media))
 
         release, min_serial = _release_info(db, record)
         serial = status.get("serial")
         if release and min_serial and (not isinstance(serial, int) or serial < min_serial):
-            Store.log(db, "denied_update_required", media, serial=serial if type(serial) is int else None, min_serial=min_serial)
+            _record_step(h, "denied_update_required", media, serial=serial if type(serial) is int else None, min_serial=min_serial)
             raise Refused(426, {"error": "update_required", "release": release})
 
         presented = link_hash(obj.get("link"))
@@ -347,7 +351,7 @@ def session(h) -> None:
             if access["link_p"]:
                 db.execute("INSERT INTO link_history (media_id, h) VALUES (?, ?) ON CONFLICT DO NOTHING",
                            (media, access["link_p"]))
-                Store.log(db, "link_anomaly", media)
+                _record_step(h, "link_anomaly", media)
         elif access["link_p"] and presented == access["link_p"]:
             # Запись удалась, подтверждение потерялось: засчитываем.
             db.execute("INSERT INTO link_history (media_id, h) VALUES (?, ?) ON CONFLICT DO NOTHING",
@@ -357,7 +361,7 @@ def session(h) -> None:
                         (media, presented)).fetchone():
             db.execute("UPDATE media SET blocked = 1 WHERE media_id = ?", (media,))
             revoked = Store.revoke_certs_of(db, media)
-            Store.log(db, "clone", media, revoked_certs=revoked)
+            _record_step(h, "clone", media, revoked_certs=revoked)
             raise Refused(409, {"error": "clone"})
         else:
             raise Refused(403, FORBIDDEN)
@@ -697,13 +701,9 @@ def events(h) -> None:
 # ---------------------------------------------------------------------------
 # для шлюза и для всех
 # ---------------------------------------------------------------------------
-#: CRL по хранилищу: (время, PEM). Сбрасывается при каждом отзыве сертификатов,
-#: чтобы клон попадал в список сразу, а не после истечения кэша.
+# Повторно используем подпись только для того же списка отозванных
+# сертификатов. Отзыв может поступить через другой процесс или реестр.
 _crl_cache: dict = {}
-
-
-def invalidate_crl(store) -> None:
-    _crl_cache.pop(str(store.path), None)
 
 
 def crl(h) -> None:
@@ -712,8 +712,10 @@ def crl(h) -> None:
         return
     key = str(h.store.path)
     cached = _crl_cache.get(key)
-    if cached is None or time.time() - cached[0] > 10:
-        cached = (time.time(), ca.crl(h.secrets.ca_key, h.secrets.ca_cert_pem, h.store.revoked_certs()))
+    revoked = sorted(h.store.revoked_certs())
+    identity = (h.secrets.ca_cert_pem, revoked)
+    if cached is None or cached[2] != identity or time.monotonic() - cached[0] > 10:
+        cached = (time.monotonic(), ca.crl(h.secrets.ca_key, h.secrets.ca_cert_pem, revoked), identity)
         _crl_cache[key] = cached
     h._send(200, cached[1], content_type="application/x-pem-file", no_store=True)
 
