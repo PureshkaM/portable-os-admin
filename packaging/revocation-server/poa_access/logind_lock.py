@@ -44,6 +44,14 @@ def lock_session(session, uid):
 
 
 def serve(path, bindings, server_uid):
+    def check(message):
+        mapping = bindings[message["employee"]][message["resource"]]
+        return lock_session(mapping["session"], mapping["uid"])
+
+    serve_requests(path, check, server_uid)
+
+
+def serve_requests(path, check, server_uid, *, once=False, timeout=None):
     if os.geteuid() != 0:
         raise PermissionError("Требуется системная служба на узле ресурса")
     with socket.socket(socket.AF_UNIX) as listener:
@@ -53,6 +61,7 @@ def serve(path, bindings, server_uid):
             if server_uid:
                 os.chown(path, server_uid, -1)
             listener.listen(4)
+            listener.settimeout(timeout)
             while True:
                 with listener.accept()[0] as peer:
                     peer.settimeout(1)
@@ -66,9 +75,13 @@ def serve(path, bindings, server_uid):
                         if not isinstance(message, dict) or set(message) != {
                                 "employee", "media", "resource", "generation", "challenge"}:
                             continue
-                        mapping = bindings[message["employee"]][message["resource"]]
-                        verified = lock_session(mapping["session"], mapping["uid"])
+                        if (not isinstance(message["challenge"], str) or not re.fullmatch(
+                                "[0-9a-f]{32}", message["challenge"]) or type(message["generation"]) is not int):
+                            continue
+                        verified = check(message) is True
                         peer.sendall(canon.canonical({**message, "locked": verified}) + b"\n")
+                        if once:
+                            return
                     except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError):
                         continue
         finally:
