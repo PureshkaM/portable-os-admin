@@ -443,7 +443,10 @@ def _work_catalog(h, db, media, settings):
 def _catalog_grant(entries, bundle):
     payload = {"targets": entries}
     if bundle is not None:
-        payload["assignment"] = bundle["document"]
+        try:
+            payload["assignment"] = assignment.catalog_document(bundle, {e["id"] for e in entries})
+        except (KeyError, TypeError) as exc:
+            raise Refused(409, {"error": "assignment_changed"}) from exc
     return payload
 
 

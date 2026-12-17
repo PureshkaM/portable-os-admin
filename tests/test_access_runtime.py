@@ -473,3 +473,47 @@ def test_review_does_not_grant_or_reinstate_a_right(world):
         admin.command("approve", **pair, version=1, decision=decision["revision"])
     with pytest.raises(AccessServerError):
         admin.command("decision_status", **pair)
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_filtered_grants_do_not_reveal_names_or_packet_hashes(world, monkeypatch):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media, recipient = client.media, client.assignment.recipient
+    targets = [dict(id=name, name=name, type="rudesktop", peer_id="",
+                    transport=poa_assignment.DIRECT, server="rd.example.test:8443")
+               for name in ("invisible-desk", "visible-office")]
+    admin.set_targets(media, targets, recipient_b64=recipient)
+    _approve(admin, media)
+    original = admin.command("get_targets", media=media)["assignment"]
+    hidden = original["document"]["manifest"]["entries"][0]["packet_hash"]
+    activated = client.activate(admin.issue_activation(media), {"virt": "none"})
+    state.save({"link": activated["link"]})
+    code = harness.totp.code_at(activated["totp"]["secret"], int(server.clock.now // 30))
+    session = client.login(state, code, {})["session"]
+    admin.command("decision", media=media, employee="staff-1", resource="invisible-desk", allowed=False)
+    catalog = client.catalog(session)
+    assert [e["id"] for e in catalog["targets"]] == ["visible-office"]
+    assert "invisible-desk" not in json.dumps(catalog)
+    assert hidden not in json.dumps(catalog)
+    assert "invisible-desk" not in pathlib.Path(client.assignment.history_path).read_text()
+    chosen = client.select(session, catalog["targets"][0], 1, None)
+    assert "invisible-desk" not in json.dumps(chosen)
+    client.release(session, 1)
+    original_post = client._signed_post
+
+    def substituted(path, obj):
+        reply = original_post(path, obj)["grant"]
+        reply["assignment"]["manifest"]["entries"][0]["name"] = "forged"
+        reply["targets"][0]["name"] = "forged"
+        return harness.canon.signed("grant", reply, server.sign_key)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(client, "_signed_post", substituted)
+        with pytest.raises(rt.AccessError, match="assignment_invalid"):
+            client.catalog(session)
+    admin.command("decision", media=media, employee="staff-1", resource="visible-office", allowed=False)
+    empty = client.catalog(session)
+    assert not empty["targets"] and "visible-office" not in json.dumps(empty)
+    _approve(admin, media)
+    assert len(client.catalog(session)["targets"]) == 2

@@ -256,18 +256,21 @@ class AssignmentTrust:
             with self.lock:
                 try:
                     with open(self.history_path, encoding="utf-8") as handle:
-                        previous = self.format.verify_manifest(json.load(handle), self.owner, media, self.recipient)
+                        previous, previous_digest = self.format.verify_catalog(
+                            json.load(handle), self.owner, media, self.recipient)
                 except FileNotFoundError:
                     previous = None
                 document = grant.get("assignment")
                 if document is None and not entries and previous is None and action in ("confirm", "catalog"):
                     return
-                manifest = self.format.verify_manifest(document, self.owner, media, self.recipient)
+                manifest, digest = self.format.verify_catalog(document, self.owner, media, self.recipient)
                 if previous is not None and (manifest["version"] < previous["version"] or
-                                             (manifest["version"] == previous["version"] and manifest != previous)):
+                                             (manifest["version"] == previous["version"] and digest != previous_digest)):
                     raise self.format.AssignmentError("assignment_rollback")
                 visible = {item["id"] for item in entries}
                 signed = [item for item in manifest["entries"] if item["id"] in visible]
+                if "proof" in document and len(signed) != len(manifest["entries"]):
+                    raise self.format.AssignmentError("bad_catalog")
                 if [{k: entry[k] for k in ("id", "name", "version")} for entry in signed] != [
                     {k: entry[k] for k in ("id", "name", "version")} for entry in entries
                 ]:

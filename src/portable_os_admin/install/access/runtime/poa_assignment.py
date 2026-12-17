@@ -130,10 +130,7 @@ def checked_target(target):
     return spec
 
 
-def verify_manifest(document, owner_public, media, recipient_b64):
-    if not isinstance(document, dict) or set(document) != {"manifest", "signature"}:
-        raise AssignmentError("bad_manifest")
-    manifest = document["manifest"]
+def _validate_manifest(manifest, media, recipient_b64):
     if not isinstance(manifest, dict) or set(manifest) != {
         "format", "media", "owner_generation", "recipient", "version", "entries",
     } or manifest["format"] != FORMAT or manifest["media"] != media or manifest["recipient"] != recipient_b64 \
@@ -154,11 +151,68 @@ def verify_manifest(document, owner_public, media, recipient_b64):
                 or not isinstance(entry["packet_hash"], str) or not DIGEST.fullmatch(entry["packet_hash"]):
             raise AssignmentError("bad_manifest")
         seen.add(entry["id"])
+    return manifest
+
+
+def verify_manifest(document, owner_public, media, recipient_b64):
+    if not isinstance(document, dict) or set(document) != {"manifest", "signature"}:
+        raise AssignmentError("bad_manifest")
+    manifest = _validate_manifest(document["manifest"], media, recipient_b64)
     try:
         owner_public.verify(decode(document["signature"], 64), canonical(manifest))
     except InvalidSignature as exc:
         raise AssignmentError("assignment_signature") from exc
     return manifest
+
+
+def _view_header(manifest, digest):
+    header = {k: v for k, v in manifest.items() if k != "entries"}
+    return b"poa-catalog-v1\0" + canonical({**header, "digest": digest})
+
+
+def _proof(owner_key, manifest):
+    # Подписи привязаны к версии и отпечатку полной описи. Служба
+    # может скрывать строки, но не подписывать их вместо автора.
+    digest = sha256(manifest)
+    header = _view_header(manifest, digest)
+    return {"digest": digest, "signature": encode(owner_key.sign(header)),
+            "rows": {e["id"]: encode(owner_key.sign(header + b"\0" + canonical(e)))
+                     for e in manifest["entries"]}}
+
+
+def catalog_document(bundle, visible):
+    document = bundle["document"]
+    manifest = document["manifest"]
+    if "proof" not in bundle or len(visible) == len(manifest["entries"]):
+        return document
+    proof = bundle["proof"]
+    entries = [e for e in manifest["entries"] if e["id"] in visible]
+    return {"manifest": {**manifest, "entries": entries},
+            "proof": {**proof, "rows": {e["id"]: proof["rows"][e["id"]] for e in entries}}}
+
+
+def verify_catalog(document, owner_public, media, recipient_b64):
+    if not isinstance(document, dict) or "proof" not in document:
+        manifest = verify_manifest(document, owner_public, media, recipient_b64)
+        return manifest, sha256(manifest)
+    if set(document) != {"manifest", "proof"}:
+        raise AssignmentError("bad_catalog")
+    manifest = _validate_manifest(document["manifest"], media, recipient_b64)
+    proof = document["proof"]
+    if (not isinstance(proof, dict) or set(proof) != {"digest", "signature", "rows"}
+            or not isinstance(proof["digest"], str) or not DIGEST.fullmatch(proof["digest"])
+            or not isinstance(proof["rows"], dict)
+            or set(proof["rows"]) != {e["id"] for e in manifest["entries"]}):
+        raise AssignmentError("bad_catalog")
+    header = _view_header(manifest, proof["digest"])
+    try:
+        owner_public.verify(decode(proof["signature"], 64), header)
+        for entry in manifest["entries"]:
+            owner_public.verify(decode(proof["rows"][entry["id"]], 64),
+                                header + b"\0" + canonical(entry))
+    except InvalidSignature as exc:
+        raise AssignmentError("assignment_signature") from exc
+    return manifest, proof["digest"]
 
 
 def _check_packet(packet, entry):
@@ -173,9 +227,15 @@ def _check_packet(packet, entry):
 
 
 def verify_bundle(bundle, owner_public, media, recipient_b64):
-    if not isinstance(bundle, dict) or set(bundle) != {"document", "packets"}:
+    if not isinstance(bundle, dict) or set(bundle) not in (
+            {"document", "packets"}, {"document", "packets", "proof"}):
         raise AssignmentError("bad_bundle")
     manifest = verify_manifest(bundle["document"], owner_public, media, recipient_b64)
+    if "proof" in bundle:
+        _, digest = verify_catalog({"manifest": manifest, "proof": bundle["proof"]},
+                                   owner_public, media, recipient_b64)
+        if digest != sha256(manifest):
+            raise AssignmentError("bad_catalog")
     packets = bundle["packets"]
     if not isinstance(packets, dict) or set(packets) != {entry["id"] for entry in manifest["entries"]}:
         raise AssignmentError("bad_bundle")
@@ -262,7 +322,7 @@ def create_bundle(owner_key, media, recipient_b64, version, targets, old_bundle=
         packets[target_id] = packet
         manifest["entries"].append({**entry, "packet_hash": sha256(packet)})
     return {"document": {"manifest": manifest, "signature": encode(owner_key.sign(canonical(manifest)))},
-            "packets": packets}
+            "packets": packets, "proof": _proof(owner_key, manifest)}
 
 
 def device_target(packet, manifest, entry, private_key):
