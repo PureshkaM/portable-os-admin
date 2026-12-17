@@ -255,6 +255,9 @@ class FirewallLog:
         self.gateways, self.targets = list(remotes), [target]
         assert interface.startswith("tun") and deadline > accessd.poa_client.boottime()
 
+    def finish_tunnel(self, interface):
+        self.targets = []
+
     def close_session(self):
         self.gateways, self.targets = [], []
 

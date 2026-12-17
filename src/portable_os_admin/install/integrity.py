@@ -49,6 +49,14 @@ import hmac
 import json
 import os
 
+from . import grubenv
+
+# Штатный таймер grub-boot-success в РЕД ОС после успешной первой загрузки
+# меняет пустой блок ровно на этот. Любое иное содержимое сверяем как прежде.
+_SYSTEM_ENV = "boot:grub2/grubenv"
+_EMPTY_ENV = hashlib.sha256(grubenv.render({})).hexdigest()
+_SUCCESS_ENV = hashlib.sha256(grubenv.render({"boot_success": "1"})).hexdigest()
+
 #: Где на зашифрованном корне лежит копия манифеста и его подпись.
 MANIFEST_PATH = "var/lib/portable-os-admin/boot-integrity.json"
 
@@ -161,7 +169,9 @@ def compare(expected: "dict[str, str]", actual: "dict[str, str]") -> "dict[str, 
     """
     expected = {k: v for k, v in expected.items() if not k.startswith(MUTABLE_PREFIXES)}
     changed = sorted(
-        path for path in expected.keys() & actual.keys() if expected[path] != actual[path]
+        path for path in expected.keys() & actual.keys()
+        if expected[path] != actual[path]
+        and (path, expected[path], actual[path]) != (_SYSTEM_ENV, _EMPTY_ENV, _SUCCESS_ENV)
     )
     return {
         "changed": changed,
@@ -252,6 +262,9 @@ while IFS= read -r line; do
         continue
     fi
     have=$(sha256sum "$file" | cut -d' ' -f1)
+    if [ "$path" = "{_SYSTEM_ENV}" ] && [ "$want" = "{_EMPTY_ENV}" ] && [ "$have" = "{_SUCCESS_ENV}" ]; then
+        continue
+    fi
     if [ "$have" != "$want" ]; then
         logger -t poa-integrity "изменён файл: $path"
         changed=$((changed + 1))

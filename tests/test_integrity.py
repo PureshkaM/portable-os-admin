@@ -139,3 +139,23 @@ def test_an_old_manifest_with_slot_files_does_not_report_them_missing():
     actual = {"esp:EFI/BOOT/BOOTX64.EFI": "3"}
     assert module.is_intact(module.compare(expected, actual))
     assert module.compare(expected, {})["removed"] == ["esp:EFI/BOOT/BOOTX64.EFI"]
+
+
+def test_only_the_exact_redos_boot_success_transition_is_allowed(tmp_path):
+    from portable_os_admin.install import grubenv, integrity
+
+    env = tmp_path / "grub2/grubenv"
+    env.parent.mkdir()
+    env.write_bytes(grubenv.render({}))
+    roots = {"boot": str(tmp_path)}
+    before = integrity.collect(roots)
+    env.write_bytes(grubenv.render({"boot_success": "1"}))
+    after = integrity.collect(roots)
+    assert integrity.is_intact(integrity.compare(before, after))
+    assert not integrity.is_intact(integrity.compare(after, before))
+    for content in [grubenv.render({"boot_success": "1", "extra": "x"}),
+                    grubenv.render({"boot_success": "0"}), env.read_bytes()[:-1]+b"!"]:
+        env.write_bytes(content)
+        assert integrity.compare(before, integrity.collect(roots))["changed"] == ["boot:grub2/grubenv"]
+    assert integrity.compare({"boot:kernel": next(iter(before.values()))},
+                             {"boot:kernel": next(iter(after.values()))})["changed"] == ["boot:kernel"]

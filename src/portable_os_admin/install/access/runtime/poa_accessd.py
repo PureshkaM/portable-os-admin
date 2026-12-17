@@ -681,7 +681,11 @@ class Service:
         previous = self.grant
         try:
             if self.firewall:
-                self.firewall.close_session()
+                try:
+                    if self.entry and self.route.uses_vpn and self.work_process:
+                        self.firewall.finish_tunnel(self.interface)
+                finally:
+                    self.firewall.close_session()
         finally:
             route = self.route if self.entry else None
             self.entry = self.grant = None

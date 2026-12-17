@@ -32,7 +32,7 @@ def test_everything_is_closed_by_default():
 
 
 def test_targets_are_reachable_only_through_the_tunnel():
-    assert 'oifname . ip daddr . tcp dport @target4 accept' in fw.RULESET
+    assert 'oifname . ip daddr . tcp dport @target4 ct mark set 0x504f43 accept' in fw.RULESET
     assert 'iifname . ip saddr . tcp sport @target4 accept' in fw.RULESET
     assert "ct state established,related accept" not in fw.RULESET
 
@@ -96,3 +96,25 @@ def test_expired_direct_tcp_only_allows_payload_free_teardown():
         assert f"{words} . {4 * words}" in fw.EMPTY_TCP6.split(", ")
     assert "ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length" in fw.RULESET
     assert "ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length" in fw.RULESET
+
+
+def test_vpn_final_packets_do_not_extend_access(monkeypatch):
+    from types import SimpleNamespace
+    actions = []
+    def record(args, **kw):
+        actions.append(kw.get("input") or args)
+        return SimpleNamespace(stdout="1: tunab inet 10.9.0.2/24 brd 10.9.0.255\n")
+    monkeypatch.setattr(fw, "resolve4", lambda host: [host])
+    monkeypatch.setattr(fw.time, "sleep", lambda *_: None)
+    f = fw.Firewall(record)
+    f.open_session([dict(host="192.0.2.1", port=443, proto="tcp")],
+                   dict(host="10.99.0.1", port=3389), "tunab", fw.boottime()+60, 2)
+    f.finish_tunnel("tunac")
+    assert len(actions) == 1
+    f.finish_tunnel("tunab")
+    assert actions[1] == "flush set inet poa target4\nflush set inet poa direct_live\n"
+    assert actions[3] == ["ss", "-K", "-4tn", "state", "established", "src", "10.9.0.2",
+                           "(", "dst", "10.99.0.1", ")", "dport", "=", ":3389"]
+    f.close_session()
+    assert "flush set inet poa gateway4" in actions[-1]
+    assert "ct mark 0x504f43 ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length" in fw.RULESET

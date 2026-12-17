@@ -45,12 +45,14 @@ RULESET = f"""table inet {TABLE} {{
     chain work_out {{
         oif lo ct direction reply ct state established ct mark 0x504f42 meta l4proto {{ tcp, udp }} th sport 53 numgen inc mod 1 @direct_live accept
         jump direct_out
-        meta skuid @client_uid oifname . ip daddr . tcp dport @target4 accept
-        meta skuid 0 ip daddr . meta l4proto . th dport @gateway4 accept
+        meta skuid @client_uid oifname . ip daddr . tcp dport @target4 ct mark set 0x504f43 accept
+        meta skuid 0 ip daddr . meta l4proto . th dport @gateway4 ct mark set 0x504f43 accept
     }}
     chain input {{
         type filter hook input priority 0; policy drop;
         jump lease_in
+        ct mark 0x504f43 meta l4proto tcp reject with tcp reset
+        ct mark 0x504f43 drop
         ct mark 0x504f42 meta l4proto tcp reject with tcp reset
         ct mark 0x504f42 drop
         iif lo accept
@@ -63,6 +65,8 @@ RULESET = f"""table inet {TABLE} {{
     chain output {{
         type filter hook output priority 0; policy drop;
         jump lease_out
+        ct mark 0x504f43 ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length {{ {EMPTY_TCP4} }} accept
+        ct mark 0x504f43 drop
         ct mark 0x504f42 ip hdrlength 5 tcp flags & (fin|rst) != 0 tcp doff . ip length {{ {EMPTY_TCP4} }} accept
         ct mark 0x504f42 ip6 nexthdr tcp tcp flags & (fin|rst) != 0 tcp doff . ip6 length {{ {EMPTY_TCP6} }} accept
         jump direct_guard
@@ -121,6 +125,7 @@ def resolver_addresses() -> list:
 class Firewall:
     def __init__(self, runner=subprocess.run) -> None:
         self.run = runner
+        self._peer = None
 
     def _nft(self, script: str) -> None:
         self.run(["nft", "-f", "-"], input=script, text=True, check=True)
@@ -175,6 +180,7 @@ class Firewall:
             for address in resolve4(remote["host"]):
                 gateways.add(f"{address} . {proto} . {int(remote['port'])}")
         addresses = target["_addresses"] if "_addresses" in target else resolve4(target["host"])
+        addresses = [str(ipaddress.IPv4Address(a)) for a in addresses]
         targets = [f'"{interface}" . {ipaddress.IPv4Address(a)} . {int(target["port"])}' for a in addresses]
         # DNS может занять время. Рассчитываем оставшийся срок после разрешения имён.
         # Секундный запас покрывает округление таймеров ядра.
@@ -185,6 +191,38 @@ class Firewall:
         self._nft(self._lease_chains(token) + self._replace("direct_live", [])
                   + self._replace("gateway4", [f"{e} timeout {ttl}s" for e in sorted(gateways)])
                   + self._replace("target4", [f"{e} timeout {ttl}s" for e in targets]))
+
+        self._peer = (interface, addresses, int(target["port"]))
+
+    def finish_tunnel(self, interface: str) -> None:
+        """Сначала запретить данные клиента, передать разрыв через ещё живой VPN."""
+        if not self._peer or self._peer[0] != interface:
+            return
+        _, addresses, port = self._peer
+        # Срок уже действующего разрешения шлюза не продлевается. Даже при
+        # остановке процесса клиент сразу теряет доступ в обоих направлениях.
+        self._nft(self._replace("target4", []) + self._replace("direct_live", []))
+        try:
+            result = self.run(["ip", "-o", "-4", "addr", "show", "dev", interface],
+                              capture_output=True, text=True, check=True, timeout=1)
+            local = [str(ipaddress.IPv4Interface(row.split()[3]).ip)
+                     for row in result.stdout.splitlines() if len(row.split()) >= 4]
+            if not local or not addresses:
+                return
+            # Только локальные TCP-сокеты данного туннеля к разрешённым адресам.
+            # Ядро посылает пустой RST. Общие правила блокируют полезную нагрузку.
+            expr = ["("]
+            for a in addresses:
+                if len(expr) > 1:
+                    expr.append("or")
+                expr.extend(["dst", a])
+            self.run(["ss", "-K", "-4tn", "state", "established", "src", local[0],
+                      *expr, ")", "dport", "=", f":{port}"], capture_output=True, check=True, timeout=1)
+            time.sleep(.3)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            # При отсутствии интерфейса или поддержки уничтожения сокетов
+            # всё равно немедленно закрываем шлюз и останавливаем процессы.
+            return
 
     @staticmethod
     def _lease_chains(token: int) -> str:
@@ -215,6 +253,7 @@ class Firewall:
                   + self._replace("direct_live", [f"0 timeout {ttl}s"]))
 
     def close_session(self) -> None:
+        self._peer = None
         self._nft(self._replace("gateway4", []) + self._replace("target4", [])
                   + self._replace("direct_live", []) + self._replace("requests", []))
 
