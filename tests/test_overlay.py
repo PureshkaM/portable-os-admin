@@ -581,3 +581,29 @@ def test_state_directories_are_created_and_labelled_at_deploy():
     labels = overlay.state_label_commands("/mnt/container", "/mnt/root")
     assert len(labels) == len(overlay.STATE_BINDS)
     assert all("getfattr" in c[2] and "setfattr" in c[2] for c in labels)
+
+
+def test_interrupted_recovery_needs_proof_of_consumption(tmp_path):
+    import subprocess
+
+    marker = tmp_path / ".applying-3"
+    ready = tmp_path / "recovery-3"
+    marker.write_text("demo 3 1000 123\n")
+    shell = overlay.recovery_check() + r'''
+POA_RECOVERY_FIRST=3 POA_RECOVERY_LAST=31 POA_MEDIA_ID=demo
+cryptsetup() {
+    [ "$1" = luksDump ] && [ "$2" = disk ] || return 1
+    printf '%s\n' "$header"
+}
+poa_finish_recovery "$dir" disk
+'''
+    # На macOS утилиты mv и sync не имеют ключей GNU.
+    shell = 'mv() { shift; command mv "$@"; }\nsync() { :; }\n' + shell
+    def verify(header):
+        import os
+        return subprocess.run(["sh", "-c", shell], env=dict(os.environ, dir=str(tmp_path), header=header)).returncode
+    ok = "Version: 2\nKeyslots:\n  0: luks2"
+    for bad in ("", "Version: 2", ok + "\n  3: luks2"):
+        assert verify(bad) != 0 and marker.exists() and not ready.exists()
+    assert verify(ok) == 0 and ready.is_file() and not marker.exists()
+    assert verify(ok) == 0 and ready.read_text() == "demo 3 1000 123\n"

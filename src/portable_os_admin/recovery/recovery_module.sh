@@ -287,20 +287,9 @@ cryptsetup luksAddKey "$device" "$NEW_KEY" \
     --key-slot "$POA_USER_SLOT" --key-file "$RECOVERY_KEY" \
     || fail "не удалось создать новый пользовательский keyslot"
 
-# One-time use: the recovery keyslot goes as soon as it has done its job, which
-# is the medium-side half of "Восстановление.RecoveryЗапись.Недоступна".
-#
-# Authorised with the *new* password, not with the recovery key: cryptsetup
-# refuses to destroy a keyslot using the very key that slot holds ("Key is not
-# available with this passphrase"), which is why this step failed the first
-# time it was run against a real container.
-cryptsetup luksKillSlot "$device" "$recovery_slot" --batch-mode \
-    --key-file "$NEW_KEY" \
-    || fail "не удалось удалить использованный recovery keyslot"
-
-# В журнале фиксируется только уже завершённое применение. Маркер
-# переживает перезагрузку внутри LUKS. Для доступа к разделу используем
-# только что проверенный ключ, который далее удаляется из памяти.
+# Протокол с намерением на зашифрованном разделе. Открываем том
+# новым ключом до удаления ответа. После прерывания initramfs сверит
+# незавершённую операцию с фактическим заголовком этого тома.
 record_recovery() (
     umask 077
     dir=$(mktemp -d /run/poa-recovery.XXXXXX) || exit 1
@@ -323,13 +312,18 @@ record_recovery() (
     read -r boot < /proc/sys/kernel/random/boot_id || exit 1
     marker=$(mktemp "$state/.recovery.XXXXXX") || exit 1
     printf '%s %s %s %s\n' "$POA_MEDIA_ID" "$recovery_slot" "$stamp" "$boot" > "$marker" || exit 1
-    mv -T "$marker" "$state/recovery-$recovery_slot" || exit 1
+    pending="$state/.applying-$recovery_slot"
+    mv -T "$marker" "$pending" || exit 1
+    sync -f "$state" || exit 1
+    cryptsetup luksKillSlot "$device" "$recovery_slot" --batch-mode \
+        --key-file "$NEW_KEY" || exit 1
+    mv -T "$pending" "$state/recovery-$recovery_slot" || exit 1
     sync -f "$state" || exit 1
     trap - EXIT
     finish_record
 )
 
-record_recovery || poa_say "Восстановление выполнено. Запись результата не подтверждена."
+record_recovery || fail "применение ответа не подтверждено. Перезагрузите носитель и свяжитесь с администратором"
 cleanup
 # Перезагрузка, а не продолжение загрузки: заголовок изменился под уже
 # работающим initramfs, и регистрация этой машины должна пройти обычным путём

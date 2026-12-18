@@ -221,6 +221,36 @@ ROOTMNT_INITRAMFS_TOOLS = "rootmnt"
 ROOTMNT_DRACUT = "NEWROOT"
 
 
+def recovery_check() -> str:
+    """Сверка прерванного расходования ответа с открытым томом."""
+    return r"""
+poa_finish_recovery() (
+    directory="$1"
+    disk="$2"
+    for pending in "$directory"/.applying-*; do
+        [ -e "$pending" ] || continue
+        [ ! -L "$directory" ] && [ -f "$pending" ] && [ ! -L "$pending" ] || exit 1
+        n=${pending##*-}
+        case "$n" in [1-9]|[12][0-9]|3[01]) ;; *) exit 1 ;; esac
+        read -r identity number stamp boot extra < "$pending" || exit 1
+        [ "$identity" = "$POA_MEDIA_ID" ] && [ "$number" = "$n" ] && [ -z "$extra" ] || exit 1
+        [ "$n" -ge "$POA_RECOVERY_FIRST" ] && [ "$n" -le "$POA_RECOVERY_LAST" ] || exit 1
+        header=$(LC_ALL=C cryptsetup luksDump "$disk" 2>/dev/null) || exit 1
+        # Нужен положительный разбор LUKS2, одного отсутствия строки недостаточно.
+        printf '%s\n' "$header" | grep -qE '^Version:[[:space:]]+2$' || exit 1
+        printf '%s\n' "$header" | grep -qE '^[[:space:]]+[0-9]+: luks2' || exit 1
+        if printf '%s\n' "$header" | grep -qE "^[[:space:]]+$n: "; then
+            exit 1
+        else
+            [ "$?" -eq 1 ] || exit 1
+        fi
+        mv -T "$pending" "$directory/recovery-$n" || exit 1
+        sync -f "$directory" || exit 1
+    done
+)
+"""
+
+
 def boot_script(
     mapper_name: str,
     rootmnt_var: str = ROOTMNT_INITRAMFS_TOOLS,
@@ -371,6 +401,10 @@ work="$rw/work"
 mkdir -p "$container" "$lower" || fail "не создать точки монтирования"
 
 {container_mount}
+
+{recovery_check()}
+poa_finish_recovery "$state/poa" "/dev/disk/by-uuid/${{POA_LUKS_UUID:-}}" ||
+    fail "не подтверждено завершение восстановления, обратитесь к администратору"
 
 # Антиоткат (Э4): выпуск слота не старше разрешённого. min_serial поднимает
 # система после успешной загрузки (poa-boot-ok) -- на зашифрованном томе, то

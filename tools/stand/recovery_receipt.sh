@@ -17,6 +17,8 @@ NEW_KEY="$work/new"
 POA_MEDIA_ID=12345678
 POA_USER_SLOT=0
 recovery_slot=3
+POA_RECOVERY_FIRST=3
+POA_RECOVERY_LAST=31
 truncate -s 64M "$device"
 head -c 32 /dev/urandom > "$NEW_KEY"
 head -c 32 /dev/urandom > "$work/response"
@@ -29,13 +31,36 @@ mount "/dev/mapper/$name" "$work/state"
 mkdir -p "$work/state/state/poa"
 umount "$work/state"
 cryptsetup close "$name"
-cryptsetup luksKillSlot "$device" "$recovery_slot" --batch-mode --key-file "$NEW_KEY"
 sed -n '/^record_recovery() (/,/^)/p' src/portable_os_admin/recovery/recovery_module.sh > "$work/record.sh"
+python3 -c 'from portable_os_admin.install.overlay import recovery_check; print(recovery_check())' > "$work/check.sh"
+. "$work/check.sh"
+# Прерываем настоящий сценарий на каждой стороне удаления слота.
+sed '/^    cryptsetup luksKillSlot/i\    exit 42' "$work/record.sh" > "$work/before.sh"
+sed '/^    mv -T "\$pending"/i\    exit 43' "$work/record.sh" > "$work/after.sh"
+check_interrupted() {
+    . "$1"
+    result=0
+    record_recovery || result=$?
+    test "$result" = "$2"
+}
+check_interrupted "$work/before.sh" 42
+cryptsetup open --key-file "$NEW_KEY" "$device" "$name"
+mount "/dev/mapper/$name" "$work/state"
+dir="$work/state/state/poa"
+test -s "$dir/.applying-3"
+if poa_finish_recovery "$dir" "$device"; then exit 1; fi
+test ! -e "$dir/recovery-3"
+umount "$work/state"
+cryptsetup close "$name"
+check_interrupted "$work/after.sh" 43
 . "$work/record.sh"
-record_recovery
 if cryptsetup open --test-passphrase --key-file "$work/response" "$device" 2>/dev/null; then exit 1; fi
 cryptsetup open --key-file "$NEW_KEY" "$device" "$name"
 mount "/dev/mapper/$name" "$work/state"
+test -s "$dir/.applying-3"
+if poa_finish_recovery "$dir" "$work/missing"; then exit 1; fi
+poa_finish_recovery "$dir" "$device"
+poa_finish_recovery "$dir" "$device"
 python3 - "$work" <<'PY'
 from portable_os_admin.install.access.runtime.poa_events import Queue
 from pathlib import Path
