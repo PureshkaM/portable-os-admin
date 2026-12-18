@@ -1717,6 +1717,7 @@ class OSInstaller:
         layout = identity.layout
 
         self._progress.step("Проверка выбранного носителя")
+        ext4_features = CONSERVATIVE_EXT4_FEATURES if dry_run else _ext4_features()
         self._refuse_if_busy(device, dry_run)
         if not dry_run:
             device = DeviceLister().recheck_for_write(device, confirm_device)
@@ -1861,11 +1862,11 @@ class OSInstaller:
         # `-E lazy_itable_init=0,lazy_journal_init=0` намеренно НЕ ставится: на
         # медленном носителе это заставило бы mkfs записать все таблицы inode
         # сразу, а ленивая инициализация как раз экономит запись.
-        run(["mkfs.ext4", "-F", "-O", CONSERVATIVE_EXT4_FEATURES, "-L", "POA_ROOT", layout.mapper_path])
+        run(["mkfs.ext4", "-F", "-O", ext4_features, "-L", "POA_ROOT", layout.mapper_path])
         run(["mkfs.vfat", "-F", "32", "-n", "POA_ESP", layout.esp_partition])
-        run(["mkfs.ext4", "-F", "-O", CONSERVATIVE_EXT4_FEATURES, "-L", "POA_BOOT", layout.boot_partition])
-        run(["mkfs.ext4", "-F", "-O", CONSERVATIVE_EXT4_FEATURES, "-L", "POA_LOGS", layout.logs_mapper_path])
-        run(["mkfs.ext4", "-F", "-O", CONSERVATIVE_EXT4_FEATURES, "-L", "POA_IMAGES", layout.images_partition])
+        run(["mkfs.ext4", "-F", "-O", ext4_features, "-L", "POA_BOOT", layout.boot_partition])
+        run(["mkfs.ext4", "-F", "-O", ext4_features, "-L", "POA_LOGS", layout.logs_mapper_path])
+        run(["mkfs.ext4", "-F", "-O", ext4_features, "-L", "POA_IMAGES", layout.images_partition])
 
         self._progress.step("Монтирование носителя")
         # Mount the target tree, outermost first.
@@ -2588,6 +2589,33 @@ def _blkid_uuid(path: str) -> str:
 #: читается там. `metadata_csum_seed` отключён по той же причине — он новее,
 #: чем инструменты в старых выпусках.
 CONSERVATIVE_EXT4_FEATURES = "^orphan_file,^metadata_csum_seed"
+
+
+def _ext4_features() -> str:
+    """Проверить синтаксис без записи на выбранное устройство."""
+    with tempfile.NamedTemporaryFile(prefix="poa-ext4-") as sample:
+        sample.truncate(96 * 1024**2)
+
+        def probe(options):
+            return subprocess.run(resolve_argv(["mkfs.ext4", "-n", "-F", "-O", options, sample.name]),
+                                  env={**os.environ, "LC_ALL": "C"}, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=20, check=False)
+
+        try:
+            result = probe(CONSERVATIVE_EXT4_FEATURES)
+            if result.returncode == 0:
+                return CONSERVATIVE_EXT4_FEATURES
+            # 1.46.3 в РЕД ОС не умеет создавать orphan_file и даже
+            # запрещать неизвестный флаг. Проверяем причину отдельно.
+            if "Invalid filesystem option set:" in result.stderr:
+                orphan = probe("^orphan_file")
+                if orphan.returncode and "Invalid filesystem option set:" in orphan.stderr:
+                    if probe("^metadata_csum_seed").returncode == 0:
+                        return "^metadata_csum_seed"
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise InstallError("Не удалось проверить параметры ext4. Носитель не изменён.") from exc
+    raise InstallError("Утилита mkfs.ext4 не поддерживает совместимый формат. Носитель не изменён.")
+
 
 #: Сколько раз и с какой паузой пытаться закрыть том при уборке. Минута в
 #: сумме: столько занимает дозапись кэша на медленном носителе, после чего

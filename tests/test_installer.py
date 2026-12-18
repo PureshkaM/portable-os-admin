@@ -592,7 +592,7 @@ def test_filesystems_are_made_readable_by_the_target_not_just_by_this_machine():
     made = [line for line in source.splitlines() if "mkfs.ext4" in line]
     assert made, "файловые системы больше не создаются — тест потерял смысл"
     for line in made:
-        assert "CONSERVATIVE_EXT4_FEATURES" in line, (
+        assert '"-O", ext4_features' in line, (
             "раздел создаётся с возможностями по умолчанию: " + line.strip()
         )
 
@@ -749,3 +749,29 @@ def test_token_release_keeps_its_identity_and_never_logs_the_pin(session, big_re
     with pytest.raises(InstallError, match="Рутокен"):
         installer.run(replace(token, token_serial="unknown"), config, b"example-PIN", dry_run=True)
     assert not installer.medium_modified
+
+
+def test_ext4_parameters_are_probed_before_wiping_and_only_unknown_orphan_is_omitted(monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from portable_os_admin.install import installer as module
+
+    calls = []
+    def probe(argv, **kwargs):
+        assert "-n" in argv and "-F" in argv and kwargs["env"]["LC_ALL"] == "C"
+        assert Path(argv[-1]).is_file() and not argv[-1].startswith("/dev/")
+        calls.append(argv[-2])
+        unsupported = "^orphan_file" in argv[-2]
+        return SimpleNamespace(returncode=int(unsupported),
+                               stderr="Invalid filesystem option set: ^orphan_file" if unsupported else "")
+
+    monkeypatch.setattr(module.subprocess, "run", probe)
+    assert module._ext4_features() == "^metadata_csum_seed"
+    assert calls == [module.CONSERVATIVE_EXT4_FEATURES, "^orphan_file", "^metadata_csum_seed"]
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+    assert module._ext4_features() == module.CONSERVATIVE_EXT4_FEATURES
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stderr="I/O error"))
+    with pytest.raises(module.InstallError, match="Носитель не изменён"):
+        module._ext4_features()
+    source = inspect.getsource(module.OSInstaller._prepare_medium)
+    assert source.index("_ext4_features()") < source.index("recheck_for_write") < source.index("Очистка носителя")
