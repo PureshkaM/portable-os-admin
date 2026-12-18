@@ -676,3 +676,35 @@ def test_admin_transport_rejects_bad_endpoint_before_open(url):
         access_client.AccessClient(url, secrets.token_bytes(32), opener=never).command("overview")
     with pytest.raises(revocation_client.RevocationServerError):
         revocation_client.fetch_public_key(url, opener=never)
+
+
+@pytest.mark.parametrize("change", ["revoked", "other_recipient", "old_unsigned", "different_device"])
+def test_assignment_requires_current_container_even_with_valid_issuance(monkeypatch, change):
+    """Служба ещё может не знать о локальном отзыве или перевыпуске."""
+    from types import SimpleNamespace
+    from portable_os_admin.install.access.runtime import poa_assignment as assignment
+
+    media = "0a1b2c3d-99999999"
+    seed = secrets.token_bytes(32)
+    key = revocation_client.signing_key(seed)
+    public = assignment.encode(secrets.token_bytes(32))
+    recipient = assignment.encode(secrets.token_bytes(32))
+    record = SimpleNamespace(device_public_key_b64=public, assignment_public_key_b64=recipient,
+                             employee_id="qa", is_revoked=False)
+    evidence = dict(media=media, employee="qa", device=public, recipient=recipient)
+    signature = assignment.encode(key.sign(b"issue " + assignment.canonical(evidence)))
+    api = access_client.AccessClient("https://access.example", seed, records={media: record})
+    monkeypatch.setattr(api, "command", lambda *a, **kw: dict(assignment=None, evidence=evidence,
+                                                              signature=signature))
+    assert api.get_targets(media, recipient_b64=recipient) == []
+    if change == "revoked":
+        record.is_revoked = True
+    elif change == "other_recipient":
+        record.assignment_public_key_b64 = assignment.encode(secrets.token_bytes(32))
+    elif change == "old_unsigned":
+        record.assignment_public_key_b64 = ""
+    else:
+        record.device_public_key_b64 = assignment.encode(secrets.token_bytes(32))
+    monkeypatch.setattr(assignment, "create_bundle", lambda *a, **kw: pytest.fail("encryption started"))
+    with pytest.raises(access_client.AccessServerError):
+        api.set_targets(media, [], recipient_b64=recipient)

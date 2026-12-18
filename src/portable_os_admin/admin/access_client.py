@@ -205,6 +205,10 @@ class AccessClient:
             record.revocation_counter = max(record.revocation_counter, counter)
 
     def _get_assignment(self, media: str, recipient: str) -> dict | None:
+        record = self.records.get(media)
+        if record is not None and (getattr(record, "is_revoked", True)
+                or not recipient or getattr(record, "assignment_public_key_b64", "") != recipient):
+            raise AccessServerError("Не подтверждены статус или ключ получателя в контейнере.")
         response = self.command("get_targets", media=media)
         if not isinstance(response, dict) or "assignment" not in response or "targets" in response:
             raise AccessServerError("сервер доступа должен вернуть зашифрованные назначения носителя")
@@ -216,9 +220,9 @@ class AccessClient:
             evidence = response["evidence"]
             public.verify(poa_assignment.decode(response["signature"], 64),
                           b"issue " + poa_assignment.canonical(evidence))
-            record = self.records.get(media)
-            if evidence["recipient"] != recipient or evidence["media"] != media or record and (
-                    record.device_public_key_b64 != evidence["device"] or record.employee_id != evidence["employee"]):
+            if evidence["recipient"] != recipient or evidence["media"] != media or record is not None and (
+                    record.is_revoked or record.assignment_public_key_b64 != recipient
+                    or record.device_public_key_b64 != evidence["device"] or record.employee_id != evidence["employee"]):
                 raise ValueError
         except Exception as exc:
             raise AccessServerError(f"Не подтверждены выдача или подпись назначения ({exc})") from exc
