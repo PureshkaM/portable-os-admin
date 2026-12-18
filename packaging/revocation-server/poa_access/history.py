@@ -186,13 +186,48 @@ class History:
             self._publish()
         store.database.history = self
 
+    @staticmethod
+    def _token(head):
+        if not head.get("denials"):
+            return head["digest"]
+        return _hash(_json([head["digest"], head["denials"]]))
+
+    @staticmethod
+    def _apply_denials(db, denials):
+        # При недоступной БД полномочия не предполагались. Сначала
+        # проверяем их на последнем согласованном состоянии, затем
+        # применяем ровно тот же временный запрет, что при штатном приёме.
+        from types import SimpleNamespace
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from . import canon, v3
+
+        for denial in denials:
+            raw = canon.unb64(denial["public"])
+            key = _hash(raw)[:16]
+            owner = ed25519.Ed25519PublicKey.from_public_bytes(raw)
+            handler = SimpleNamespace(command_key=key, admins={key: owner})
+            try:
+                v3.reserve_denial(handler, db, dict(denial, allowed=False))
+            except v3.Refused as exc:
+                # Чужая область, неподтверждённая выдача и устаревший
+                # запрос не имеют права менять доступ после восстановления.
+                if exc.code not in (403, 404, 409):
+                    raise
+
     @contextlib.contextmanager
-    def transaction(self, database):
+    def transaction(self, database, *, denial=None):
         with self._lock():
             head = self._status()
             if (self.path/"paused").exists():
                 raise HistoryError("Обслуживание остановлено до сверки")
             self._verify_chain(head)
+            queued = head.get("denials", [])
+            if denial is not None and denial not in queued:
+                # Обновляем зашифрованный указатель под общей блокировкой
+                # до первого обращения к БД. Сбой оставляет запрет на сверку.
+                head = dict(head, denials=queued + [denial])
+                self._write(self.pending, b"head", head)
+                self._publish()
             with database._transaction() as db:
                 marker = db.execute("SELECT * FROM history_anchor WHERE id=1").fetchone()
                 if not marker or any(marker[k] != head[k] for k in ("epoch", "serial", "digest")):
@@ -200,22 +235,34 @@ class History:
                 old = _snapshot(db)
                 if _state_digest(old) != head["state"]:
                     raise HistoryError("Реестр или журнал изменены вне службы")
-                yield db
+                if queued:
+                    self._apply_denials(db, queued)
+                try:
+                    yield db
+                except Exception as exc:
+                    from .v3 import Refused
+                    if denial is not None and isinstance(exc, Refused) and exc.code < 500:
+                        # Окончательный отказ уже известен. Откат не должен
+                        # превращать его в отложенную команду.
+                        self._write(self.pending, b"head", dict(head, denials=queued))
+                        self._publish()
+                    raise
                 current = _snapshot(db)
-                if current != old:
+                changed = current != old or bool(head.get("denials"))
+                if changed:
                     self._prepare(db, head, old, current)
-            if current != old:
+            if changed:
                 self._publish()
 
     def token(self):
         """Маркер последнего подтверждённого состояния для независимого хранения."""
         with self._lock():
-            return self._status()["digest"]
+            return self._token(self._status())
 
     def reconcile(self, files, base, backup_key, trusted, signer, empty_database, expected):
         with self._lock():
             head = self._status()
-            if not expected or expected != head["digest"] or base != head["base"]:
+            if not expected or expected != self._token(head) or base != head["base"]:
                 raise HistoryError("Не подтверждена последняя версия")
             actor = checkpoint._identity(signer)
             trusted[actor].verify(signer.sign(DOMAIN + expected.encode()), DOMAIN + expected.encode())
@@ -232,11 +279,12 @@ class History:
                     raise HistoryError("Нарушена последовательность изменений")
                 data.update(record["changes"])
                 previous = digest
-            if previous != expected or _state_digest(data) != head["state"]:
+            if previous != head["digest"] or _state_digest(data) != head["state"]:
                 raise HistoryError("Не совпадает итог сверки")
             tables = {k:v for k,v in data.items() if k != "employee_sessions"}
             store = checkpoint.materialize(tables, expected, trusted, signer, empty_database)
             with store.tx() as db:
+                self._apply_denials(db, head.get("denials", ()))
                 self._prepare(db, head, data, _snapshot(db), rotate=True)
             self._publish()
             store.database.history = self

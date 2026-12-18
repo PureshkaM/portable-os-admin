@@ -656,3 +656,72 @@ def test_activation_rejects_signed_result_from_another_attempt(world, monkeypatc
     monkeypatch.setattr(client, "_signed_post", lambda *_: old)
     with pytest.raises(rt.AccessError, match="grant_binding"):
         client.activate(code, {})
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+@pytest.mark.parametrize("restore", [False, True])
+def test_database_loss_before_first_hold_does_not_restore_pending_access(world, tmp_path, monkeypatch, restore):
+    from poa_access import checkpoint, history
+    import secrets
+
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media = client.media
+    targets = [dict(id=name, name=name, type="rudesktop", peer_id="",
+                    transport=poa_assignment.DIRECT, server="rd.example.test:8443") for name in ("alpha", "beta")]
+    admin.set_targets(media, targets, recipient_b64=client.assignment.recipient)
+    _approve(admin, media)
+    pair = dict(employee="staff-1", media=media, resource="alpha")
+    activated = client.activate(admin.issue_activation(media), {"virt": "none"})
+    state.save({"link": activated["link"]})
+    code = harness.totp.code_at(activated["totp"]["secret"], int(server.clock.now // 30))
+    session = client.login(state, code, {})
+    chosen = next(t for t in session["targets"] if t["id"] == "alpha")
+    client.select(session["session"], chosen, 1, None)
+    folder = tmp_path / "ledger"
+    folder.mkdir(mode=0o700)
+    key, second = secrets.token_bytes(32), secrets.token_bytes(32)
+    ledger = history.History(folder, second)
+    store = server.handler.store
+    copy = tmp_path / "copy"
+    trusted = server.handler.admins
+    base = checkpoint.checkpoint(store, server.admin, key, copy)
+    ledger.initialize(store, [copy], base, key, trusted)
+    server.handler.db.database.history = ledger
+    before = ledger.token()
+    with pytest.raises(AccessServerError):
+        admin.command("decision", **{**pair, "employee": "foreign"}, allowed=False)
+    assert ledger.token() == before
+
+    # Реальный отказ подключения. Для SQLite путь ведёт в каталог,
+    # для PostgreSQL — к заведомо отсутствующему локальному сокету.
+    unavailable = (f"dbname=postgres host={tmp_path}/absent connect_timeout=2"
+                   if store.database.postgres else str(tmp_path))
+    with monkeypatch.context() as patch:
+        patch.setattr(store.database, "target", unavailable)
+        with pytest.raises(AccessServerError, match="Результат неизвестен"):
+            admin.command("decision", **pair, allowed=False)
+    reopened = history.History(folder, second)
+    assert reopened.token() != before
+    assert b"staff-1" not in reopened.head.read_bytes()
+    with harness.recovery_destination(tmp_path) as destination:
+        if restore:
+            with pytest.raises(history.HistoryError):
+                reopened.reconcile([copy], base, key, trusted, server.admin, destination, before)
+            fresh = reopened.reconcile([copy], base, key, trusted, server.admin, destination, reopened.token())
+            reopened.resume(fresh.database, trusted, server.admin)
+            server.handler.store = fresh
+            server.handler.db = harness.srv.Database(destination, history=reopened)
+        else:
+            store.database.history = reopened
+        with pytest.raises(rt.AccessError):
+            client.renew(session["session"], chosen, 1)
+        with pytest.raises(AccessServerError):
+            admin.command("decision_status", **pair)
+        assert admin.command("decision_status", **{**pair, "resource": "beta"})["revision"] == 1
+        with pytest.raises(AccessServerError, match="revocation_pending"):
+            admin.command("decision", **pair, allowed=True)
+        admin.command("decision", **pair, allowed=False)
+        with server.handler.store.tx() as db:
+            assert not db.execute("SELECT 1 FROM decision_holds").fetchone()
+            assert not db.execute("SELECT allowed FROM decisions WHERE resource='alpha'").fetchone()[0]

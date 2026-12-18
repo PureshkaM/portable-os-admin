@@ -1011,6 +1011,42 @@ def _decision_scope(h, db, obj):
     return employee, resource
 
 
+def reserve_denial(h, db, obj):
+    """Только временный запрет. Снятие и окончательное решение остаются у decision."""
+    media, key = obj["media"], h.command_key
+    if not authority.allows(db, key, "decision", media):
+        raise Refused(403, FORBIDDEN)
+    _require_media(db, media)
+    if Store.media(db, media)["owner"] != key:
+        raise Refused(403, FORBIDDEN)
+    last = db.execute("SELECT counter FROM admin_counters WHERE key_id=?", (key,)).fetchone()
+    if last and last[0] >= obj["counter"]:
+        raise Refused(409, {"error": "stale_counter"})
+    pair = _decision_scope(h, db, obj)
+    db.execute("INSERT INTO decision_holds VALUES (?,?) ON CONFLICT DO NOTHING", pair)
+
+
+def _reserve_before_decision(h, obj):
+    for name, pattern in (("media", MEDIA_RE), ("employee", authority.OBJECT), ("resource", assignment.ID)):
+        if not isinstance(obj.get(name), str) or not pattern.fullmatch(obj[name]):
+            raise Refused(400, FORBIDDEN)
+    database = h.store.database
+    transaction = h.store.tx()
+    if database.history is not None:
+        # Подпись команды уже проверена. Сохраняем только типизированные
+        # поля запрета и открытый ключ для сверки выдачи после отказа.
+        denial = {k: obj[k] for k in ("media", "employee", "resource", "counter")}
+        denial["public"] = canon.b64(assignment.raw_public(h.admins[h.command_key]))
+        transaction = database.history.transaction(database, denial=denial)
+    try:
+        with transaction as db:
+            reserve_denial(h, db, obj)
+    except Refused:
+        raise
+    except Exception:
+        raise Refused(503, {"error": "decision_unknown"}) from None
+
+
 def _cmd_decision(h, db, obj):
     employee, resource = _decision_scope(h, db, obj)
     if obj["allowed"] and db.execute("SELECT 1 FROM decision_holds WHERE employee=? AND resource=?",
@@ -1630,19 +1666,7 @@ def admin_command(h, name: str) -> None:
         if obj.get("cmd") != name or type(obj.get("counter")) is not int or not 0 < obj["counter"] < 2**63:
             raise Refused(400, {"error": "bad_command"})
         if not lookup and name == "decision" and obj.get("allowed") is False:
-            # Отдельная фиксация принятого запрета. Неудача основной записи оставляет запрет.
-            with h.store.tx() as db:
-                media = obj.get("media")
-                if not isinstance(media, str) or not authority.allows(db, key_id, name, media):
-                    raise Refused(403, FORBIDDEN)
-                _require_media(db, media)
-                if Store.media(db, media)["owner"] != key_id:
-                    raise Refused(403, FORBIDDEN)
-                last = db.execute("SELECT counter FROM admin_counters WHERE key_id=?", (key_id,)).fetchone()
-                if last and last[0] >= obj["counter"]:
-                    raise Refused(409, {"error": "stale_counter"})
-                pair = _decision_scope(h, db, obj)
-                db.execute("INSERT INTO decision_holds VALUES (?,?) ON CONFLICT DO NOTHING", pair)
+            _reserve_before_decision(h, obj)
         with h.store.tx() as db:
             media = obj.get("media")
             if name not in COMMANDS or (media is not None and not isinstance(media, str)):
