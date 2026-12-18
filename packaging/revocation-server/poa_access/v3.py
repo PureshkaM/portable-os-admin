@@ -220,23 +220,25 @@ def activate(h) -> None:
 
     def step(db):
         begin_step(h, db, media, nonce_value)
+        # Учетная запись взята из проверенной выдачи. До выбора места
+        # нет ресурса и рабочего подключения, поля запроса здесь не нужны.
+        subject = {"employee": h.employee} if h.employee != media else {}
         row = db.execute("SELECT * FROM activations WHERE code_hash = ?",
                          (activation_hash(obj.get("code")),)).fetchone()
         if row is None:
-            Store.log(db, "activation_unknown_code", media)
+            Store.log(db, "activation_unknown_code", media, **subject)
             raise Refused(403, FORBIDDEN)
         if row["media_id"] != media:
-            Store.log(db, "activation_foreign_code", media)
+            Store.log(db, "activation_foreign_code", media, **subject)
             raise Refused(403, FORBIDDEN)
         if row["expires"] < time.time():
+            Store.log(db, "activation_expired", media, **subject)
             raise Refused(410, {"error": "expired"})
         access = Store.access(db, media)
-        if access["activated"]:
-            Store.log(db, "activation_repeated", media)
+        if access["activated"] or row["used_by"]:
+            Store.log(db, "activation_repeated", media, **subject)
             raise Refused(409, {"error": "already_activated"})
         pending = db.execute("SELECT * FROM pending_factor WHERE media_id=?", (media,)).fetchone()
-        if row["used_by"]:
-            raise Refused(409, {"error": "already_activated"})
         if pending and pending["code_hash"] == row["code_hash"]:
             secret = h.secrets.unseal("totp", media, access["totp"]).decode("ascii")
             link = h.secrets.unseal("activation", media, pending["link"]).decode("ascii")
@@ -247,7 +249,7 @@ def activate(h) -> None:
                        (h.secrets.seal("totp", media, secret.encode("ascii")), link_h, media))
             db.execute("INSERT INTO pending_factor VALUES (?,?,?)",
                        (media, row["code_hash"], h.secrets.seal("activation", media, link.encode("ascii"))))
-            Store.log(db, "activation", media)
+            Store.log(db, "activation", media, **subject)
         grant = {"totp": {"secret": secret, "digits": totp.DIGITS, "period": totp.PERIOD,
                           "algorithm": "SHA1"},
                  "link": link}

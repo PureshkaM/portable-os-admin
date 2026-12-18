@@ -804,3 +804,32 @@ def test_four_operator_keys_and_no_encryption_after_role_loss(world, monkeypatch
         assert not db.execute("SELECT 1 FROM approvals").fetchone()
         assert not harness.v3.authority.allows(db, owner.identity(), "targets", media)
         assert harness.v3.authority.allows(db, owner.identity(), "issue", media)
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_early_activation_audit_knows_only_issued_employee(world):
+    server, client, state = world
+    admin = AccessClient(client.endpoint.url, b"\x31" * 32)
+    media = client.media
+    unrecognized = "NOT-A-REAL-ACTIVATION"
+    with pytest.raises(rt.AccessError):
+        client.activate(unrecognized, {"employee": "foreign", "resource": "other"})
+    expired = admin.issue_activation(media)
+    with server.handler.store.tx() as db:
+        db.execute("UPDATE activations SET expires=1 WHERE media_id=?", (media,))
+    with pytest.raises(rt.AccessError, match="expired"):
+        client.activate(expired, {})
+    valid = admin.issue_activation(media)
+    result = client.activate(valid, {"employee": "foreign"})
+    state.save({"link": result["link"]})
+    with pytest.raises(rt.AccessError):
+        client.login(state, "INVALID", {})
+    rows = admin.log(media=media)["server"]
+    relevant = {"activation_unknown_code", "activation_expired", "activation", "totp_failed"}
+    details = {r["kind"]: json.loads(r["detail"] or "{}") for r in rows if r["kind"] in relevant}
+    assert set(details) == relevant
+    for record in details.values():
+        assert record["employee"] == "staff-1"
+        assert not {"resource", "connection", "code", "link"} & record.keys()
+    for secret in (unrecognized, expired, valid, result["link"], result["totp"]["secret"], "foreign"):
+        assert secret not in json.dumps(rows)

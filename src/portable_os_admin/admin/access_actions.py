@@ -116,6 +116,7 @@ SERVER_EVENTS = {
     "logout": "Служебный сеанс закрыт",
     "activation_repeated": "Повторная активация тем же кодом",
     "activation_unknown_code": "Активация с неизвестным кодом",
+    "activation_expired": "Отказ в активации из-за истечения срока кода",
     "activation_foreign_code": "Отклонён код другого носителя",
     "session_granted": "Выдан доступ к VPN ({provider})",
     "totp_failed": "Неверный код TOTP (подряд: {fails})",
