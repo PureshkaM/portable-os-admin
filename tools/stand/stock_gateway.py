@@ -38,16 +38,23 @@ async def bridge(reader, writer, dest, tag):
             print("open", tag, now(), flush=True)
             tasks = [asyncio.create_task(pump(reader, output)), asyncio.create_task(pump(remote, writer))]
             try:
-                await asyncio.gather(*tasks)
+                if tag == "tls":
+                    await asyncio.gather(*tasks)
+                else:
+                    await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 for task in tasks:
                     task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             output.close()
     except (OSError, asyncio.TimeoutError):
         print("unavailable", tag, now(), flush=True)
     finally:
-        writer.close()
+        if tag in ("rdp", "windows"):
+            writer.transport.abort()
+        else:
+            writer.close()
         print("closed", tag, now(), flush=True)
 
 
@@ -64,17 +71,52 @@ async def clock(reader, writer):
         writer.close()
 
 
+class GuestLink:
+    """Единственный гостевой USB стенда. У каждого туннеля свои подключения."""
+    def __init__(self):
+        self.active = None
+
+    async def tunnel(self, reader, writer, dest):
+        if self.active is not None:
+            writer.close()
+            return
+        connections = set()
+        self.active = connections
+        try:
+            await bridge(reader, writer, dest, "vpn")
+        finally:
+            self.active = None
+            for task in list(connections):
+                task.cancel()
+            await asyncio.gather(*connections, return_exceptions=True)
+
+    async def target(self, reader, writer, dest, name):
+        group = self.active
+        if group is None:
+            writer.close()
+            return
+        task = asyncio.current_task()
+        group.add(task)
+        try:
+            await bridge(reader, writer, dest, name)
+        finally:
+            group.discard(task)
+
+
 async def run():
     database()
     os.umask(0o077)
     if HERE.stat().st_mode & 0o077:
         raise PermissionError
+    guest = GuestLink()
     async with contextlib.AsyncExitStack() as stack:
         for name, port in (("tls", 14443), ("vpn", 443), ("clock", None)):
             path = HERE / (name+".sock")
             if path.exists():
                 raise FileExistsError(path)
             async def accept(r, w, p=port, key=name):
+                if key == "vpn":
+                    return await guest.tunnel(r, w, lambda: asyncio.open_connection("10.0.2.2", p))
                 await bridge(r, w, lambda: asyncio.open_connection("10.0.2.2", p), key)
             listener = await asyncio.start_unix_server(accept if port else clock, path, backlog=LIMIT)
             stack.callback(path.unlink, missing_ok=True)
@@ -83,7 +125,7 @@ async def run():
             if tag == "windows" and not (HERE/"windows.enabled").exists():
                 continue
             async def target(r, w, name=tag):
-                await bridge(r, w, lambda: asyncio.open_unix_connection(HERE/(name+".sock")), name)
+                await guest.target(r, w, lambda: asyncio.open_unix_connection(HERE/(name+".sock")), name)
             listener = await asyncio.start_server(target, host, 3389, backlog=LIMIT)
             await stack.enter_async_context(listener)
         print("READY", flush=True)
