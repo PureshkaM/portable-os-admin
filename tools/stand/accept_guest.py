@@ -56,16 +56,29 @@ def boot():
         raise RuntimeError("Нужна непривилегированная учётная запись стенда")
     image = Path("/var/tmp")/("accept-usb-"+secrets.token_hex(8))
     image.mkdir(mode=0o700)
-    sp.run(["cp","--reflink=auto","usb.qcow2",str(image/"test.qcow2")],check=True)
-    sp.run(["cp","/usr/share/OVMF/OVMF_VARS_4M.fd",str(image/"vars.fd")],check=True)
-    from approved_guest import verify
+    from approved_guest import verify, verify_transfer, TEMPLATE
     import json
-    owner = lab()
+    import shutil
     try:
-        verify(owner, owner.data.media_records[-1], json.loads(Path("usb.start.json").read_bytes()),
-               image/"test.qcow2", image/"vars.fd")
-    finally:
-        owner.scrub()
+        shutil.copyfile(TEMPLATE, image/"vars.fd")
+        if os.getenv("POA_PUBLIC_HANDOFF"):
+            # На хосте гостя нет личных ключей администратора.
+            os.rename("usb.qcow2", image/"test.qcow2")
+            verify_transfer(Path("public.json"), os.environ["POA_PUBLIC_HANDOFF"],
+                            image/"test.qcow2", image/"vars.fd")
+        else:
+            sp.run(["cp","--reflink=auto","usb.qcow2",str(image/"test.qcow2")],check=True)
+            owner = lab()
+            try:
+                verify(owner, owner.data.media_records[-1], json.loads(Path("usb.start.json").read_bytes()),
+                       image/"test.qcow2", image/"vars.fd")
+            finally:
+                owner.scrub()
+    except Exception:
+        if os.getenv("POA_PUBLIC_HANDOFF") and (image/"test.qcow2").is_file() and not Path("usb.qcow2").exists():
+            os.rename(image/"test.qcow2", "usb.qcow2")
+        shutil.rmtree(image)
+        raise
     for path in (image/"test.qcow2", image/"vars.fd", image):
         os.chown(path,user.pw_uid,user.pw_gid)
     (GUEST/"guest-path").write_text(str(image))

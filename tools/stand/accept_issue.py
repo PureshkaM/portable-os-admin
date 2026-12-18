@@ -13,9 +13,10 @@ from portable_os_admin.install.devices import DeviceLister
 from portable_os_admin.session import AdminSession
 
 
-def issue():
+def issue(container=None):
     os.umask(0o077)
-    container = lab()
+    if container is None:
+        container = lab()
     from accept_roles import authorize
     authorize(container, assignments=False)
     session = AdminSession(container)

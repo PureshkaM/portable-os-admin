@@ -38,13 +38,30 @@ def seal(container, record, image):
 def verify(container, record, document, image, variables):
     revoked = json.loads(container.data.revoked_keys_json or "null")
     anchors = org_root.anchors(container)
+    return check_files(anchors, revoked, document, record.release_proof, _reference(image, record), variables)
+
+
+def check_files(anchors, revoked, document, release, expected, variables):
     reference = poa_trust.verify_document(anchors, document, "start", revoked)
-    payload = poa_trust.verify_document(anchors, record.release_proof, "release", revoked)
-    if (reference != _reference(image, record)
-            or document["signer"]["cert"]["key"] != record.release_proof["signer"]["cert"]["key"]
+    payload = poa_trust.verify_document(anchors, release, "release", revoked)
+    if (reference != expected
+            or document["signer"]["cert"]["key"] != release["signer"]["cert"]["key"]
             or payload.get("employee_profile") != poa_trust.EMPLOYEE_PROFILE):
         raise ValueError("Не подтверждён исходный образ, получатель или профиль")
     for item, path in (("code", FIRMWARE), ("vars", variables), ("qemu", EMULATOR)):
         if not path.is_file() or path.is_symlink() or distribution.sha256_of(path) != REFERENCE[item]:
             raise ValueError(f"Не подтверждён компонент QEMU/UEFI ({item})")
     return reference
+
+
+def verify_transfer(path, trusted_digest, image, variables):
+    """Отпечаток передаётся по отдельному каналу администратора стенда."""
+    import hashlib
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != trusted_digest or path.is_symlink() or image.is_symlink():
+        raise ValueError("Подменена передача тестового USB")
+    data = json.loads(raw)
+    expected = dict(kind="first-boot-qemu", version=1, media=data["media"],
+                    release=approval.digest(data["release"]), machine="q35", firmware=REFERENCE,
+                    qcow2=distribution.sha256_of(image))
+    return check_files(data["anchors"], data["revoked"], data["start"], data["release"], expected, variables)

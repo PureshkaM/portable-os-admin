@@ -47,3 +47,11 @@ def test_first_launch_requires_exact_issued_copy_firmware_and_current_key(tmp_pa
     issuer.data.revoked_keys_json = json.dumps(trust.revocation_list(root, [public], 1))
     with pytest.raises(trust.TrustError):
         gate.verify(*args)
+
+
+def test_remote_guest_checks_external_digest_before_any_boot(tmp_path):
+    import hashlib
+    proof = tmp_path / "public.json"
+    proof.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Подменена"):
+        gate.verify_transfer(proof, hashlib.sha256(b"another").hexdigest(), tmp_path/"usb", tmp_path/"vars")
