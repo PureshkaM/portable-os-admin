@@ -723,3 +723,84 @@ def test_database_loss_before_first_hold_does_not_restore_pending_access(world, 
         with server.handler.store.tx() as db:
             assert not db.execute("SELECT 1 FROM decision_holds").fetchone()
             assert not db.execute("SELECT allowed FROM decisions WHERE resource='alpha'").fetchone()[0]
+
+
+@pytest.mark.parametrize("world", [True], indirect=True)
+def test_four_operator_keys_and_no_encryption_after_role_loss(world, monkeypatch, tmp_path, pg_schema):
+    import secrets
+    from poa_access import checkpoint, history
+
+    server, client, state = world
+    media = client.media
+    owner = AccessClient(client.endpoint.url, b"\x31"*32)
+    chief, system, reader = [AccessClient(client.endpoint.url, secrets.token_bytes(32)) for _ in range(3)]
+    for actor in (chief, system, reader):
+        server.handler.admins[actor.identity()] = signing_key(actor.seed).public_key()
+    owner.command("permissions", key=chief.identity(), roles=["chief"], objects=["*"])
+    chief.command("permissions", key=owner.identity(), roles=["media"], objects=[media])
+    chief.command("permissions", key=system.identity(), roles=["system"], objects=["*"])
+    chief.command("permissions", key=reader.identity(), roles=["reader"], read=[media])
+    server.handler.legacy_lab = False
+
+    def denied(actor, name, **params):
+        with pytest.raises(AccessServerError) as err:
+            actor.command(name, **params)
+        assert err.value.__cause__.code == 403
+
+    denied(system, "permissions", key=system.identity(), roles=["chief"], objects=["*"])
+    denied(owner, "permissions", key=owner.identity(), roles=["assign", "media"], objects=["*"])
+    denied(chief, "vpn", remotes=[])
+    denied(owner, "log", media=media)
+    denied(reader, "log", media="deadbeef")
+    denied(reader, "unblock", media=media)
+    denied(reader, "get_targets", media=media)
+    system.set_vpn_remotes([dict(host="vpn.example.org", port=1194, proto="udp")])
+    denied(owner, "get_targets", media=media)
+
+    trusted = server.handler.admins
+    store = server.handler.store
+    backup = tmp_path / "roles.aes"
+    key = secrets.token_bytes(32)
+    for wrong in (chief, owner, reader):
+        with pytest.raises(PermissionError):
+            checkpoint.checkpoint(store, signing_key(wrong.seed), key, backup)
+    signer = signing_key(system.seed)
+    base = checkpoint.checkpoint(store, signer, key, backup)
+    folder = tmp_path / "separate"
+    folder.mkdir(mode=0o700)
+    ledger = history.History(folder, secrets.token_bytes(32))
+    ledger.initialize(store, [backup], base, key, trusted)
+    server.handler.db.database.history = ledger
+    chief.command("permissions", key=owner.identity(), roles=["media", "assign"], objects=[media])
+    targets = [dict(id="desk", name="Desk", type="rdp", host="10.0.0.5", port=3389,
+                    pin="sha256:" + "a"*64)]
+    assert owner.set_targets(media, targets, recipient_b64=client.assignment.recipient) == 1
+    _approve(owner, media)
+    activated = client.activate(owner.issue_activation(media), {"virt": "none"})
+    state.save({"link": activated["link"]})
+    code = harness.totp.code_at(activated["totp"]["secret"], int(server.clock.now // 30))
+    session = client.login(state, code, {})
+    entry, = session["targets"]
+    client.select(session["session"], entry, 1, _vpn())
+    chief.command("permissions", key=owner.identity(), roles=["media"], objects=[media])
+    with monkeypatch.context() as patch:
+        patch.setattr(poa_assignment, "create_bundle", lambda *_a, **_kw: pytest.fail("lost assignment role"))
+        with pytest.raises(AccessServerError):
+            owner.set_targets(media, targets, recipient_b64=client.assignment.recipient)
+    with pytest.raises(rt.AccessError):
+        client.renew(session["session"], entry, 1)
+    events = reader.log(media=media)["server"]
+    assert any(e["kind"] == "admin_scope_removed" for e in events)
+    tip = ledger.token()
+    for wrong in (chief, owner, reader):
+        with pytest.raises(PermissionError):
+            ledger.reconcile([backup], base, key, trusted, signing_key(wrong.seed), pg_schema, tip)
+    restored = ledger.reconcile([backup], base, key, trusted, signer, pg_schema, tip)
+    with pytest.raises(history.HistoryError):
+        ledger.resume(restored.database, trusted, signing_key(chief.seed))
+    ledger.resume(restored.database, trusted, signer)
+    with restored.tx() as db:
+        assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
+        assert not db.execute("SELECT 1 FROM approvals").fetchone()
+        assert not harness.v3.authority.allows(db, owner.identity(), "targets", media)
+        assert harness.v3.authority.allows(db, owner.identity(), "issue", media)

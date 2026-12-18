@@ -8,4 +8,4 @@ systemctl stop e6srv 2>/dev/null || true
 systemctl reset-failed e6srv 2>/dev/null || true
 systemd-run --unit=e6srv --quiet python3 /root/poa-live2/packaging/revocation-server/poa-revocation-server.py \
     --key /root/e6/keys/revocation-key --credentials /root/e6/keys --state /root/e6/state \
-    --db /root/e6/state/media.sqlite --admins /root/e6/state/admins --host 127.0.0.1 --port 8081
+    --db "${POA_DB:?Укажите адрес PostgreSQL стенда}" --admins /root/e6/state/admins --host 127.0.0.1 --port 8081

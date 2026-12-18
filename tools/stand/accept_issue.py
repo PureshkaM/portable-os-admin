@@ -16,6 +16,8 @@ from portable_os_admin.session import AdminSession
 def issue():
     os.umask(0o077)
     container = lab()
+    from accept_roles import authorize
+    authorize(container, assignments=False)
     session = AdminSession(container)
     issuer = OSInstaller(session)
     image = Path.cwd() / "accepted.raw"

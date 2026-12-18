@@ -9,11 +9,10 @@ import time
 
 from accept_image import lab
 from portable_os_admin.admin import revocation_client
-from portable_os_admin.install import distribution
 
 ROOT = Path.cwd()
 STATE = ROOT / "service"
-TLS = Path("/root/e6/tls")
+TLS = ROOT / "lab/tls"
 SOURCE = ROOT / "packaging/revocation-server/poa-revocation-server.py"
 spec = importlib.util.spec_from_file_location("access_service", SOURCE)
 srv = importlib.util.module_from_spec(spec)
@@ -60,18 +59,21 @@ def run():
     owner = lab()
     key = revocation_client.signing_key(owner.admin_authority_secret).public_key()
     key_id = srv.fingerprint(key)
-    db = STATE / "stand.sqlite"
+    from accept_roles import database, operator
+    db = database()
+    operators = {key_id: key}
+    for role in ("chief", "system", "reader"):
+        api = operator(role)
+        operators[api.identity()] = revocation_client.signing_key(api.seed).public_key()
     history = None
     if (ROOT/"live-key").is_file():
         from poa_access.history import History
         history = History(ROOT/"independent", (ROOT/"live-key").read_bytes())
     store = MeasuredStore(db, history=history)
     with store.tx() as conn:
-        if not conn.execute("SELECT 1 FROM permissions").fetchone():
-            srv.authority.configure(conn, key_id, ["chief", "system", "media", "assign", "reader"], ["*"], ["*"])
-            from portable_os_admin.install.access.runtime.poa_trust import b64, raw_public
-            conn.execute("INSERT INTO release_keys VALUES (?,?)",
-                         (b64(raw_public(distribution.signing_key(owner.admin_secret))), key_id))
+        empty = not conn.execute("SELECT 1 FROM permissions").fetchone()
+        if empty:
+            srv.authority.configure(conn, operator("chief").identity(), ["chief"], ["*"], [])
     owner.scrub()
 
     signed = srv.v3.signed_grant
@@ -95,10 +97,10 @@ def run():
             print("%.6f" % time.clock_gettime(time.CLOCK_BOOTTIME), fmt % args, flush=True)
 
     Handler.db, Handler.store = MeasuredRegistry(db, history=history), store
-    Handler.admins = {key_id: key}
+    Handler.admins = operators
     Handler.admins_dir = STATE / "admins"
     Handler.state_dir = STATE
-    Handler.secrets = srv.secrets_store.load(Path("/root/e6/keys"), sign_key_path=ROOT / "lab/server.key")
+    Handler.secrets = srv.secrets_store.load(ROOT / "lab/keys", sign_key_path=ROOT / "lab/server.key")
     Handler.key = Handler.secrets.sign_key
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_3

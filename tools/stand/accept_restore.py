@@ -13,7 +13,7 @@ from accept_exchange import ROOT, DATA, URL, ask, cmd, lab, now, access_client, 
 from poa_access import checkpoint, history
 from poa_access.store import Store
 
-BASE = ROOT / "service/stand.sqlite"
+from accept_roles import database, operator as role_client
 COPY = ROOT / "recovery/snapshot"
 PROOF = ROOT / "lab/acceptance-proof"
 ARCHIVE = ROOT / "independent"
@@ -22,6 +22,8 @@ ARCHIVE = ROOT / "independent"
 def start():
     cmd("systemd-run", "--collect", "--unit=accept-stand-server",
         "--working-directory=" + str(ROOT), "--setenv=PYTHONPATH=src",
+        "--setenv=PGHOST="+os.environ["PGHOST"], "--setenv=POA_STAND_POSTGRES=1",
+        "-p", f"NetworkNamespacePath=/proc/{os.getpid()}/ns/net",
         "-p", "StandardOutput=append:" + str(ROOT/"server.log"), "-p", "StandardError=inherit",
         "/usr/bin/python3", "-u", "tools/stand/accept_server.py")
     for _ in range(60):
@@ -42,21 +44,22 @@ def report(db):
 
 def perform():
     os.umask(0o077)
-    assert ROOT.name.startswith("accept.") and BASE.is_file()
+    original = database()
     assert not (ROOT/"live-key").exists() and not COPY.exists()
     assert not ask("status")["working"]
     ask("logout")
     container = lab()
     api = access_client.AccessClient(URL, container.admin_authority_secret)
-    operator = revocation_client.signing_key(api.seed)
-    trusted = {revocation_client.key_id(api.seed):operator.public_key()}
+    operator = revocation_client.signing_key(role_client("system").seed)
+    trusted = {a.identity():revocation_client.signing_key(a.seed).public_key()
+               for a in [api, role_client("chief"), role_client("system"), role_client("reader")]}
     COPY.parent.mkdir(mode=0o700)
     ARCHIVE.mkdir(mode=0o700)
     key, second = secrets.token_bytes(32), secrets.token_bytes(32)
     (ROOT/"lab/copy-key").write_bytes(key)
     (ROOT/"live-key").write_bytes(second)
     cmd("systemctl","stop","accept-stand-server")
-    store = Store(BASE)
+    store = Store(original)
     digest = checkpoint.checkpoint(store, operator, key, COPY)
     ledger = history.History(ARCHIVE, second)
     ledger.initialize(store, [COPY], digest, key, trusted)
@@ -87,11 +90,13 @@ def perform():
     # Оператор обнаружил отказ. От этой точки считаем простой, включая новый шаг TOTP.
     begin = now()
     cmd("systemctl","stop","accept-stand-server")
-    old = BASE.with_name("stopped.sqlite")
-    BASE.rename(old)
-    restored = ledger.reconcile([COPY], digest, key, trusted, operator, BASE, tip)
+    schema = "recovery_" + secrets.token_hex(12)
+    with store.database.connect() as conn:
+        conn.execute(f"CREATE SCHEMA {schema}")
+    destination = original.split("?")[0] + "?options=-csearch_path%3D" + schema
+    restored = ledger.reconcile([COPY], digest, key, trusted, operator, destination, tip)
     try:
-        Store(old, history=ledger)
+        Store(original, history=ledger)
     except history.HistoryError:
         pass
     else:
@@ -99,6 +104,7 @@ def perform():
     for file in ("lab/server.key", "exchange/config.json"):
         assert Path(file).is_file()
     ledger.resume(restored.database, trusted, operator, state_dir=ROOT / "service")
+    (ROOT/"lab/active-schema").write_text(schema)
     with restored.tx() as db:
         assert db.execute("SELECT 1 FROM service_settings WHERE name='vpn'").fetchone()
         recovered = report(db)

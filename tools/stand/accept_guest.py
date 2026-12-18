@@ -32,10 +32,13 @@ def provision():
     target = dict(id="rdp-qa", type="rdp", name="Офисный ПК", host="10.99.0.1", port=3389,
                   user="poa-qa-second", pin="sha256:" + cert.fingerprint(hashes.SHA256()).hex(), security="tls")
     media = record.media_id
+    from accept_roles import authorize, operator
+    authorize(container, assignments=True)
     access_actions.set_targets(container,media,[target])
     ContainerManager().save(container)
     api = access_actions.client(container)
-    api.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
+    system = operator("system")
+    system.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
     api.allow_vm("root", True)
     pair = dict(media=media, employee=record.employee_id,resource=target["id"])
     api.command("decision", **pair, allowed=True)

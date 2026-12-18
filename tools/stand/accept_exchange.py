@@ -80,7 +80,9 @@ def setup():
 
 
 def register(separate=False):
+    from accept_roles import authorize, operator
     owner = lab()
+    authorize(owner, assignments=False)
     media = secrets.token_hex(4) + "-" + secrets.token_hex(4)
     seed = owner.admin_authority_secret
     dev, public = revocation.new_device_key()
@@ -106,8 +108,9 @@ def register(separate=False):
     employee = "qa-independent" if separate else "employee-qa"
     admin.issue_identity(media, employee, public, recipient)
     admin.records[media].employee_id = employee
+    authorize(owner, assignments=True, device=media)
     admin.allow_vm("root", True)
-    admin.set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
+    operator("system").set_vpn_remotes([dict(host="10.0.2.2", port=443, proto="tcp")], "gw.stand")
     cert = x509.load_pem_x509_certificate(Path("/etc/xrdp/cert.pem").read_bytes())
     targets = [dict(id=key, type="rdp", name=key, host="10.99.0.1", port=3389, user=("poa-qa-" + key) if separate else "rdpuser",
                     pin="sha256:" + cert.fingerprint(hashes.SHA256()).hex(), security="tls")

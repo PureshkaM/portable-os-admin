@@ -72,19 +72,17 @@ def lab():
     return container
 
 
-def build(iso):
-    from portable_os_admin.gui.ui import select_gtk
-    select_gtk()
-    from portable_os_admin.gui.app import PortableOSAdminGUI
-    from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame, SOURCE_IMAGE, TARGET_DISTRIBUTION
-
-    if digest(iso) != ISO or any(digest(k) != v for k, v in FILES.items()):
+def build(iso, *, organization=False, headless=False):
+    from accept_roles import operator
+    packages = FILES if organization else {}
+    if digest(iso) != ISO or any(digest(k) != v for k, v in packages.items()):
         raise RuntimeError("Состав источников отличается от стендового")
     container = lab()
     config = InstallConfig.create_baseline("acceptance", "redos")
     config.arch = "x86_64"
     config.release = "8.0c"
     config.network_packages = False
+    config.machine_binding.token_boot = organization
     config.account.username = "kiosk"
     config.account.full_name = "Kiosk"
     config.revocation.enabled = True
@@ -105,25 +103,46 @@ def build(iso):
         if set(os.listdir("/sys/class/net")) != {"lo"}:
             raise RuntimeError("Для тестового утверждения разрешён только loopback")
         items = dict(format=1, config=approval.settings(config.to_dict()), arch="x86_64", iso=ISO,
-                     packages=[dict(name=k, sha256=v) for k, v in FILES.items()],
-                     repository_key=None, token_driver=token_boot.DIGEST)
+                     packages=[dict(name=k, sha256=v) for k, v in packages.items()],
+                     repository_key=None, token_driver=token_boot.DIGEST if organization else None)
         checksum = approval.digest(items)
         api = access_actions.client(container)
-        api.command("permissions", key=api.identity(), roles=["chief","system","media","assign","reader"],
-                    objects=["*"], read=["*"], signer=org_root.admin_request(container, "Стенд")["key"],
-                    builds=[checksum])
+        operator("chief").command("permissions", key=api.identity(), roles=["media"],
+                                  objects=["*"], read=[], signer=org_root.admin_request(container, "Стенд")["key"],
+                                  builds=[checksum])
+        Path("lab/approved-build").write_text(checksum)
         print("Только стенд, утверждён состав", checksum, flush=True)
+    else:
+        raise RuntimeError("Нужна изолированная служба")
+    out = Path.cwd() / "release"
+    out.mkdir(exist_ok=True)
+    paths = [str(Path(p).resolve()) for p in packages]
+    if headless:
+        from portable_os_admin.session import AdminSession
+        from portable_os_admin.install import OSInstaller
+        session = AdminSession(container)
+        ContainerManager().save(container)
+        try:
+            result = OSInstaller(session).build_distribution(config, str(out), image_path=str(iso),
+                extra_packages=paths, dry_run=False, on_step=lambda i, n, t: print(time.strftime("%T"), i, t, flush=True))
+            distribution.sign_distribution(str(out), container.admin_secret)
+            verify(out, container)
+        finally:
+            session.close()
+        return
+    from portable_os_admin.gui.ui import select_gtk
+    select_gtk()
+    from portable_os_admin.gui.app import PortableOSAdminGUI
+    from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame, SOURCE_IMAGE, TARGET_DISTRIBUTION
     app = PortableOSAdminGUI()
     app.open_session(container, container.path)
     app.save_container()
     app.show_frame(ReleaseWizardFrame, config_name=config.name)
     wizard = app._current_frame
-    out = Path.cwd() / "release"
-    out.mkdir(exist_ok=True)
     wizard.source_kind, wizard.target = SOURCE_IMAGE, TARGET_DISTRIBUTION
     wizard.image_path = str(iso)
     wizard.destination = str(out)
-    wizard.extra_packages = [str(Path(p).resolve()) for p in FILES]
+    wizard.extra_packages = paths
     wizard.selected_config_name = config.name
     wizard._apply_step_plan()
     wizard.step_index = wizard.step_keys.index("run")
@@ -141,14 +160,24 @@ def build(iso):
     if not hasattr(wizard, "trial_btn"):
         raise RuntimeError(wizard.message_bar.var.get())
     assert wizard.trial_btn.cget("text") == "Проверить образ"
+    verify(out, container)
+    app.end_session()
+    app.destroy()
+
+
+def verify(out, container):
     meta = distribution.read_metadata(str(out))
     assert distribution.verify_distribution(str(out), container.admin_secret,
         expected=meta).status == distribution.SIGNED_BY_THIS_CONTAINER
     distribution.verify_archive(str(out), meta)
     print("Подписано", meta.release_serial, meta.sha256, meta.installed_clients, flush=True)
-    app.end_session()
-    app.destroy()
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]).resolve())
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("--organization", action="store_true", help="Профиль стенда с внешними RPM и Рутокеном")
+    parser.add_argument("--headless", action="store_true", help="Испытание установщика без графического сеанса")
+    args = parser.parse_args()
+    build(args.iso.resolve(), organization=args.organization, headless=args.headless)
