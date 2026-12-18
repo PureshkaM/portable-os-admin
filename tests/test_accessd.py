@@ -840,3 +840,36 @@ def test_applied_recovery_is_delivered_after_reboot_and_checked_against_issue(wo
         assert [(r["code"], r["t"], r["boot"]) for r in rows] == [("L05", 1000, boot)]*2
         assert [json.loads(r["params"]) for r in rows] == [
             dict(n=3, result="confirmed"), dict(n=4, result="unconfirmed")]
+
+
+def test_denial_keeps_employee_and_time_of_receipt_after_local_close(tmp_path, monkeypatch):
+    import poa_events
+
+    service = accessd.Service({"state": str(tmp_path / "access.json"), "events_dir": str(tmp_path)},
+                              runner=FakeRun(), firewall=FirewallLog())
+    target = {"id": "ws1", "type": "rdp"}
+    service.catalog = {"employee": "qa-user", "session": "opaque", "targets": [target]}
+    service.entry = target
+    service.grant = {"_deadline": 200.0, "target": target}
+    service.generation = 4
+    monkeypatch.setattr(service, "enforce", lambda: None)
+    monkeypatch.setattr(accessd.poa_client, "boottime", lambda: 123.0)
+    monkeypatch.setattr(poa_events.time, "time", lambda: 1000)
+    close = service._close_local
+
+    def stop():
+        close()
+        monkeypatch.setattr(poa_events.time, "time", lambda: 1012)
+
+    def deny(*args):
+        raise accessd.poa_client.AccessError(403, "denied")
+
+    monkeypatch.setattr(service, "_close_local", stop)
+    service._renew(SimpleNamespace(renew=deny), service.catalog, target, service.grant, 4, None)
+    assert service.catalog is service.grant is None
+    events = {e["code"]: e for e in poa_events.Queue(str(tmp_path))._read()}
+    assert events["W08"]["t"] == 1000
+    assert events["W02"]["t"] == 1012
+    for name in ("W02", "W08"):
+        assert events[name]["p"]["employee"] == "qa-user"
+        assert events[name]["p"]["connection"] == poa_events.connection_id("opaque", 4)

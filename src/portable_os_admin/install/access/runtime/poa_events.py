@@ -125,8 +125,11 @@ class Queue:
         os.replace(tmp, path)
         return value
 
-    def append(self, code: str, params: dict | None = None) -> int | None:
+    def append(self, code: str, params: dict | None = None, *, occurred_at: int | None = None) -> int | None:
         """Номер записанного события или None, если очередь полна для этого уровня."""
+        stamp = int(time.time()) if occurred_at is None else occurred_at
+        if type(stamp) is not int or not 0 < stamp < 2**63:
+            raise ValueError("Недопустимое время события")
         with self._locked():
             size = os.path.getsize(self.path) if os.path.exists(self.path) else 0
             limit = LIMIT_BYTES if code in INFO_CODES else LIMIT_BYTES + RESERVE
@@ -134,7 +137,7 @@ class Queue:
                 self._note_overflow()
                 return None
             seq = self._next_seq()
-            record = {"seq": seq, "code": code, "t": int(time.time()), "boot": _boot_id(),
+            record = {"seq": seq, "code": code, "t": stamp, "boot": _boot_id(),
                       "p": safe_fields(params)}
             with open(self.path, "ab+") as handle:
                 # После внезапного обрыва оборванная строка не поглощает

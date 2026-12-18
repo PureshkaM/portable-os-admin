@@ -426,18 +426,19 @@ class Service:
             self.window_deadline = now + 15
             self.input_deadline = now + self.config.get("idle_seconds", 900) - milliseconds / 1000
 
-    def _event(self, code, *, catalog=None, **fields):
+    def _event(self, code, *, catalog=None, occurred_at=None, **fields):
         try:
             import poa_events
             params = dict(generation=self.generation, **fields)
             if self.entry:
                 params["resource"] = self.entry["id"]
-            if self.catalog and self.catalog.get("employee"):
-                params["employee"] = self.catalog["employee"]
-            session = self.catalog or catalog
+            session = catalog if catalog is not None else self.catalog
+            if session and session.get("employee"):
+                params["employee"] = session["employee"]
             if session and session.get("session") and params.get("resource") and self.generation:
                 params["connection"] = poa_events.connection_id(session["session"], self.generation)
-            poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR)).append(code, params)
+            poa_events.Queue(self.config.get("events_dir", poa_events.QUEUE_DIR)).append(
+                code, params, occurred_at=occurred_at)
         except Exception:
             pass
 
@@ -566,6 +567,9 @@ class Service:
         except Exception as exc:
             answer = exc
         received = poa_client.boottime()
+        # Фиксируем время до ожидания блокировки и закрытия канала.
+        # Запись на диск оставляем после остановки обмена.
+        received_at = int(time.time())
         with self.lock:
             self.enforce()
             # Ответ прежнего сеанса не меняет ни допуск, ни список мест.
@@ -583,7 +587,8 @@ class Service:
                     self.debug("denied")
                 self._renewal_failed(exc)
                 if self.decision_received is not None:
-                    self._event("W08", catalog=catalog, resource=entry["id"], reason="denied")
+                    self._event("W08", catalog=catalog, resource=entry["id"], reason="denied",
+                                occurred_at=received_at)
 
     def _renewal_failed(self, error: Exception) -> None:
         if isinstance(error, poa_client.AccessError):
