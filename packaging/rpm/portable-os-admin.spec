@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        19%{?dist}
+Release:        20%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -126,6 +126,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Fri Dec 18 2026 Project maintainers <maintainers@localhost> - 1.2.0-20
+- Probe ext4 features before writing media on RED OS 8.0c.
+
 * Fri Dec 18 2026 Project maintainers <maintainers@localhost> - 1.2.0-19
 - Use the certified ISO for stock builds and explicitly select Flash support.
 - Require Kickstart validation dependencies from the same installation disc.
