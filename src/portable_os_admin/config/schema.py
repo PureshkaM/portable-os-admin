@@ -44,6 +44,7 @@ FIELD_LABELS = {
     "disk.log_partition_mb": "Размер раздела журналов, МБ",
     "disk.state_partition_mb": "Размер зашифрованного тома, МБ",
     "disk.exchange_partition_mb": "Раздел обмена (упразднён), МБ",
+    "machine_binding.token_boot": "Загрузка с Рутокена Flash",
     "machine_binding.slots": "Разных машин на носитель",
     "revocation.enabled": "Отзыв и авторизация сеанса сервером",
     "revocation.url": "Адрес ресурса отзыва",
@@ -510,6 +511,7 @@ class MachineBindingConfig:
     #: командировке, подменная), и каждое исчерпание -- это обращение к
     #: администратору.
     slots: int = 5
+    token_boot: bool = False
 
 
 @dataclass

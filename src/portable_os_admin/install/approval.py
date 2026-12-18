@@ -11,6 +11,9 @@ from .access.runtime import poa_trust
 from .backends import get_backend
 
 
+CERTIFIED_ISO = "ea8e89863a893845b8934916bb5ab5820dd811dd26e763b2e6215d588d9ff1b0"
+
+
 def digest(value):
     return hashlib.sha256(poa_trust.canonical(value)).hexdigest()
 
@@ -35,7 +38,11 @@ def inventory(config, image, packages):
     backend = get_backend(config.target_os)
     key = backend.organization_key(config.mirror.strip().rstrip("/")) if config.network_packages else None
     driver = None
-    if config.arch == "x86_64" and machine_binding.is_enabled(config) and token_boot.DRIVER.exists():
+    if config.machine_binding.token_boot:
+        if backend.normalize_arch(config.arch) != "x86_64" or not machine_binding.is_enabled(config):
+            raise InstallError("Рутокен Flash требует привязку компьютеров и архитектуру x86_64.")
+        if not token_boot.DRIVER.exists():
+            raise InstallError("Не установлена библиотека Рутокена для загрузки Flash.")
         driver = _file(token_boot.DRIVER)
         if driver != token_boot.DIGEST:
             raise InstallError("Не подтверждена контрольная сумма PKCS#11 для РЕД ОС.")

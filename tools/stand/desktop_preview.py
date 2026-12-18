@@ -73,6 +73,13 @@ if phase.startswith("after"):
     app.show_section("recovery")
     capture(app.widget, "recovery")
     app.show_section("configs")
+    from portable_os_admin.gui.screens.config_wizard import ConfigWizardFrame
+    app.show_frame(ConfigWizardFrame)
+    wizard = app._current_frame
+    wizard.step_index = wizard.step_keys.index("disk")
+    wizard._render_step()
+    assert not wizard.token_boot_var.get()
+    capture(app.widget, "profile")
     from portable_os_admin.gui.screens.release_wizard import ReleaseWizardFrame
     app.show_frame(ReleaseWizardFrame)
     capture(app.widget, "wizard")

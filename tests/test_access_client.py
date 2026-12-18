@@ -498,8 +498,11 @@ def test_vault_accepts_only_an_ip_and_https():
 def test_gui_personal_vault_over_tls(tls_vault, tmp_path, monkeypatch):
     import os
     import time
-    if not os.environ.get("DISPLAY"):
-        pytest.skip("нужен X11")
+    if os.getenv("GDK_BACKEND") == "broadway" and os.getenv("BROADWAY_DISPLAY"):
+        from portable_os_admin.gui.ui import select_gtk
+        select_gtk()
+    elif not os.environ.get("DISPLAY"):
+        pytest.skip("Нужен дисплей X11 или GTK Broadway")
     from portable_os_admin.gui.app import PortableOSAdminGUI
     from portable_os_admin.gui import preferences
     from portable_os_admin.admin import vault

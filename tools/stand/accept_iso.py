@@ -12,9 +12,14 @@ import dnf.repo
 
 from check_redos_ui import HOST, PORTABLE, VM
 
-ADMIN = {"python3", "python3-cryptography", "polkit", "parted", "gdisk", "cryptsetup",
+ADMIN = {"python3-kickstart", "python3-requests", "python3", "python3-cryptography", "polkit", "parted", "gdisk", "cryptsetup",
          "cryptsetup-libs", "dnf", "attr", "dosfstools", "e2fsprogs", "util-linux", "systemd",
          "zstd", "squashfs-tools", "ca-certificates", "rpm", "cpio"}
+
+
+SERVER = {"python3", "python3-cryptography", "openssl", "nginx", "postgresql-server",
+          "postgresql", "postgresql-private-libs", "libpq"}
+GATEWAY = {"openvpn", "openssl", "nftables", "curl"}
 
 
 def resolve(iso, requested, work):
@@ -57,7 +62,8 @@ def audit(iso):
     packages = ET.fromstring(gzip.decompress(compressed))
     expected = {p.find("{*}location").attrib["href"]:p.findtext("{*}checksum") for p in packages}
     selection = {}
-    for mode, requested in (("admin", HOST | VM | ADMIN), ("kiosk", PORTABLE | {"freerdp", "openvpn", "python3-cryptography"})):
+    for mode, requested in (("admin", HOST | VM | ADMIN), ("server", SERVER), ("gateway", GATEWAY),
+                            ("kiosk", PORTABLE | {"freerdp", "openvpn", "python3-cryptography"})):
         with tempfile.TemporaryDirectory() as work:
             chosen = resolve(iso, requested, Path(work))
         print(mode,len(chosen),flush=True)

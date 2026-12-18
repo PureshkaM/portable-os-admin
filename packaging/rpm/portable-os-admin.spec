@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        18%{?dist}
+Release:        19%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -12,6 +12,8 @@ BuildArch:      noarch
 Requires:       python3 >= 3.9
 Requires:       gtk3
 Requires:       python3-gobject
+Requires:       python3-kickstart
+Requires:       python3-requests
 Requires:       python3-cryptography >= 2.6
 # pkexec, through which the application asks the desktop for administrator
 # rights. The agent that draws the dialog comes with the desktop environment.
@@ -124,6 +126,10 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Fri Dec 18 2026 Project maintainers <maintainers@localhost> - 1.2.0-19
+- Use the certified ISO for stock builds and explicitly select Flash support.
+- Require Kickstart validation dependencies from the same installation disc.
+
 * Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-18
 - Return to login without querying an expired session after access is revoked.
 

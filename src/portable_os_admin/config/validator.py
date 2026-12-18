@@ -131,6 +131,14 @@ class BuiltinConfigValidator:
                 f"(ожидается одно из {SUPPORTED_ARCH} или пусто — как у текущей машины)"
             )
 
+        from ..install.backends import get_backend
+        binding = config.machine_binding
+        if type(binding.token_boot) is not bool:
+            errors.append("Для загрузки с Рутокена нужен логический признак.")
+        elif binding.token_boot and (config.target_os != "redos" or get_backend("redos").normalize_arch(config.arch) != "x86_64"
+                                     or not binding.slots or not config.revocation.enabled):
+            errors.append("Для Рутокена Flash нужны РЕД ОС x86_64, привязка ПК и служба доступа.")
+
         luks = config.luks
         if luks.cipher not in LUKS_CIPHERS:
             errors.append(

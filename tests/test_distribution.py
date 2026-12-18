@@ -951,3 +951,25 @@ def test_installer_rejects_replaced_rpm_before_install(session, tmp_path, kiosk_
 
     with pytest.raises(InstallError, match="подмена пакета"):
         installer._install_extra_packages(str(tmp_path/"root"), get_backend("redos"), stage, None, False, "")
+
+
+def test_stock_inventory_does_not_add_installed_vendor_driver(tmp_path, kiosk_config, monkeypatch):
+    from portable_os_admin.install import approval, token_boot
+    from portable_os_admin.errors import InstallError
+    import hashlib
+
+    path = tmp_path / "driver.so"
+    path.write_bytes(b"test")
+    monkeypatch.setattr(token_boot, "DRIVER", path)
+    monkeypatch.setattr(token_boot, "DIGEST", hashlib.sha256(path.read_bytes()).hexdigest())
+    kiosk_config.arch = "x86_64"
+    iso = tmp_path / "stand.iso"
+    iso.write_bytes(b"test iso")
+    assert approval.inventory(kiosk_config, iso, [])["token_driver"] is None
+    kiosk_config.machine_binding.token_boot = True
+    assert approval.inventory(kiosk_config, iso, [])["token_driver"] == token_boot.DIGEST
+    kiosk_config.arch = "amd64"
+    assert approval.inventory(kiosk_config, iso, [])["token_driver"] == token_boot.DIGEST
+    path.unlink()
+    with pytest.raises(InstallError):
+        approval.inventory(kiosk_config, iso, [])

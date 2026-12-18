@@ -1,3 +1,10 @@
+portable-os-admin (1.2.0-16) unstable; urgency=medium
+
+  * Совместимость лабораторной сборки с настройкой профиля Рутокена.
+  * Сверка контрольной суммы штатного ISO РЕД ОС до развёртывания.
+
+ -- Project maintainers <maintainers@localhost>  Fri, 18 Dec 2026 09:25:00 +0500
+
 portable-os-admin (1.2.0-15) unstable; urgency=medium
 
   * Возврат ко входу после принудительного прекращения доступа.

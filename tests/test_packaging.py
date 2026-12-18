@@ -92,7 +92,8 @@ def test_the_rpm_resolves_python_dependencies_from_the_operating_system():
     requires = {
         line.split()[1] for line in spec.splitlines() if line.startswith("Requires:")
     }
-    assert {"python3", "gtk3", "python3-gobject", "python3-cryptography"} <= requires
+    assert {"python3", "gtk3", "python3-gobject", "python3-cryptography",
+            "python3-kickstart", "python3-requests"} <= requires
     assert "python3-tkinter" not in requires
     assert "from portable_os_admin.gui.gtk3 import run" in spec
     assert "exec /usr/bin/python3 -I /usr/lib/portable-os-admin/app" in spec
@@ -151,3 +152,20 @@ def test_debian_and_redos_start_the_same_gtk_application():
     assert "from portable_os_admin.gui.gtk3 import run" in rules
     assert "python3-gi" in control and "gir1.2-gtk-3.0" in control
     assert "python3-tk" not in control
+
+
+def test_stock_installers_have_one_offline_source_and_no_alternate_database():
+    server = "packaging/revocation-server/"
+    unit = _read(server + "poa-revocation.service")
+    assert "media.sqlite" not in unit
+    for name in ("install.sh", "gateway-install.sh"):
+        script = _read(server + name)
+        assert "iso-packages.sh" in script
+        for external in ("apt-get", "certbot ", "dnf install", "--repo=updates", "python3-psycopg2"):
+            assert external not in script
+    installer = _read(server + "iso-packages.sh")
+    from portable_os_admin.install.approval import CERTIFIED_ISO
+    assert CERTIFIED_ISO in installer
+    for expected in ("--read-only", "sha256sum -c", "gpgcheck=1", "--disablerepo='*'", "rpmkeys -K",
+                     "postgresql-server-16.9-1.red80", "libpq-17.5-1.red80", "python3-kickstart"):
+        assert expected in installer

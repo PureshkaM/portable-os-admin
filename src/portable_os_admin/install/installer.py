@@ -502,9 +502,12 @@ class OSInstaller:
         from .access.files import is_enabled as access_enabled
         from . import approval
         self._inputs = None
-        if not dry_run and access_enabled(config):
+        if not dry_run:
             self._inputs = approval.inventory(config, image_path, self._extra_packages)
-            approval.require(self.session.container, config, approval.digest(self._inputs))
+            if self._inputs["iso"] != approval.CERTIFIED_ISO:
+                raise InstallError("Установочный образ не совпадает с утверждённым ISO РЕД ОС 8.0c.")
+            if access_enabled(config):
+                approval.require(self.session.container, config, approval.digest(self._inputs))
         build_id = crypto.new_short_id()
         root = os.path.join(destination, f"rootfs-{build_id}")
         plan = CommandPlan(device=root)
@@ -672,7 +675,9 @@ class OSInstaller:
                     from . import approval
                     if approval.inventory(config, self._approved_image, self._extra_packages) != self._inputs:
                         raise InstallError("Состав изменился при сборке. Подпись выпуска отменена.")
-                    approval.require(self.session.container, config, approval.digest(self._inputs))
+                    from .access.files import is_enabled as access_enabled
+                    if access_enabled(config):
+                        approval.require(self.session.container, config, approval.digest(self._inputs))
                 self._write_release(destination, root, metadata)
                 metadata.release_sha256 = distribution.sha256_of(os.path.join(destination, distribution.RELEASE_NAME))
             distribution.write_metadata(destination, metadata)
@@ -1093,7 +1098,7 @@ class OSInstaller:
             from .access.runtime import poa_slot
             for path, digest in self._written_files.items():
                 poa_slot.verify_file(path, digest)
-            if config.target_os == "redos" and config.arch == "x86_64":
+            if config.target_os == "redos" and backend.normalize_arch(config.arch) == "x86_64":
                 integrity.verify_efi(source, layout.mount_root, backend.grub_menu(layout, config))
             if self._collect_boot_manifest(layout, False) != identity.boot_manifest:
                 raise InstallError("Состав загрузочного раздела изменился во время записи.")
@@ -2025,8 +2030,11 @@ class OSInstaller:
                                             plan, dry_run, confirm)
         from . import token_boot
         self._token_boot = False
-        if config.target_os == "redos" and config.arch == "x86_64" and machine_binding.is_enabled(config):
+        if (config.machine_binding.token_boot and config.target_os == "redos"
+                and backend.normalize_arch(config.arch) == "x86_64" and machine_binding.is_enabled(config)):
             parts = token_boot.components()
+            if not parts and not dry_run:
+                raise InstallError("Для выбранного профиля нужна библиотека Рутокена Flash.")
             for relative, (content, mode) in parts.items():
                 target = f"{root}/{relative}"
                 run(["mkdir", "-p", target.rsplit("/", 1)[0]])

@@ -539,13 +539,17 @@ class ConfigWizardFrame(WizardFrame):
                 width=6,
             )
         self.binding_slots_var = tk.StringVar(value=str(self.config.machine_binding.slots))
-        add_field(
+        _, row = add_field(
             form,
             row,
             "Разных машин на носитель:",
             self.binding_slots_var,
             width=6,
         )
+
+        self.token_boot_var = tk.BooleanVar(value=self.config.machine_binding.token_boot)
+        ttk.Checkbutton(form, text="Загрузка с Рутокена Flash", variable=self.token_boot_var).grid(
+            row=row, column=1, sticky="w", pady=6)
 
     def _on_cipher_changed(self) -> None:
         allowed = LUKS_CIPHERS.get(self.cipher_var.get(), ())
@@ -556,6 +560,7 @@ class ConfigWizardFrame(WizardFrame):
             self.key_size_var.set(str(allowed[0]))
 
     def _save_step_disk(self) -> None:
+        self.config.machine_binding.token_boot = self.token_boot_var.get()
         disk = self.config.disk
         luks = self.config.luks
         for var, attr, default in (
