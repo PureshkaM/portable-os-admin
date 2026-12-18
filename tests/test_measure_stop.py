@@ -17,3 +17,16 @@ def test_late_exchange_and_missing_evidence():
     assert probe.measure(samples, **limits)["result"] == "в пределах"
     samples["frames"].pop(40)
     assert probe.measure(samples, **limits)["result"] == "не подтверждено"
+
+
+def test_observation_includes_late_restart_after_deadline(monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "tools/stand"))
+    from accept_timing import bounds
+
+    probes = [n / 4 for n in range(90, 400)]
+    args = ([30, 31], probes, probes, 30, 29.9, 60)
+    assert bounds([30, 31, 32], *args)[1]["result"] == "в пределах"
+    assert bounds([30, 31, 32, 96], *args)[1]["result"].startswith("превышение")
+    with pytest.raises(ValueError):
+        bounds([30, 31, 99.5], *args)

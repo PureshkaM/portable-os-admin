@@ -23,10 +23,18 @@ def last_server(kind):
 def bounds(clicks, frames, generated, attempts, origin, begin, limit):
     # Для независимого источника кадров используем контрольные окна по 1 с.
     # Ни один пропуск до последнего подтверждённого успеха не является остановкой.
+    import math
+    if not attempts or not generated or not begin <= origin:
+        raise ValueError("Нет независимых проб или неверная отметка сохранения")
+    # Учитываем и хвост опыта. Позднее возобновление обмена нельзя
+    # отбросить при обрезке рядов по испытательному пределу.
+    stop = math.floor(min(attempts[-1], generated[-1]) - origin)
+    if stop < limit + 1 or any(x > origin + stop for x in (*clicks, *frames)):
+        raise ValueError("Наблюдения оборвались до подтверждения остановки")
     samples = {}
     for direction, successes in (("input", clicks), ("frames", frames)):
         points = []
-        for i in range(-1, limit+2):
+        for i in range(-1, stop+1):
             t = origin+i
             if not any(t-1 < x <= t for x in attempts) or not any(t-1 < x <= t for x in generated):
                 raise RuntimeError("Пропуск в контрольных пробах")
