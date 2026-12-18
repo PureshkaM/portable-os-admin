@@ -364,3 +364,26 @@ def test_visible_catalog_refreshes_and_removes_last_button(monkeypatch, connect_
         assert window.stack.get_visible_child_name() == "totp"
     finally:
         window.destroy()
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="нужен экран (xvfb-run)")
+def test_forced_disconnect_returns_to_login_without_requesting_a_stale_catalog(monkeypatch, connect_module):
+    status = dict(authorized=True, activated=True, authenticated=False, reason="forbidden", working=False)
+    monkeypatch.setattr(launch, "ask", lambda *a, **k: status)
+    window = connect_module.ConnectWindow()
+    try:
+        window.working = True
+        window.targets = [dict(id="former")]
+        window._poll_update()
+        assert window.again_title.get_text() == "Сеанс завершён"
+        assert window.again_button.get_label() == "Ко входу"
+        assert not window.targets and not window.exit_button.get_sensitive()
+        assert "не подтверждена" in window.again_error.get_text()
+        window.again_button.clicked()
+        assert window.stack.get_visible_child_name() == "totp"
+        window._session_over(lock="confirmed", authenticated=True)
+        assert window.again_button.get_label() == "К рабочим местам"
+        window._poll_update()
+        assert window.again_button.get_label() == "Ко входу"
+    finally:
+        window.destroy()

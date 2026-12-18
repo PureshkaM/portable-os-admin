@@ -118,6 +118,9 @@ poa_connect.poa_launch.ask = lambda *a, **k: dict(authorized=True, activated=Tru
 employee.exit_button.clicked()
 capture(employee, "logout")
 assert employee.totp_error.get_style_context().has_class("access-success")
+employee._session_over("Сервер отказал в доступе. Обратитесь к администратору.", authenticated=False)
+assert employee.again_button.get_label() == "Ко входу"
+capture(employee, "revoked")
 initial = employee.dark
 employee.theme_button.clicked()
 employee.stack.set_visible_child_name("wifi")

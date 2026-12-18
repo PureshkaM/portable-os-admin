@@ -213,8 +213,9 @@ class ConnectWindow(Gtk.Window):
         self.rd_status = self._label()
         self._page("rudesktop", self._label("Работа в RuDesktop", big=True), self.rd_status, finish)
 
-        again = Gtk.Button(label="К рабочим местам")
-        again.connect("clicked", lambda *_: self._refresh_targets())
+        self.again_button = again = Gtk.Button(label="К рабочим местам")
+        self.can_return = True
+        again.connect("clicked", self._return_from_work)
         self.again_title = self._label("Подключение завершено.", big=True)
         self.again_error = self._label()
         self._page("again", self.again_title, self.again_error, again)
@@ -384,8 +385,12 @@ class ConnectWindow(Gtk.Window):
             self.stack.set_visible_child_name("totp")
         if self.working and status.get("working") is False:
             self.working = False
-            self._session_over(status.get("result") or (poa_launch.explain({"error": status["reason"]})
-                                                       if status.get("reason") else ""), status.get("lock"))
+            reason = status.get("reason")
+            message = status.get("result") or (poa_launch.explain({"error": reason}) if reason else "")
+            self._session_over(message, status.get("lock"), authenticated=status.get("authenticated") is True)
+        elif (self.stack.get_visible_child_name() == "again" and self.can_return
+              and status.get("authenticated") is False):
+            self._return_action(False)
         text = poa_launch.update_text(status.get("update") or {})
         self.update_label.set_text(text)
         self.update_label.set_visible(bool(text))
@@ -480,7 +485,8 @@ class ConnectWindow(Gtk.Window):
     def _wait_for_target(self, target: dict, deadline: float) -> bool:
         status = poa_launch.ask({"cmd": "status"}, timeout=5)
         if status.get("active") != target["id"] or status.get("generation") != self.generation:
-            self._session_over(poa_launch.explain({"error": status.get("reason") or "selection_changed"}))
+            self._session_over(poa_launch.explain({"error": status.get("reason") or "selection_changed"}),
+                               authenticated=status.get("authenticated") is True)
         elif status.get("route_ready"):
             password = self._ask_password(target) if target["type"] == "rdp" else ""
             if password is None:
@@ -522,7 +528,7 @@ class ConnectWindow(Gtk.Window):
                                             else "Блокировка не подтверждена.")
                 self._refresh_targets()
             else:
-                self._session_over(poa_launch.explain({"error": "session_expired"}))
+                self._session_over(poa_launch.explain({"error": "session_expired"}), authenticated=False)
         self._background({"cmd": "disconnect"}, done)
 
     def _open_portal(self) -> None:
@@ -534,9 +540,29 @@ class ConnectWindow(Gtk.Window):
         if answer.get("error"):
             self.wait_label.set_text(poa_launch.explain(answer))
 
-    def _session_over(self, reason: str = "", lock=None) -> None:
+    def _return_action(self, authenticated):
+        self.can_return = authenticated
+        self.again_button.set_label("К рабочим местам" if authenticated else "Ко входу")
+        self.again_button.set_tooltip_text("Проверить доступные рабочие места" if authenticated
+                                           else "Проверить доступ и вернуться к окну входа")
+        if not authenticated:
+            self.targets = []
+            self.exit_button.set_sensitive(False)
+            self.again_title.set_markup("<big>Сеанс завершён</big>")
+
+    def _return_from_work(self, *_):
+        if self.can_return:
+            self._refresh_targets()
+            return
+        self.totp_entry.set_text("")
+        self._login_message("")
+        self.stack.set_visible_child_name("wait")
+        self._poll()
+
+    def _session_over(self, reason: str = "", lock=None, *, authenticated=True) -> None:
         self.again_title.set_markup(
             f"<big>{'Подключение не удалось.' if reason else 'Подключение завершено.'}</big>")
+        self._return_action(authenticated)
         protection = ("Блокировка подтверждена ресурсом." if lock == "confirmed"
                       else "Блокировка удалённого рабочего места не подтверждена.")
         self.again_error.set_text((reason + "\n" if reason else "") + protection)

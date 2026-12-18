@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        17%{?dist}
+Release:        18%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -124,6 +124,9 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-18
+- Return to login without querying an expired session after access is revoked.
+
 * Thu Dec 17 2026 Project maintainers <maintainers@localhost> - 1.2.0-17
 - Verify approved build inputs and recover incomplete initial registration.
 - Bind update permissions and event receipts to the requesting device.
