@@ -1,3 +1,10 @@
+portable-os-admin (1.2.0-18) unstable; urgency=medium
+
+  * Сверка ключей и статуса носителя до выпуска назначения.
+  * Учёт прерванного восстановления и времени отказа для новых сборок.
+
+ -- Project maintainers <maintainers@localhost>  Fri, 18 Dec 2026 12:20:00 +0500
+
 portable-os-admin (1.2.0-17) unstable; urgency=medium
 
   * Проверка совместимости mkfs.ext4 до изменения разделов носителя.

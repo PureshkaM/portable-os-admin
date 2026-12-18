@@ -1,6 +1,6 @@
 Name:           portable-os-admin
 Version:        1.2.0
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        Приложение администратора переносных устройств
 
 License:        MIT
@@ -126,6 +126,10 @@ install -m 755 packaging/polkit/launch-root %{buildroot}/usr/lib/portable-os-adm
 /usr/lib/portable-os-admin/launch-root
 
 %changelog
+* Fri Dec 18 2026 Project maintainers <maintainers@localhost> - 1.2.0-21
+- Check local status and recipient keys before issuing an assignment.
+- Include recovery receipts and accurate denial timestamps in new builds.
+
 * Fri Dec 18 2026 Project maintainers <maintainers@localhost> - 1.2.0-20
 - Probe ext4 features before writing media on RED OS 8.0c.
 
