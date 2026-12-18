@@ -1,40 +1,16 @@
 #!/bin/sh
-# Разворачивает ресурс отзыва одной командой.
-#
-#   sh install.sh --domain revoke.example.org
-#
-# Приложения на этот момент ещё нет, и это определяет весь порядок: сервер
-# ставится первым и в одиночку. Он сам создаёт ключ отзыва, отдаёт его открытую
-# часть по /pubkey и печатает одноразовый код знакомства. Дальше администратор
-# в приложении вводит адрес сервера и этот код -- приложение забирает открытый
-# ключ и отправляет свой. Больше никаких файлов между машинами носить не надо.
-#
-# Что делает: ставит зависимости, кладёт службу, заводит каталоги и ключ,
-# включает TLS, поднимает всё это. Повторный запуск безопасен -- каждый шаг
-# проверяет, сделан ли он уже, и существующий ключ не трогает.
-#
-# Чего не делает намеренно:
-#
-# * **Не поднимает ничего лишнего.** Одна служба на стандартной библиотеке
-#   Python, sqlite вместо базы данных, nginx как приём TLS. Репозиторий пакетов
-#   при желании живёт на этой же машине статическим каталогом -- см. --repo-root.
-# * **Не заводит администраторов молча.** Первый приходит по коду знакомства,
-#   код сгорает после него. Следующим код выписывает владелец сервера -- одной
-#   строкой, она напечатана в конце установки.
+# Установка на РЕД ОС 8.0c с проверенного ISO.
+# sh install.sh --iso /path/redos.iso --domain access.example.org --tls-cert chain.pem --tls-key key.pem
 set -eu
 
 DOMAIN=""
 KEY=""
 REPO_ROOT=""
-EMAIL=""
+ISO=""
 ORG=""
 LAB_VPN=""
 KIT_NAME=""
 KIT_DIR=""
-DB=postgresql
-CLUSTER_NEW=""
-CLUSTER_KIT=""
-NODE=""
 TLS_CERT=""
 TLS_KEY=""
 
@@ -44,31 +20,21 @@ usage() {
   install.sh --domain <имя> [параметры]
 
 Обязательные:
-  --domain <имя>            публичное имя, на которое берётся сертификат
+  --domain <имя>            адрес службы
+  --iso <путь>              файл сертифицированного образа РЕД ОС 8.0c
+  --tls-cert <файл> --tls-key <файл>    цепочка TLS и закрытый ключ в PEM
 
 Необязательные:
   --revocation-key <файл>   взять готовый закрытый ключ отзыва вместо нового
                             (нужно только при переносе сервера: носители носят
                             в себе открытую часть старого ключа)
   --repo-root <каталог>     раздавать этот каталог как /repo (репозиторий пакетов)
-  --email <адрес>           адрес для Let's Encrypt (по умолчанию без адреса)
-  --tls-cert <файл> --tls-key <файл>
-                            свой сертификат TLS (цепочка в PEM) вместо Let's
-                            Encrypt -- для закрытых сетей и своего УЦ
-  --db postgresql|sqlite    база (по умолчанию postgresql на этой же машине;
-                            sqlite -- только стенд и переход)
   --lab-vpn                 создать ключи OpenVPN для отдельного тестового шлюза
   --org <название>          название организации в УЦ стенда (по умолчанию домен)
   --gateway-kit <имя> <каталог>
                             выпустить комплект для тестового шлюза и выйти.
                             Сначала установите сервер с --lab-vpn
 
-Кластер (не меньше трёх узлов; на каждом -- приложение, PostgreSQL под
-Patroni и etcd; у каждого узла свой --domain, все они -- в описателе):
-  --cluster-new n1=IP,n2=IP,n3=IP --node n1 --cluster-kit <каталог>
-                            первый узел: создать комплект кластера и встать
-  --cluster-kit <каталог> --node <имя>
-                            остальные узлы: встать по перенесённому комплекту
 USAGE
     exit 2
 }
@@ -79,13 +45,11 @@ while [ $# -gt 0 ]; do
         --revocation-key) KEY=$2; shift 2 ;;
         --repo-root) REPO_ROOT=$2; shift 2 ;;
         --lab-vpn) LAB_VPN=1; shift ;;
-        --email) EMAIL=$2; shift 2 ;;
+        --iso) ISO=$2; shift 2 ;;
         --tls-cert) TLS_CERT=$2; shift 2 ;;
         --tls-key) TLS_KEY=$2; shift 2 ;;
-        --db) DB=$2; shift 2 ;;
-        --cluster-new) CLUSTER_NEW=$2; shift 2 ;;
-        --cluster-kit) CLUSTER_KIT=$2; shift 2 ;;
-        --node) NODE=$2; shift 2 ;;
+        --db) [ "$2" = postgresql ] || { echo "Поддерживается только PostgreSQL с ISO" >&2; exit 2; }; shift 2 ;;
+        --cluster-*|--node) echo "На штатном ISO нет Patroni и etcd. Автоустановка этого кластера отключена." >&2; exit 2 ;;
         --org) ORG=$2; shift 2 ;;
         --gateway-kit) KIT_NAME=$2; KIT_DIR=$3; shift 3 ;;
         -h|--help) usage ;;
@@ -112,80 +76,13 @@ fi
 [ -n "$DOMAIN" ] || usage
 [ -n "$ORG" ] || ORG=$DOMAIN
 [ -z "$KEY" ] || [ -f "$KEY" ] || { echo "нет файла ключа: $KEY" >&2; exit 1; }
-case "$DB" in postgresql|sqlite) ;; *) echo "--db: postgresql или sqlite" >&2; exit 1 ;; esac
-if [ -n "$CLUSTER_KIT$CLUSTER_NEW$NODE" ]; then
-    [ -n "$CLUSTER_KIT" ] && [ -n "$NODE" ] || { echo "кластер: нужны --cluster-kit и --node" >&2; exit 1; }
-    [ -n "$CLUSTER_NEW" ] || [ -d "$CLUSTER_KIT" ] || { echo "нет комплекта $CLUSTER_KIT" >&2; exit 1; }
-    DB=cluster
-fi
-if [ -n "$TLS_CERT$TLS_KEY" ]; then
-    [ -f "$TLS_CERT" ] && [ -f "$TLS_KEY" ] || { echo "--tls-cert и --tls-key: оба файла" >&2; exit 1; }
-fi
-[ "$(id -u)" = "0" ] || { echo "нужны права root" >&2; exit 1; }
-
+[ -f "$TLS_CERT" ] && [ -f "$TLS_KEY" ] && [ -f "$ISO" ] || usage
+[ "$(id -u)" = 0 ] || { echo "Нужны права root" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
-
-ACME_CERT=/etc/letsencrypt/live/$DOMAIN/fullchain.pem
-ACME_KEY=/etc/letsencrypt/live/$DOMAIN/privkey.pem
-CERTBOT_PACKAGE=
-if [ -z "$TLS_CERT" ] && [ ! -f "$ACME_CERT" ]; then
-    CERTBOT_PACKAGE=certbot
-fi
-LAB_VPN_PACKAGE=
-if [ -n "$LAB_VPN" ] || [ -f "$KEYS/tls-crypt-v2" ] || \
-    { [ -n "$CLUSTER_KIT" ] && [ -f "$CLUSTER_KIT/keys/tls-crypt-v2" ]; }; then
-    # Утилита создаёт ключи tls-crypt-v2 для стенда.
-    LAB_VPN_PACKAGE=openvpn
-fi
-
-REDOS_CERTIFIED=
-if [ -r /etc/os-release ] && (
-    . /etc/os-release
-    [ "${ID:-}" = redos ] && [ "${EDITION:-}" = Certified ]
-); then
-    REDOS_CERTIFIED=1
-    command -v dnf >/dev/null 2>&1 || { echo "Для сертифицированной РЕД ОС требуется dnf" >&2; exit 1; }
-fi
-
-dnf_install() {
-    if [ -n "$REDOS_CERTIFIED" ]; then
-        dnf --repo=base --repo=updates \
-            --setopt=base.gpgcheck=1 --setopt=updates.gpgcheck=1 \
-            --setopt=base.skip_if_unavailable=False --setopt=updates.skip_if_unavailable=False \
-            install -y -q "$@"
-    else
-        dnf install -y -q "$@"
-    fi
-}
-
-echo "== зависимости"
-if [ -z "$REDOS_CERTIFIED" ] && command -v apt-get >/dev/null 2>&1; then
-    apt-get update -qq
-    apt-get install -y -q --no-install-recommends \
-        python3 python3-cryptography openssl nginx ${LAB_VPN_PACKAGE:+openvpn} ${CERTBOT_PACKAGE:+certbot} >/dev/null
-    # libnss-systemd: имя временного пользователя службы (DynamicUser) должно
-    # разрешаться -- по нему PostgreSQL пускает её без пароля (peer). Без него
-    # «local user with ID … does not exist» (проверено на чистом Debian 13).
-    [ "$DB" = sqlite ] || apt-get install -y -q --no-install-recommends \
-        postgresql python3-psycopg2 libnss-systemd >/dev/null
-    [ "$DB" != cluster ] || apt-get install -y -q --no-install-recommends \
-        patroni python3-etcd etcd-server etcd-client >/dev/null   # DCS etcd3 Patroni -- на python3-etcd
-elif command -v dnf >/dev/null 2>&1; then
-    dnf_install python3 python3-cryptography openssl nginx ${LAB_VPN_PACKAGE:+openvpn} ${CERTBOT_PACKAGE:+certbot} || {
-        status=$?
-        if [ -n "$REDOS_CERTIFIED" ] && [ -n "$CERTBOT_PACKAGE" ]; then
-            echo "Проверьте репозитории base и updates. Если certbot в них недоступен, передайте готовые TLS-файлы через --tls-cert и --tls-key." >&2
-        fi
-        exit "$status"
-    }
-    [ "$DB" != cluster ] || { echo "кластер пока ставится только на Debian" >&2; exit 1; }
-    if [ "$DB" = postgresql ]; then
-        dnf_install postgresql-server python3-psycopg2
-        [ -f /var/lib/pgsql/data/PG_VERSION ] || postgresql-setup --initdb
-    fi
-else
-    echo "не знаю менеджера пакетов этой системы; поставьте python3-cryptography, nginx${CERTBOT_PACKAGE:+ и certbot} сами" >&2
-fi
+profile=server
+if [ -n "$LAB_VPN" ] || [ -f "$KEYS/tls-crypt-v2" ]; then profile=server-vpn; fi
+sh "$HERE/iso-packages.sh" "$profile" "$ISO"
+[ -f /var/lib/pgsql/data/PG_VERSION ] || postgresql-setup --initdb
 
 echo "== служба"
 # Скрипт и пакет v3 -- вместе в одном каталоге: скрипт ищет пакет рядом с собой.
@@ -194,11 +91,6 @@ install -m 755 "$HERE/poa-revocation-server.py" "$LIB/poa-revocation-server.py"
 install -m 644 "$HERE"/poa_access/*.py "$LIB/poa_access/"
 ln -sf "$LIB/poa-revocation-server.py" /usr/local/sbin/poa-revocation-server.py
 install -m 644 "$HERE/poa-revocation.service" /etc/systemd/system/poa-revocation.service
-install -m 755 "$HERE/cluster.sh" "$LIB/cluster.sh"
-if [ "$DB" = cluster ] && [ -z "$CLUSTER_NEW" ]; then
-    # Ключи сервера на всех узлах одинаковые: до шага ниже, иначе он создал бы свой.
-    sh "$LIB/cluster.sh" keys "$CLUSTER_KIT"
-fi
 
 echo "== ключ отзыва"
 mkdir -p /etc/poa-revocation
@@ -237,59 +129,56 @@ if [ -f "$KEYS/ca-key" ] && [ -f "$KEYS/ca-cert" ]; then
 else
     rm -f "$SERVICE_DROPINS/lab-vpn.conf"
 fi
-if [ -n "$CLUSTER_NEW" ] && [ ! -d "$CLUSTER_KIT" ]; then
-    sh "$LIB/cluster.sh" kit "$CLUSTER_KIT" "$ORG" "$CLUSTER_NEW"
-fi
 
 echo "== база"
 # PostgreSQL на этой же машине, вход службы -- по unix-сокету без пароля
 # (peer): у службы DynamicUser с именем юнита, ему и принадлежит роль. Пароля
 # нет ни в юните, ни на диске. Старая база sqlite переносится один раз.
-if [ "$DB" = cluster ]; then
-    sh "$LIB/cluster.sh" node "$CLUSTER_KIT" "$NODE"
-elif [ "$DB" = postgresql ]; then
-    PGURL="postgresql://poa-revocation@/poa_access?host=/run/postgresql"
-    MIGRATE_URL="postgresql:///poa_access?host=/run/postgresql"   # вход как postgres
-    systemctl enable --now postgresql >/dev/null 2>&1 || systemctl enable --now postgresql.service
-    PSQL="runuser -u postgres -- psql -qtA"
-    $PSQL -c "SELECT 1 FROM pg_roles WHERE rolname = 'poa-revocation'" | grep -q 1 \
-        || $PSQL -c 'CREATE ROLE "poa-revocation" LOGIN'
-    $PSQL -c "SELECT 1 FROM pg_database WHERE datname = 'poa_access'" | grep -q 1 \
-        || runuser -u postgres -- createdb -O poa-revocation poa_access
-    for OLD in /var/lib/private/poa-revocation/media.sqlite /var/lib/poa-revocation/media.sqlite; do
-        [ -f "$OLD" ] || continue
-        systemctl stop poa-revocation.service 2>/dev/null || true
-        TMP=$(mktemp -d)
-        cp "$OLD" "$TMP/media.sqlite"
-        chown -R postgres "$TMP"
-        (cd "$LIB" && runuser -u postgres -- python3 -m poa_access.migrate "$TMP/media.sqlite" \
-            "$MIGRATE_URL" --role poa-revocation)
-        rm -rf "$TMP"
-        mv "$OLD" "$OLD.migrated"
-        echo "база sqlite перенесена в PostgreSQL ($OLD.migrated оставлен как копия)"
-        break
+PGURL="postgresql://poa-revocation@/poa_access?host=/run/postgresql"
+MIGRATE_URL="postgresql:///poa_access?host=/run/postgresql"   # вход как postgres
+systemctl enable --now postgresql >/dev/null 2>&1 || systemctl enable --now postgresql.service
+PSQL="runuser -u postgres -- psql -qtA"
+$PSQL -c "SELECT 1 FROM pg_roles WHERE rolname = 'poa-revocation'" | grep -q 1 \
+    || $PSQL -c 'CREATE ROLE "poa-revocation" LOGIN'
+$PSQL -c "SELECT 1 FROM pg_database WHERE datname = 'poa_access'" | grep -q 1 \
+    || runuser -u postgres -- createdb -O poa-revocation poa_access
+for OLD in /var/lib/private/poa-revocation/media.sqlite /var/lib/poa-revocation/media.sqlite; do
+    [ -f "$OLD" ] || continue
+    systemctl stop poa-revocation.service 2>/dev/null || true
+    TMP=$(mktemp -d)
+    # Атомарный снимок включает завершённые транзакции из WAL.
+    python3 - "$OLD" "$TMP/media.sqlite" <<'PY'
+from pathlib import Path
+from contextlib import closing
+import sqlite3, sys
+with closing(sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)) as src:
+    with closing(sqlite3.connect(sys.argv[2])) as dst:
+        src.backup(dst)
+PY
+    chown -R postgres "$TMP"
+    (cd "$LIB" && runuser -u postgres -- python3 -m poa_access.migrate "$TMP/media.sqlite" \
+        "$MIGRATE_URL" --role poa-revocation)
+    rm -rf "$TMP"
+    [ ! -e "$OLD.migrated" ] || { echo "Архив переноса уже существует" >&2; exit 1; }
+    mv "$OLD" "$OLD.migrated"
+    for ext in -wal -shm; do
+        if [ -f "$OLD$ext" ]; then mv "$OLD$ext" "$OLD.migrated$ext"; fi
     done
-    printf '[Service]\nEnvironment="POA_DB=%s"\n' "$PGURL" \
-        > "$SERVICE_DROPINS/db.conf"
-else
-    rm -f "$SERVICE_DROPINS/db.conf"
-fi
+    echo "база sqlite перенесена в PostgreSQL ($OLD.migrated оставлен как копия)"
+    break
+done
+printf '[Service]\nEnvironment="POA_DB=%s"\n' "$PGURL" \
+    > "$SERVICE_DROPINS/db.conf"
 
 echo "== приём и TLS"
-SITE=/etc/nginx/sites-available/poa-revocation
-ACME=/var/www/poa-acme
-mkdir -p "$ACME"
-# Оба блока пишет этот скрипт, а certbot только выпускает сертификат.
-# `certbot --nginx --redirect` переделывал блок порта 80 в перенаправление
-# всего подряд -- и проба портала (/v3/probe, Э14) получала 301: любой
-# носитель решил бы, что сидит за гостиничным порталом.
+SITE=/etc/nginx/conf.d/poa-revocation.conf
+mkdir -p /etc/nginx/conf.d
 port80() {
     echo "server {"
     echo "    listen 80;"
     echo "    server_name $DOMAIN;"
     echo "    # Проба портала -- только по HTTP и без перенаправления."
     echo "    location = /v3/probe { proxy_pass http://127.0.0.1:8081; }"
-    echo "    location /.well-known/acme-challenge/ { root $ACME; }"
     echo "    location / { return 301 https://\$host\$request_uri; }"
     echo "}"
 }
@@ -321,37 +210,12 @@ port443() {
     echo "    location / { return 404; }"
     echo "}"
 }
-mkdir -p /etc/nginx/sites-enabled
-ln -sf "$SITE" /etc/nginx/sites-enabled/poa-revocation
-rm -f /etc/nginx/sites-enabled/default
-
-if [ -n "$TLS_CERT" ]; then
-    mkdir -p /etc/poa-revocation/tls
-    install -m 644 "$TLS_CERT" /etc/poa-revocation/tls/fullchain.pem
-    install -m 600 "$TLS_KEY" /etc/poa-revocation/tls/privkey.pem
-    CERT=/etc/poa-revocation/tls/fullchain.pem
-    CERT_KEY=/etc/poa-revocation/tls/privkey.pem
-else
-    CERT=$ACME_CERT
-    CERT_KEY=$ACME_KEY
-    if [ ! -f "$CERT" ]; then
-        # Сначала только порт 80 -- через него Let's Encrypt проверяет домен.
-        port80 > "$SITE"
-        nginx -t -q
-        systemctl reload nginx
-        if [ -n "$EMAIL" ]; then
-            set -- --agree-tos -m "$EMAIL"
-        else
-            set -- --agree-tos --register-unsafely-without-email
-        fi
-        # Ключ TLS сохраняется при продлении: носители закрепляют его отпечаток
-        # (SPKI) в описателе сервера, и новый ключ каждые 90 дней оборвал бы им связь.
-        certbot certonly --webroot -w "$ACME" -d "$DOMAIN" --non-interactive --reuse-key \
-            --deploy-hook "systemctl reload nginx" "$@"
-    fi
-fi
-{ port80; port443 "$CERT" "$CERT_KEY"; } > "$SITE"
+mkdir -p /etc/poa-revocation/tls
+install -m 644 "$TLS_CERT" /etc/poa-revocation/tls/fullchain.pem
+install -m 600 "$TLS_KEY" /etc/poa-revocation/tls/privkey.pem
+{ port80; port443 /etc/poa-revocation/tls/fullchain.pem /etc/poa-revocation/tls/privkey.pem; } > "$SITE"
 nginx -t -q
+systemctl enable --now nginx
 systemctl reload nginx
 grep -q "listen 443" "$SITE" || { echo "TLS не настроен: в $SITE нет 443" >&2; exit 1; }
 
@@ -360,9 +224,7 @@ systemctl daemon-reload
 systemctl enable --now poa-revocation.service >/dev/null
 systemctl restart poa-revocation.service
 sleep 2
-# В кластере служба поднимется, когда Patroni выберет ведущего (нужен
-# кворум -- второй узел): до того она перезапускается сама.
-systemctl is-active poa-revocation.service || [ "$DB" = cluster ]
+systemctl is-active poa-revocation.service
 
 # Код знакомства служба создаёт сама при первом старте: каталог состояния
 # принадлежит ей, а не root, и писать туда снаружи -- лишняя возня с правами.

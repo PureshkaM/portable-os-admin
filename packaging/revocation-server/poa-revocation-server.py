@@ -167,7 +167,6 @@ class Database:
 
     def __init__(self, path, *, history=None) -> None:
         self.path = path
-        # sqlite-файл или postgresql://… (Э17) -- запросы одни и те же.
         self.database = SharedDatabase(path)
         self.database.history = history
         with self.database.tx() as db:
@@ -176,7 +175,7 @@ class Database:
                 " media_id TEXT PRIMARY KEY,"
                 " owner TEXT NOT NULL,"
                 " state TEXT NOT NULL,"
-                " counter INTEGER NOT NULL,"
+                " counter BIGINT NOT NULL,"
                 " updated_at TEXT NOT NULL)"
             )
             for statement in authority.SCHEMA:
@@ -189,7 +188,7 @@ class Database:
                 "CREATE TABLE IF NOT EXISTS nonces ("
                 " media_id TEXT NOT NULL,"
                 " nonce TEXT NOT NULL,"
-                " seen_at INTEGER NOT NULL,"
+                " seen_at BIGINT NOT NULL,"
                 " PRIMARY KEY (media_id, nonce))"
             )
 
@@ -632,7 +631,7 @@ def main() -> int:
     parser.add_argument("--key", required=True, type=pathlib.Path,
                         help="закрытый ключ отзыва в PEM: им подписываются ответы носителям")
     parser.add_argument("--db", required=True,
-                        help="база: файл sqlite или postgresql://… (Э17); "
+                        help="адрес базы postgresql://…; "
                              "пароль PostgreSQL -- в ~/.pgpass или PGPASSFILE, не в строке")
     parser.add_argument("--admins", type=pathlib.Path, default=None,
                         help="каталог с открытыми ключами допущенных администраторов "
@@ -644,9 +643,8 @@ def main() -> int:
     parser.add_argument("--credentials", type=pathlib.Path, default=None,
                         help="каталог ключей сервера доступа v3 (учётные данные systemd); "
                              "без него работает только v2")
-    parser.add_argument("--state", type=pathlib.Path, default=None,
-                        help="каталог состояния v3: выпуски, описатель, настройки VPN "
-                             "(по умолчанию -- каталог базы)")
+    parser.add_argument("--state", type=pathlib.Path, required=True,
+                        help="каталог файлов опубликованных выпусков")
     parser.add_argument("--history", type=pathlib.Path, help="Закрытый каталог независимой истории")
     parser.add_argument("--history-key", type=pathlib.Path, help="Отдельный 32-байтный ключ истории")
     parser.add_argument("--totp-fail-limit", type=int, choices=range(1, v3.TOTP_FAIL_LIMIT+1),
@@ -663,9 +661,7 @@ def main() -> int:
     Handler.key = serialization.load_pem_private_key(args.key.read_bytes(), password=None)
     Handler.db = Database(args.db, history=history)
     Handler.store = Store(args.db, history=history)
-    if args.state is None and Handler.store.database.postgres:
-        parser.error("с PostgreSQL нужен --state: каталог выпусков и ключей сервера")
-    Handler.state_dir = args.state or pathlib.Path(args.db).parent
+    Handler.state_dir = args.state
     Handler.secrets = (secrets_store.load(args.credentials, sign_key_path=args.key)
                        if args.credentials else secrets_store.ServerSecrets(sign_key=Handler.key))
     Handler.admins = load_admins(args.admins)

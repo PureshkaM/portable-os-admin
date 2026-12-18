@@ -1,156 +1,186 @@
-"""База сервера доступа: sqlite (стенд, переход) или PostgreSQL (Э17).
+"""PostgreSQL из РЕД ОС 8.0c через штатную libpq и ctypes.
 
-Запросы пишутся один раз, в общем диалекте:
-
-* параметры -- `?` (для PostgreSQL переводятся в `%s`);
-* вставка без перезаписи -- `INSERT ... ON CONFLICT DO NOTHING`, с заменой --
-  `ON CONFLICT(ключ) DO UPDATE SET ...`: это понимают оба (sqlite с 3.24);
-* в DDL -- `INTEGER`, `BLOB`, `INTEGER PRIMARY KEY AUTOINCREMENT`; для
-  PostgreSQL они становятся `BIGINT`, `BYTEA`, `BIGSERIAL PRIMARY KEY`.
-  `BIGINT`, а не `INTEGER`: номера команд администратора -- миллисекунды
-  (1,8·10¹²), в int4 они не помещаются.
-
-Главное свойство переносится как есть: **одна транзакция -- одна блокировка
-записи на всю базу**. В sqlite это `BEGIN IMMEDIATE`, в PostgreSQL --
-`pg_advisory_xact_lock` первой же командой транзакции. Шаг входа (nonce,
-звено, `last_step` TOTP) меняется целиком или никак, и два параллельных
-запроса с одним звеном не проходят оба. Глобальная сериализация, а не
-блокировка строки: запросов единицы в секунду, а ошибиться с набором
-блокируемых строк дороже, чем потерять параллельность.
+Команды службы передают значения отдельно от SQL. Одна транзакция
+обрабатывает один шаг с блокировкой pg_advisory_xact_lock.
 """
 from __future__ import annotations
 
 import contextlib
+import ctypes as c
+from functools import lru_cache
 import os
 import re
-import sqlite3
+from urllib.parse import urlsplit, parse_qsl
 
-#: Ключ advisory-блокировки сервера доступа (произвольное, но постоянное число).
-LOCK_KEY = 0x504F41  # «POA»
-
-_DDL = (
-    (re.compile(r"\bINTEGER PRIMARY KEY AUTOINCREMENT\b"), "BIGSERIAL PRIMARY KEY"),
-    (re.compile(r"\bINTEGER\b"), "BIGINT"),
-    (re.compile(r"\bBLOB\b"), "BYTEA"),
-)
+LOCK_KEY = 0x504F41
+SERVER_VERSION = 160009
+LIBPQ_VERSION = 170005
 
 
-class IntegrityError(Exception):
-    """Нарушение ключа -- одинаково для обеих баз."""
+class DatabaseError(RuntimeError):
+    """Сообщение без строки подключения, тела запроса и его параметров."""
+
+
+class IntegrityError(DatabaseError):
+    """Нарушение ограничения целостности."""
+
+
+@lru_cache(maxsize=1)
+def _library():
+    pq = c.CDLL("/usr/lib64/libpq.so.5")
+    ptr, text, num = c.c_void_p, c.c_char_p, c.c_int
+    strings = c.POINTER(text)
+
+    def bind(name, result, *args):
+        fn = getattr(pq, name)
+        fn.restype = result
+        fn.argtypes = args
+
+    bind("PQlibVersion", num)
+    bind("PQconnectdbParams", ptr, strings, strings, num)
+    bind("PQstatus", num, ptr)
+    bind("PQserverVersion", num, ptr)
+    bind("PQfinish", None, ptr)
+    bind("PQexecParams", ptr, ptr, text, num, c.POINTER(c.c_uint), strings,
+         c.POINTER(num), c.POINTER(num), num)
+    bind("PQresultStatus", num, ptr)
+    bind("PQresultErrorField", text, ptr, num)
+    bind("PQclear", None, ptr)
+    bind("PQcmdTuples", text, ptr)
+    bind("PQntuples", num, ptr)
+    bind("PQnfields", num, ptr)
+    bind("PQfname", text, ptr, num)
+    bind("PQftype", c.c_uint, ptr, num)
+    bind("PQgetisnull", num, ptr, num, num)
+    bind("PQgetvalue", text, ptr, num, num)
+    if pq.PQlibVersion() != LIBPQ_VERSION:
+        raise DatabaseError("Нужна библиотека libpq из утверждённого ISO РЕД ОС 8.0c")
+    return pq
+
+
+def _param(value):
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        return b"\\x" + value.hex().encode("ascii")
+    if type(value) not in (str, int, float) or "\0" in str(value):
+        raise ValueError("Недопустимый параметр PostgreSQL")
+    return str(value).encode("utf-8")
+
+
+def _decode(value, oid):
+    if oid in (20, 21, 23, 26):
+        return int(value)
+    if oid == 17:
+        if not value.startswith(b"\\x"):
+            raise DatabaseError("Требуется шестнадцатеричный формат bytea")
+        return bytes.fromhex(value[2:].decode("ascii"))
+    if oid == 16:
+        return value == b"t"
+    return value.decode("utf-8")
 
 
 class Row(dict):
-    """Строка, доступная и по имени, и по номеру (как sqlite3.Row)."""
-
-    def __init__(self, names, values) -> None:
+    def __init__(self, names, values):
         super().__init__(zip(names, values))
-        self._values = list(values)
+        self._values = values
 
     def __getitem__(self, key):
-        if isinstance(key, int):
-            return self._values[key]
-        return super().__getitem__(key)
-
-    def keys(self):  # noqa: D401 - как у sqlite3.Row
-        return list(super().keys())
+        return self._values[key] if isinstance(key, int) else super().__getitem__(key)
 
 
 class Cursor:
-    def __init__(self, cursor, postgres: bool) -> None:
-        self._cursor = cursor
-        self._postgres = postgres
-
-    @property
-    def rowcount(self) -> int:
-        return self._cursor.rowcount
-
-    def _row(self, raw):
-        if raw is None:
-            return None
-        names = [d[0] for d in self._cursor.description]
-        values = [bytes(v) if isinstance(v, memoryview) else v for v in raw]
-        return Row(names, values)
+    def __init__(self, pq, result):
+        size = pq.PQnfields(result)
+        names = [pq.PQfname(result, col).decode() for col in range(size)]
+        types = [pq.PQftype(result, col) for col in range(size)]
+        self.rowcount = int(pq.PQcmdTuples(result) or b"0")
+        # Все строки копируются до освобождения PGresult.
+        self._rows = iter([Row(names, [
+            None if pq.PQgetisnull(result, row, col) else _decode(pq.PQgetvalue(result, row, col), oid)
+            for col, oid in enumerate(types)]) for row in range(pq.PQntuples(result))])
 
     def fetchone(self):
-        if self._cursor.description is None:
-            return None
-        return self._row(self._cursor.fetchone())
+        return next(self._rows, None)
 
     def fetchall(self):
-        if self._cursor.description is None:
-            return []
-        return [self._row(r) for r in self._cursor.fetchall()]
+        return list(self._rows)
 
     def __iter__(self):
-        return iter(self.fetchall())
+        return self._rows
 
 
 class Connection:
-    """Соединение внутри транзакции: `execute` в общем диалекте."""
+    def __init__(self, pq, raw):
+        self.pq, self.raw = pq, raw
 
-    def __init__(self, raw, postgres: bool) -> None:
-        self.raw = raw
-        self.postgres = postgres
-
-    #: Выражение «порядковый номер строки» для таблиц без своего id.
-    @property
-    def rowid(self) -> str:
-        return "id" if self.postgres else "rowid"
-
-    def execute(self, sql: str, params=()) -> Cursor:
-        if self.postgres:
-            import psycopg2
-
-            sql = sql.replace("%", "%%").replace("?", "%s")
-            cursor = self.raw.cursor()
-            try:
-                cursor.execute(sql, tuple(params))
-            except psycopg2.IntegrityError as exc:
-                raise IntegrityError(str(exc)) from exc
-            return Cursor(cursor, True)
+    def execute(self, sql, params=()):
+        if not self.raw:
+            raise DatabaseError("Соединение закрыто")
+        params = tuple(params)
+        if sql.count("?") != len(params) or "\0" in sql:
+            raise ValueError("Неверное число параметров PostgreSQL")
+        ids = iter(range(1, len(params) + 1))
+        statement = re.sub(r"\?", lambda _: f"${next(ids)}", sql).encode("utf-8")
+        values = (c.c_char_p * len(params))(*map(_param, params))
+        pq = self.pq
+        result = pq.PQexecParams(self.raw, statement, len(params), None, values, None, None, 0)
+        if not result:
+            raise DatabaseError("Нет ответа PostgreSQL")
         try:
-            return Cursor(self.raw.execute(sql, tuple(params)), False)
-        except sqlite3.IntegrityError as exc:
-            raise IntegrityError(str(exc)) from exc
+            if pq.PQresultStatus(result) not in (1, 2):  # PGRES_COMMAND_OK, PGRES_TUPLES_OK
+                state = pq.PQresultErrorField(result, ord("C")) or b"unknown"
+                error = IntegrityError if state.startswith(b"23") else DatabaseError
+                raise error("Ошибка PostgreSQL, SQLSTATE " + state.decode("ascii", "replace"))
+            return Cursor(pq, result)
+        finally:
+            pq.PQclear(result)
 
-    def columns(self, table: str) -> set[str]:
-        if self.postgres:
-            rows = self.execute("SELECT column_name FROM information_schema.columns"
-                                " WHERE table_name = ?", (table,)).fetchall()
-            return {r[0] for r in rows}
-        return {r[1] for r in self.raw.execute(f"PRAGMA table_info({table})")}
+    def columns(self, table):
+        rows = self.execute("SELECT column_name FROM information_schema.columns"
+                            " WHERE table_schema=current_schema() AND table_name=?", (table,))
+        return {r[0] for r in rows}
 
-    def ddl(self, statement: str) -> None:
-        """CREATE/ALTER в диалекте sqlite -- переводится для PostgreSQL."""
-        if self.postgres:
-            for pattern, replacement in _DDL:
-                statement = pattern.sub(replacement, statement)
+    def ddl(self, statement):
         self.execute(statement)
 
 
 class Database:
-    """`postgresql://…` -- PostgreSQL; иначе -- путь к файлу sqlite."""
+    def __init__(self, target, role: str | None = None):
+        target = str(target)
+        if not target.startswith(("postgresql://", "postgres://")) or "\0" in target:
+            raise ValueError("Укажите postgresql://. Старый файл можно перенести через poa_access.migrate.")
+        parts = urlsplit(target)
+        if (parts.password is not None or any(k.lower() == "password" for k, _ in parse_qsl(parts.query))
+                or parts.fragment or not parts.path.strip("/")):
+            raise ValueError("Нужна база PostgreSQL без пароля в адресе")
+        if role and not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]{0,62}", role):
+            raise ValueError("Неверное имя роли PostgreSQL")
+        self.target, self.role, self.history = target, role, None
 
-    def __init__(self, target, role: str | None = None) -> None:
-        self.history = None
-        self.target = str(target)
-        self.postgres = self.target.startswith(("postgresql://", "postgres://"))
-        #: Роль, от имени которой работать после входа (`SET ROLE`): перенос
-        #: данных входит как postgres, а таблицы должны принадлежать службе.
-        self.role = role
-
-    @staticmethod
-    def _password() -> dict:
-        """Пароль кластера -- из файла учётных данных systemd
-        (`POA_DB_PASSWORD_FILE`), а не через PGPASSFILE: systemd выкладывает
-        учётные данные с правами 0440 и ACL, а libpq молча игнорирует файл
-        паролей с правом группы («no password supplied», стенд 03.10.2026).
-        Один узел обходится без пароля (peer)."""
+    @contextlib.contextmanager
+    def connect(self):
+        pq = _library()
+        settings = {"dbname": self.target, "client_encoding": "UTF8"}
         path = os.environ.get("POA_DB_PASSWORD_FILE")
-        if not path:
-            return {}
-        with open(path, encoding="utf-8") as handle:
-            return {"password": handle.read().strip()}
+        if path:
+            with open(path, encoding="utf-8") as handle:
+                settings["password"] = handle.read().strip()
+        vector = c.c_char_p * (len(settings) + 1)
+        raw = pq.PQconnectdbParams(vector(*map(_param, settings)), vector(*map(_param, settings.values())), 1)
+        if not raw:
+            raise DatabaseError("Не удалось создать подключение PostgreSQL")
+        conn = Connection(pq, raw)
+        try:
+            if pq.PQstatus(raw) != 0:
+                raise DatabaseError("Служба PostgreSQL недоступна или вход отклонён")
+            if pq.PQserverVersion(raw) != SERVER_VERSION:
+                raise DatabaseError("Нужна версия PostgreSQL из утверждённого ISO РЕД ОС 8.0c")
+            conn.execute("SET client_min_messages TO warning")
+            yield conn
+        finally:
+            conn.raw = None
+            pq.PQfinish(raw)
 
     @contextlib.contextmanager
     def tx(self):
@@ -165,33 +195,16 @@ class Database:
 
     @contextlib.contextmanager
     def _transaction(self):
-        """Транзакция с блокировкой записи с первой же команды."""
-        if self.postgres:
-            import psycopg2
-
-            raw = psycopg2.connect(self.target, **self._password())
+        with self.connect() as conn:
+            conn.execute("BEGIN")
             try:
-                conn = Connection(raw, True)
                 if self.role:
-                    from psycopg2 import sql
-
-                    raw.cursor().execute(sql.SQL("SET ROLE {}").format(sql.Identifier(self.role)))
+                    conn.execute(f'SET LOCAL ROLE "{self.role}"')
+                conn.execute("SET LOCAL bytea_output = 'hex'")
                 conn.execute("SELECT pg_advisory_xact_lock(?)", (LOCK_KEY,))
                 yield conn
-                raw.commit()
+                conn.execute("COMMIT")
             except BaseException:
-                raw.rollback()
+                with contextlib.suppress(DatabaseError):
+                    conn.execute("ROLLBACK")
                 raise
-            finally:
-                raw.close()
-            return
-        raw = sqlite3.connect(self.target, timeout=30, isolation_level=None)
-        try:
-            raw.execute("BEGIN IMMEDIATE")
-            yield Connection(raw, False)
-            raw.execute("COMMIT")
-        except BaseException:
-            raw.execute("ROLLBACK")
-            raise
-        finally:
-            raw.close()

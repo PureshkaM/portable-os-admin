@@ -21,13 +21,7 @@ ExecStart=/usr/local/sbin/poa-revocation-server.py \
     --admins /var/lib/poa-revocation/admins \
     --host 127.0.0.1 --port 8081
 
-# База -- PostgreSQL на этой же машине (install.sh пишет POA_DB в
-# poa-revocation.service.d/db.conf) или, для стенда, файл sqlite.
-Environment=POA_DB=/var/lib/poa-revocation/media.sqlite
-# База и список администраторов лежат в /var/lib, а не рядом с ключом: ключ
-# служба только читает, а это -- пишет. Список пишется потому, что первый
-# администратор заводится по одноразовому коду: сервер разворачивают раньше,
-# чем появляется приложение, и на момент установки класть в него нечего.
+# Адрес обязателен. При утрате db.conf служба не создаёт запасную базу.
 StateDirectory=poa-revocation
 
 # Ключ отдаётся через учётные данные systemd, а не правами на файл.

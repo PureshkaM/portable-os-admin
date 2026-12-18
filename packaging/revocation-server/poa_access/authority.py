@@ -8,8 +8,8 @@ import re
 
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS permissions (key_id TEXT PRIMARY KEY, policy TEXT NOT NULL,"
-    " revoked INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE IF NOT EXISTS receipts (key_id TEXT, counter INTEGER, digest TEXT NOT NULL,"
+    " revoked BIGINT NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS receipts (key_id TEXT, counter BIGINT, digest TEXT NOT NULL,"
     " result TEXT NOT NULL, PRIMARY KEY(key_id,counter))",
 )
 ROLES = {

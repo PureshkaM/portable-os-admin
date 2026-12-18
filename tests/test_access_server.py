@@ -52,30 +52,9 @@ class Clock:
         return self.now
 
 
-def _database(root: pathlib.Path):
-    """База теста: sqlite-файл или, если задана POA_TEST_PG
-    (`postgresql://роль:пароль@хост/postgres`), отдельная база PostgreSQL на
-    тест (Э17) -- тот же набор тестов проверяет обе."""
-    import os
-
-    admin_url = os.environ.get("POA_TEST_PG")
-    if not admin_url:
-        return root / "media.sqlite", None
-    import psycopg2
-
-    name = f"poa_t_{secrets.token_hex(6)}"
-    conn = psycopg2.connect(admin_url)
-    conn.autocommit = True
-    conn.cursor().execute(f"CREATE DATABASE {name}")
-    conn.close()
-    url = admin_url.rsplit("/", 1)[0] + f"/{name}"
-
-    def drop():
-        conn = psycopg2.connect(admin_url)
-        conn.autocommit = True
-        conn.cursor().execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
-        conn.close()
-    return url, drop
+def _database(root):
+    from pg_fixture import temporary_schema
+    return temporary_schema()
 
 
 class _Server:
@@ -739,7 +718,7 @@ def test_logout_retry_cannot_close_a_new_session(server, device):
     assert device.post("/v3/session/catalog", {"session": new, "nonce": secrets.token_hex(16)})[0] == 200
 
 
-def test_recovery_checkpoint_needs_complete_chain_and_external_head(server, device, tmp_path):
+def test_recovery_checkpoint_needs_complete_chain_and_external_head(server, device, tmp_path, pg_schema):
     from poa_access.checkpoint import checkpoint, restore
     key = secrets.token_bytes(32)
     store = server.handler.store
@@ -749,7 +728,7 @@ def test_recovery_checkpoint_needs_complete_chain_and_external_head(server, devi
     server.handler.db.put(MEDIA, server.admin_id, "revoked", 2, None)
     head = checkpoint(store, server.admin, key, last, old)
     assert MEDIA.encode() not in last.read_bytes()
-    args = head, key, server.handler.admins, server.admin, tmp_path / "restored.sqlite"
+    args = head, key, server.handler.admins, server.admin, pg_schema
     for files in ([first], [last], []):
         with pytest.raises(ValueError):
             restore(files, *args)
@@ -1081,13 +1060,13 @@ def test_recovery_keeps_denials_and_used_slots_after_checkpoint(server, tmp_path
         assert server.admin_cmd("log", media=active.media)[0] == 403
 
 
-def test_first_admin_requires_separate_keys_and_cannot_bootstrap_twice(tmp_path):
+def test_first_admin_requires_separate_keys_and_cannot_bootstrap_twice(tmp_path, pg_schema):
     import subprocess
     import sys
     from portable_os_admin.admin.vault import generate_login, public_login
     from poa_access import authority
 
-    db_file = tmp_path / "roles.sqlite"
+    db_file = pg_schema
     public = generate_login(tmp_path / "personal.pem", "TestLogin-2026!")
     fingerprint, _ = public_login(public)
     key = fingerprint[:16]
@@ -1172,11 +1151,7 @@ def test_rejected_log_insert_cannot_undo_block_or_logout(server, device, monkeyp
     configure_workplaces(server)
     device.choose(device.login()["grant"])
     with server.handler.store.tx() as db:
-        if db.postgres:
-            db.execute("ALTER TABLE server_log ADD CHECK (kind IS NULL) NOT VALID")
-        else:
-            db.execute("CREATE TRIGGER broken_log BEFORE INSERT ON server_log "
-                       "BEGIN SELECT RAISE(ABORT, 'log unavailable'); END")
+        db.execute("ALTER TABLE server_log ADD CHECK (kind IS NULL) NOT VALID")
     assert device.post("/v3/session", {"totp": "invalid", "link": device.link, "status": {}})[0] == 401
     assert device.session()[0] == 423
     with server.handler.store.tx() as db:
@@ -1196,7 +1171,7 @@ def test_published_release_cannot_be_overwritten_by_upload(server):
     assert server.request("GET", "/v3/release/d1/1/release.json")[:2] == (200, data)
 
 
-def test_descriptor_and_vpn_survive_restore_but_not_aborted_command(server, monkeypatch, tmp_path):
+def test_descriptor_and_vpn_survive_restore_but_not_aborted_command(server, monkeypatch, tmp_path, pg_schema):
     from poa_access.checkpoint import checkpoint, restore
 
     doc = {"descriptor": {"serial": 12}}
@@ -1214,7 +1189,7 @@ def test_descriptor_and_vpn_survive_restore_but_not_aborted_command(server, monk
     assert server.admin_cmd("vpn", remotes=remotes)[0] == 200
     backup, key = tmp_path/"settings.backup", secrets.token_bytes(32)
     head = checkpoint(server.handler.store, server.admin, key, backup)
-    restored = restore([backup], head, key, server.handler.admins, server.admin, tmp_path/"settings.sqlite")
+    restored = restore([backup], head, key, server.handler.admins, server.admin, pg_schema)
     monkeypatch.setattr(server.handler, "store", restored)
     (tmp_path/"descriptor.json").write_text("{}")
     (tmp_path/"vpn.json").write_text("{}")
@@ -1277,14 +1252,14 @@ def test_key_revocation_allows_only_scoped_reader_to_trace_previous_session(serv
     assert not server.admin_cmd("log")[1]["server"]
 
 
-def test_restored_database_never_renews_a_pre_failure_vpn_certificate(server, device, tmp_path):
+def test_restored_database_never_renews_a_pre_failure_vpn_certificate(server, device, tmp_path, pg_schema):
     from poa_access.checkpoint import checkpoint, restore
     configure_workplaces(server)
     device.choose(device.login()["grant"])
     key = secrets.token_bytes(32)
     path = tmp_path / "issued.aes"
     head = checkpoint(server.handler.store, server.admin, key, path)
-    result = restore([path], head, key, server.handler.admins, server.admin, tmp_path / "after.sqlite")
+    result = restore([path], head, key, server.handler.admins, server.admin, pg_schema)
     with result.tx() as db:
         assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
         assert db.execute("SELECT revoked_at FROM certs").fetchone()[0] is not None

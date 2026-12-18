@@ -44,7 +44,7 @@ def checkpoint(store, signer, key, destination, previous=""):
         for table in TABLES:
             if table in VOLATILE:
                 continue
-            order = f" ORDER BY {db.rowid}" if table == "device_events" else ""
+            order = " ORDER BY id" if table == "device_events" else ""
             data[table] = [dict(row) for row in db.execute(f"SELECT * FROM {table}" + order)]
         payload = json.dumps(dict(previous=previous, tables=data), default=_encode).encode()
         nonce = secrets.token_bytes(12)
@@ -103,8 +103,6 @@ def materialize(tables, digest, trusted, signer, empty_database):
             valid = db.columns(table)
             for source in rows:
                 row = dict(source)
-                if table == "device_events" and not db.postgres:
-                    row.pop("id", None)
                 if set(row) - set(valid):
                     raise ValueError("Несовместимая схема")
                 fields = list(row)
@@ -116,9 +114,8 @@ def materialize(tables, digest, trusted, signer, empty_database):
         # Действующие служебные сеансы не восстанавливаются. Сохраняем
         # номера сертификатов для нового списка отзыва на шлюзе.
         db.execute("UPDATE certs SET revoked_at=? WHERE revoked_at IS NULL", (int(time.time()),))
-        if db.postgres:
-            for table in ("device_events", "server_log"):
-                db.execute(f"SELECT setval(pg_get_serial_sequence('{table}','id'),"
-                           f" COALESCE(MAX(id),0)+1,false) FROM {table}")
+        for table in ("device_events", "server_log"):
+            db.execute(f"SELECT setval(pg_get_serial_sequence('{table}','id'),"
+                       f" COALESCE(MAX(id),0)+1,false) FROM {table}")
         Store.log(db, "restore_verified", admin=actor)
     return store

@@ -1,13 +1,4 @@
-"""Хранилище сервера доступа поверх той же базы, что и v2: sqlite или
-PostgreSQL (`poa_access.db`, этап Э17).
-
-Главное свойство -- **один шаг входа = одна транзакция с блокировкой**: nonce,
-звено и `last_step` TOTP меняются вместе. Иначе два параллельных запроса с
-одним звеном прошли бы оба, и цепочка раздвоилась бы -- ровно то, что звено
-должно ловить. Как это даёт каждая из баз -- в `poa_access.db`.
-
-Звенья хранятся только хешами: копия базы не даёт предъявить звено.
-"""
+"""Хранилище PostgreSQL для реестра, выдачи и сеансов службы доступа."""
 from __future__ import annotations
 
 import json
@@ -19,74 +10,74 @@ from . import authority
 SCHEMA = (
     # Столбцы v3 у записи носителя v2.
     "ALTER TABLE media ADD COLUMN alg TEXT",
-    "ALTER TABLE media ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE media ADD COLUMN blocked BIGINT NOT NULL DEFAULT 0",
     "ALTER TABLE media ADD COLUMN group_id TEXT",
     "ALTER TABLE media ADD COLUMN assignment_key TEXT",
 )
 TABLES = authority.SCHEMA + (
-    "CREATE TABLE IF NOT EXISTS history_anchor (id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,"
-    " serial INTEGER NOT NULL,digest TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS history_anchor (id BIGINT PRIMARY KEY,epoch TEXT NOT NULL,"
+    " serial BIGINT NOT NULL,digest TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS service_settings (name TEXT PRIMARY KEY, document TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS release_keys (signer TEXT, key_id TEXT, PRIMARY KEY(signer,key_id))",
     "CREATE TABLE IF NOT EXISTS retired_signers (signer TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS decision_holds (employee TEXT,resource TEXT, PRIMARY KEY(employee,resource))",
-    "CREATE TABLE IF NOT EXISTS vaults (key_id TEXT PRIMARY KEY, version INTEGER NOT NULL,"
+    "CREATE TABLE IF NOT EXISTS vaults (key_id TEXT PRIMARY KEY, version BIGINT NOT NULL,"
     " envelope TEXT NOT NULL,digest TEXT NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS recovery_use (media_id TEXT,slot INTEGER,request_hash TEXT NOT NULL,"
+    "CREATE TABLE IF NOT EXISTS recovery_use (media_id TEXT,slot BIGINT,request_hash TEXT NOT NULL,"
     " PRIMARY KEY(media_id,slot))",
     "CREATE TABLE IF NOT EXISTS issuance (media_id TEXT PRIMARY KEY,employee TEXT NOT NULL,"
     " evidence TEXT NOT NULL,signature TEXT NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS decisions (employee TEXT,resource TEXT,allowed INTEGER NOT NULL,"
-    " revision INTEGER NOT NULL, PRIMARY KEY(employee,resource))",
-    "CREATE TABLE IF NOT EXISTS approvals (media_id TEXT,resource TEXT,version INTEGER NOT NULL,"
-    " decision INTEGER NOT NULL,PRIMARY KEY(media_id,resource))",
-    "CREATE TABLE IF NOT EXISTS pending_factor (media_id TEXT PRIMARY KEY,code_hash TEXT,link BLOB)",
+    "CREATE TABLE IF NOT EXISTS decisions (employee TEXT,resource TEXT,allowed BIGINT NOT NULL,"
+    " revision BIGINT NOT NULL, PRIMARY KEY(employee,resource))",
+    "CREATE TABLE IF NOT EXISTS approvals (media_id TEXT,resource TEXT,version BIGINT NOT NULL,"
+    " decision BIGINT NOT NULL,PRIMARY KEY(media_id,resource))",
+    "CREATE TABLE IF NOT EXISTS pending_factor (media_id TEXT PRIMARY KEY,code_hash TEXT,link BYTEA)",
     "CREATE TABLE IF NOT EXISTS access ("
-    " media_id TEXT PRIMARY KEY, totp BLOB, last_step INTEGER NOT NULL DEFAULT 0,"
-    " link_c TEXT, link_p TEXT, activated INTEGER NOT NULL DEFAULT 0,"
-    " fails INTEGER NOT NULL DEFAULT 0, dst BLOB, events_acked INTEGER NOT NULL DEFAULT 0)",
+    " media_id TEXT PRIMARY KEY, totp BYTEA, last_step BIGINT NOT NULL DEFAULT 0,"
+    " link_c TEXT, link_p TEXT, activated BIGINT NOT NULL DEFAULT 0,"
+    " fails BIGINT NOT NULL DEFAULT 0, dst BYTEA, events_acked BIGINT NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS link_history ("
     " media_id TEXT NOT NULL, h TEXT NOT NULL, PRIMARY KEY (media_id, h))",
     "CREATE TABLE IF NOT EXISTS activations ("
-    " code_hash TEXT PRIMARY KEY, media_id TEXT NOT NULL, expires INTEGER NOT NULL,"
-    " used_by TEXT, issued_at INTEGER NOT NULL)",
+    " code_hash TEXT PRIMARY KEY, media_id TEXT NOT NULL, expires BIGINT NOT NULL,"
+    " used_by TEXT, issued_at BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS nonces3 ("
-    " nonce TEXT PRIMARY KEY, media_id TEXT NOT NULL, expires INTEGER NOT NULL)",
+    " nonce TEXT PRIMARY KEY, media_id TEXT NOT NULL, expires BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS certs ("
-    " serial TEXT PRIMARY KEY, media_id TEXT NOT NULL, not_after INTEGER NOT NULL,"
-    " revoked_at INTEGER)",
+    " serial TEXT PRIMARY KEY, media_id TEXT NOT NULL, not_after BIGINT NOT NULL,"
+    " revoked_at BIGINT)",
     "CREATE TABLE IF NOT EXISTS targets ("
     " media_id TEXT NOT NULL, target_id TEXT NOT NULL, spec TEXT NOT NULL,"
     " PRIMARY KEY (media_id, target_id))",
     "CREATE TABLE IF NOT EXISTS target_versions ("
-    " media_id TEXT NOT NULL, target_id TEXT NOT NULL, version INTEGER NOT NULL,"
+    " media_id TEXT NOT NULL, target_id TEXT NOT NULL, version BIGINT NOT NULL,"
     " PRIMARY KEY (media_id, target_id))",
     "CREATE TABLE IF NOT EXISTS work_assignments ("
-    " media_id TEXT PRIMARY KEY, version INTEGER NOT NULL, bundle TEXT NOT NULL)",
+    " media_id TEXT PRIMARY KEY, version BIGINT NOT NULL, bundle TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS employee_sessions ("
-    " media_id TEXT PRIMARY KEY, session_id TEXT, mfa_until INTEGER NOT NULL,"
-    " media_counter INTEGER NOT NULL, status TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 0,"
-    " target_id TEXT, revision TEXT, lease_until INTEGER)",
+    " media_id TEXT PRIMARY KEY, session_id TEXT, mfa_until BIGINT NOT NULL,"
+    " media_counter BIGINT NOT NULL, status TEXT NOT NULL, generation BIGINT NOT NULL DEFAULT 0,"
+    " target_id TEXT, revision TEXT, lease_until BIGINT)",
     "CREATE TABLE IF NOT EXISTS groups ("
-    " id TEXT PRIMARY KEY, parent TEXT, distribution TEXT, allow_vm INTEGER)",
+    " id TEXT PRIMARY KEY, parent TEXT, distribution TEXT, allow_vm BIGINT)",
     "CREATE TABLE IF NOT EXISTS distributions ("
     " id TEXT PRIMARY KEY, family TEXT NOT NULL, arch TEXT NOT NULL,"
-    " layout INTEGER NOT NULL, min_serial INTEGER NOT NULL DEFAULT 0)",
+    " layout BIGINT NOT NULL, min_serial BIGINT NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS releases ("
-    " distribution TEXT NOT NULL, serial INTEGER NOT NULL, files TEXT NOT NULL,"
-    " published_at INTEGER NOT NULL, PRIMARY KEY (distribution, serial))",
+    " distribution TEXT NOT NULL, serial BIGINT NOT NULL, files TEXT NOT NULL,"
+    " published_at BIGINT NOT NULL, PRIMARY KEY (distribution, serial))",
     "CREATE TABLE IF NOT EXISTS device_events ("
-    " media_id TEXT NOT NULL, seq INTEGER NOT NULL, code TEXT NOT NULL, t INTEGER,"
-    " boot TEXT, params TEXT, received INTEGER NOT NULL, PRIMARY KEY (media_id, seq))",
+    " media_id TEXT NOT NULL, seq BIGINT NOT NULL, code TEXT NOT NULL, t BIGINT,"
+    " boot TEXT, params TEXT, received BIGINT NOT NULL, PRIMARY KEY (media_id, seq))",
     "CREATE TABLE IF NOT EXISTS server_log ("
-    " id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, kind TEXT NOT NULL,"
+    " id BIGSERIAL PRIMARY KEY, t BIGINT NOT NULL, kind TEXT NOT NULL,"
     " media_id TEXT, detail TEXT)",
     "CREATE TABLE IF NOT EXISTS admin_counters ("
-    " key_id TEXT PRIMARY KEY, counter INTEGER NOT NULL)",
+    " key_id TEXT PRIMARY KEY, counter BIGINT NOT NULL)",
     # Таблица v2 (числа запросов /v2/state): её заводит и служба v2, а здесь --
     # чтобы схему целиком создавал один класс (перенос в PostgreSQL, Э17).
     "CREATE TABLE IF NOT EXISTS nonces ("
-    " media_id TEXT NOT NULL, nonce TEXT NOT NULL, seen_at INTEGER NOT NULL,"
+    " media_id TEXT NOT NULL, nonce TEXT NOT NULL, seen_at BIGINT NOT NULL,"
     " PRIMARY KEY (media_id, nonce))",
 )
 #: Корень дерева групп. Его назначение -- дистрибутив по умолчанию.
@@ -105,7 +96,7 @@ class Store:
                 # PostgreSQL): таблица v2 заводится здесь в той же форме, что у v2.
                 db.ddl(
                     "CREATE TABLE media (media_id TEXT PRIMARY KEY, owner TEXT NOT NULL,"
-                    " state TEXT NOT NULL, counter INTEGER NOT NULL, updated_at TEXT NOT NULL,"
+                    " state TEXT NOT NULL, counter BIGINT NOT NULL, updated_at TEXT NOT NULL,"
                     " device_key TEXT, last_seen TEXT, version TEXT, machine TEXT)"
                 )
                 present = db.columns("media")
@@ -115,9 +106,7 @@ class Store:
                     db.ddl(statement)
             for statement in TABLES:
                 db.ddl(statement)
-            if db.postgres:
-                # У sqlite порядок событий -- rowid; у PostgreSQL его нет.
-                db.execute("ALTER TABLE device_events ADD COLUMN IF NOT EXISTS id BIGSERIAL")
+            db.execute("ALTER TABLE device_events ADD COLUMN IF NOT EXISTS id BIGSERIAL")
             db.execute("INSERT INTO groups (id, parent) VALUES (?, NULL) ON CONFLICT DO NOTHING",
                        (ROOT_GROUP,))
 

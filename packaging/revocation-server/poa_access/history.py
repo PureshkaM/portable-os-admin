@@ -39,7 +39,7 @@ def _snapshot(db):
         if table == "service_settings" and not db.columns(table):
             result[table] = []
             continue
-        order = f" ORDER BY {db.rowid}" if table == "device_events" else ""
+        order = " ORDER BY id" if table == "device_events" else ""
         rows = [dict(r) for r in db.execute(f"SELECT * FROM {table}" + order)]
         if not order:
             rows.sort(key=_json)

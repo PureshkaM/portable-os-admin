@@ -693,10 +693,8 @@ def test_database_loss_before_first_hold_does_not_restore_pending_access(world, 
         admin.command("decision", **{**pair, "employee": "foreign"}, allowed=False)
     assert ledger.token() == before
 
-    # Реальный отказ подключения. Для SQLite путь ведёт в каталог,
-    # для PostgreSQL — к заведомо отсутствующему локальному сокету.
-    unavailable = (f"dbname=postgres host={tmp_path}/absent connect_timeout=2"
-                   if store.database.postgres else str(tmp_path))
+    # Используем отсутствующий локальный сокет PostgreSQL.
+    unavailable = f"postgresql:///poa_stand?host={tmp_path}/absent&connect_timeout=2"
     with monkeypatch.context() as patch:
         patch.setattr(store.database, "target", unavailable)
         with pytest.raises(AccessServerError, match="Результат неизвестен"):

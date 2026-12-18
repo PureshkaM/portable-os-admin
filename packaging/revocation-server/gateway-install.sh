@@ -1,7 +1,7 @@
 #!/bin/sh
 # OpenVPN-шлюз для носителей: роль `gateway` (LIVE-2.0).
 #
-#   sh gateway-install.sh --kit <каталог комплекта> --server https://access.example.org \
+#   sh gateway-install.sh --iso /path/redos.iso --kit <каталог комплекта> --server https://access.example.org \
 #                         --lan <сеть рабочих мест, например 10.20.0.0/16> [--pool 10.8.0.0/24]
 #
 # Комплект выпускает сервер доступа: `install.sh --gateway-kit <имя> <каталог>`.
@@ -18,6 +18,7 @@
 # этот сценарий её не заменяет.
 set -eu
 
+ISO=""
 KIT=""
 SERVER=""
 LAN=""
@@ -26,6 +27,7 @@ POOL_TCP="10.9.0.0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --iso) ISO=$2; shift 2 ;;
         --kit) KIT=$2; shift 2 ;;
         --server) SERVER=$2; shift 2 ;;
         --lan) LAN=$2; shift 2 ;;
@@ -40,27 +42,8 @@ for f in ca.crt gateway.key gateway.crt tls-crypt-v2-server.key name; do
 done
 NAME=$(cat "$KIT/name")
 
-REDOS_CERTIFIED=
-if [ -r /etc/os-release ] && (
-    . /etc/os-release
-    [ "${ID:-}" = redos ] && [ "${EDITION:-}" = Certified ]
-); then
-    REDOS_CERTIFIED=1
-    command -v dnf >/dev/null 2>&1 || { echo "Для сертифицированной РЕД ОС требуется dnf" >&2; exit 1; }
-fi
-
-echo "== зависимости"
-if [ -n "$REDOS_CERTIFIED" ]; then
-    dnf --repo=base --repo=updates \
-        --setopt=base.gpgcheck=1 --setopt=updates.gpgcheck=1 \
-        --setopt=base.skip_if_unavailable=False --setopt=updates.skip_if_unavailable=False \
-        install -y -q openvpn nftables curl
-elif command -v apt-get >/dev/null 2>&1; then
-    apt-get update -qq
-    apt-get install -y -q --no-install-recommends openvpn nftables curl >/dev/null
-elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y -q openvpn nftables curl
-fi
+HERE=$(cd "$(dirname "$0")" && pwd)
+sh "$HERE/iso-packages.sh" gateway "$ISO"
 
 echo "== ключи"
 D=/etc/openvpn/poa

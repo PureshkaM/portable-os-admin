@@ -1537,9 +1537,8 @@ def _cmd_log(h, db, obj):
         params = tuple(scope)
     rows = db.execute(f"SELECT * FROM server_log WHERE id > ? AND {condition} ORDER BY id LIMIT 500",
                       (since, *params)).fetchall()
-    rowid = db.rowid
-    events_rows = db.execute(f"SELECT {rowid} AS id, * FROM device_events WHERE {rowid} > ?"
-                             f" AND {condition} ORDER BY {rowid} LIMIT 2000", (events_since, *params)).fetchall()
+    events_rows = db.execute("SELECT * FROM device_events WHERE id > ?"
+                             f" AND {condition} ORDER BY id LIMIT 2000", (events_since, *params)).fetchall()
     device = []
     for row in events_rows:
         record = dict(row)

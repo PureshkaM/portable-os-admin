@@ -12,6 +12,6 @@
   из запечатанной связки);
 * `ca` -- сертификаты OpenVPN на сутки и CRL;
 * `tlscrypt` -- клиентские ключи `tls-crypt-v2` через `openvpn --genkey`;
-* `store` -- хранилище (sqlite; PostgreSQL -- этап Э17 за тем же интерфейсом);
+* `store` -- хранилище PostgreSQL;
 * `v3` -- обработчики HTTP.
 """

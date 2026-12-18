@@ -62,7 +62,8 @@ class _Server:
         self.admin = ed25519.Ed25519PrivateKey.generate()
         self.stranger = ed25519.Ed25519PrivateKey.generate()
         self.admins_dir = root / "admins"
-        self.db_path = root / "media.sqlite"
+        from pg_fixture import temporary_schema
+        self.db_path, self._drop = temporary_schema()
         admins = {
             srv.fingerprint(self.admin.public_key()): self.admin.public_key(),
             srv.fingerprint(self.stranger.public_key()): self.stranger.public_key(),
@@ -89,6 +90,7 @@ class _Server:
     def close(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
+        self._drop()
 
     # -- запросы -----------------------------------------------------------
     def request(self, method: str, path: str, headers=None, body: bytes | None = None):
@@ -248,7 +250,7 @@ def test_medium_persists_revocation_without_touching_its_key(server, device, tmp
     shutil.rmtree(run_dir)
     assert server.publish("cafe0001", 3, "ok") == 410
     assert server.handler.db.record_of("cafe0001")["state"] == "revoked"
-    with sqlite3.connect(server.db_path) as db:
+    with server.handler.db.database.tx() as db:
         db.execute("UPDATE media SET state = 'ok' WHERE media_id = 'cafe0001'")
     poll()
     assert not (run_dir / "authorized").exists()
@@ -346,12 +348,12 @@ def test_a_replayed_nonce_does_not_move_the_last_contact(server, device):
 def test_nonces_are_forgotten_after_a_week(server, device):
     server.publish("cafe0001", 1, "ok", _raw_public(device))
     old = int(time.time()) - srv.NONCE_TTL_SECONDS - 60
-    with sqlite3.connect(server.db_path) as db:
+    with server.handler.db.database.tx() as db:
         db.execute("INSERT INTO nonces VALUES ('cafe0001', ?, ?)", ("f" * 32, old))
     assert server.ask("cafe0001", device)[0] == 200
-    with sqlite3.connect(server.db_path) as db:
+    with server.handler.db.database.tx() as db:
         left = db.execute("SELECT count(*) FROM nonces WHERE nonce = ?", ("f" * 32,)).fetchone()
-    assert left == (0,)
+    assert left[0] == 0
 
 
 # -- выпуск носителя ----------------------------------------------------------
@@ -490,7 +492,7 @@ def test_a_crooked_content_length_is_400_not_500(server, path, length):
         conn.close()
 
 
-def test_a_database_of_1_0_0_is_migrated_without_losing_records(tmp_path, device):
+def test_a_database_of_1_0_0_is_migrated_without_losing_records(tmp_path, device, pg_schema):
     path = tmp_path / "media.sqlite"
     admin = ed25519.Ed25519PrivateKey.generate()
     owner = srv.fingerprint(admin.public_key())
@@ -502,8 +504,10 @@ def test_a_database_of_1_0_0_is_migrated_without_losing_records(tmp_path, device
         db.execute("INSERT INTO media VALUES ('cafe0001', ?, 'revoked', 7, '2026-09-13')",
                    (owner,))
 
-    database = srv.Database(path)
-    srv.Database(path)  # повторный запуск службы -- без ошибок
+    from poa_access.migrate import migrate
+    migrate(str(path), pg_schema)
+    database = srv.Database(pg_schema)
+    srv.Database(pg_schema)  # повторный запуск службы -- без ошибок
 
     record = database.record_of("cafe0001")
     assert (record["owner"], record["state"], record["counter"]) == (owner, "revoked", 7)

@@ -12,7 +12,8 @@
 from __future__ import annotations
 
 import argparse
-import sqlite3
+from contextlib import closing
+from pathlib import Path
 import sys
 
 from .store import Store
@@ -32,37 +33,55 @@ class MigrationError(Exception):
 
 
 def migrate(sqlite_path: str, target: str, role: str | None = None) -> dict[str, int]:
-    source = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
-    source.row_factory = sqlite3.Row
-    present = {r[0] for r in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    import sqlite3
     store = Store(target, role)
-    if not store.database.postgres:
-        raise MigrationError("перенос -- только в PostgreSQL (postgresql://…)")
+    with closing(sqlite3.connect(Path(sqlite_path).resolve(strict=True).as_uri()+"?mode=ro", uri=True)) as source:
+        source.execute("PRAGMA query_only=ON")
+        source.execute("PRAGMA trusted_schema=OFF")
+        source.execute("BEGIN")
+        source.row_factory = sqlite3.Row
+        return _import(source, store)
+
+
+def _import(source, store):
+    present = {r[0] for r in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     counts: dict[str, int] = {}
     with store.tx() as db:
+        if "history_anchor" in present and source.execute("SELECT 1 FROM history_anchor").fetchone():
+            raise MigrationError("Для защищённой базы требуется сверка по независимой истории")
+        fresh = not any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
+                        for t in TABLES if t != "groups")
+        if fresh and "groups" in present and source.execute("SELECT 1 FROM groups WHERE id='root'").fetchone():
+            db.execute("DELETE FROM groups WHERE id='root' AND parent IS NULL"
+                       " AND distribution IS NULL AND allow_vm IS NULL")
         for table in TABLES:
             if table not in present:
                 continue
             wanted = db.columns(table)
             columns = [r[1] for r in source.execute(f"PRAGMA table_info({table})") if r[1] in wanted]
-            select = ", ".join(columns)
+            if not columns:
+                raise MigrationError(f"Нет совместимых столбцов в {table}")
             if table in ORDERED:
-                select = f"{ORDERED[table]} AS id, " + ", ".join(c for c in columns if c != "id")
                 columns = ["id"] + [c for c in columns if c != "id"]
+            select = ", ".join(f"{ORDERED[table]} AS id" if c == "id" and table in ORDERED else c
+                               for c in columns)
             rows = source.execute(f"SELECT {select} FROM {table}").fetchall()
             marks = ", ".join("?" for _ in columns)
             for row in rows:
-                db.execute(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({marks})"
-                           " ON CONFLICT DO NOTHING", tuple(row))
-            if table in ORDERED and db.postgres:
+                written = db.execute(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({marks})"
+                                     " ON CONFLICT DO NOTHING", tuple(row))
+                if not written.rowcount:
+                    where = " AND ".join(f"{c} IS NOT DISTINCT FROM ?" for c in columns)
+                    if not db.execute(f"SELECT 1 FROM {table} WHERE {where}", tuple(row)).fetchone():
+                        raise MigrationError(f"Конфликт существующей записи в {table}")
+            if table in ORDERED:
                 db.execute(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
-                           f" GREATEST((SELECT MAX(id) FROM {table}), 1))")
+                           f" COALESCE(MAX(id),0)+1,false) FROM {table}")
             counts[table] = len(rows)
         for table, expected in counts.items():
             got = db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             if got < expected:
                 raise MigrationError(f"{table}: перенесено {got} строк из {expected}")
-    source.close()
     return counts
 
 

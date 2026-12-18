@@ -75,3 +75,13 @@ def container(tmp_path):
     opened = manager.create(tmp_path / "admin.container", "CorrectHorse123")
     yield opened
     opened.close()
+
+
+@pytest.fixture
+def pg_schema():
+    from pg_fixture import temporary_schema
+    url, drop = temporary_schema()
+    try:
+        yield url
+    finally:
+        drop()
