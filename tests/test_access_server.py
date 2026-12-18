@@ -901,6 +901,12 @@ def test_continuous_recovery_from_old_copy_does_not_restore_access(server, devic
     ledger.initialize(store, [old], base, key, trusted)
     server.handler.db.database.history = ledger
     before = ledger.token()
+
+    def evidence(db):
+        return {name: {hashlib.sha256(canon.canonical(dict(row))).digest()
+                       for row in db.execute(f"SELECT * FROM {name}")}
+                for name in ("server_log", "device_events")}
+
     assert server.admin_cmd("targets", media=MEDIA, targets=[])[0] == 200
     assert device.post("/v3/events", {"catalog":1, "events":[{"seq":1, "t":2, "code":"E01"}]})[1]["acked"] == 1
     device.login()
@@ -909,6 +915,7 @@ def test_continuous_recovery_from_old_copy_does_not_restore_access(server, devic
         counter = db.execute("SELECT counter FROM admin_counters WHERE key_id=?", (server.admin_id,)).fetchone()[0]
         events = db.execute("SELECT count(*) FROM device_events").fetchone()[0]
         count = db.execute("SELECT count(*) FROM server_log").fetchone()[0]
+        confirmed = evidence(db)
     latest = ledger.token()
     assert latest != before
     with pytest.raises(RuntimeError):
@@ -920,6 +927,7 @@ def test_continuous_recovery_from_old_copy_does_not_restore_access(server, devic
     lost = next(folder.glob("*.sealed"))
     raw = lost.read_bytes()
     lost.unlink()
+    start = time.monotonic()
     with pytest.raises(FileNotFoundError):
         with store.tx():
             pytest.fail("gap must block live access")
@@ -929,7 +937,6 @@ def test_continuous_recovery_from_old_copy_does_not_restore_access(server, devic
         with store.tx():
             pytest.fail("service must be paused")
     lost.write_bytes(raw)
-    start = time.monotonic()
     with recovery_destination(tmp_path) as destination:
         recovered = ledger.reconcile([old], base, key, trusted, server.admin, destination, latest)
         with pytest.raises(history.HistoryError):
@@ -947,12 +954,17 @@ def test_continuous_recovery_from_old_copy_does_not_restore_access(server, devic
             assert not db.execute("SELECT 1 FROM employee_sessions").fetchone()
             assert db.execute("SELECT count(*) FROM device_events").fetchone()[0] == events
             assert db.execute("SELECT count(*) FROM server_log").fetchone()[0] >= count
+            restored = evidence(db)
+            missing = sum(len(rows - restored[name]) for name, rows in confirmed.items())
+            assert missing == 0
             assert not Store.advance_counter(db, server.admin_id, counter)
         assert device.post("/v3/session", {"totp":device.code(),"link":device.link,"status":{}})[0] == 401
         server.counter = counter
         configure_workplaces(server)
         device.choose(device.login()["grant"])
-        print("first fresh grant after recovery", time.monotonic() - start)
+        elapsed = time.monotonic() - start
+        assert elapsed <= 4 * 3600
+        print("first fresh grant after recovery", elapsed, "confirmed", count + events, "missing", missing)
 
 
 @contextmanager
