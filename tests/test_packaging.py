@@ -158,6 +158,9 @@ def test_stock_installers_have_one_offline_source_and_no_alternate_database():
     server = "packaging/revocation-server/"
     unit = _read(server + "poa-revocation.service")
     assert "media.sqlite" not in unit
+    for line in ("StateDirectoryMode=0700", "UMask=0077", "LimitCORE=0",
+                 "CoredumpFilter=0x0", "MemorySwapMax=0"):
+        assert line in unit.splitlines()
     for name in ("install.sh", "gateway-install.sh"):
         script = _read(server + name)
         assert "iso-packages.sh" in script

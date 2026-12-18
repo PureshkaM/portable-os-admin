@@ -23,6 +23,11 @@ ExecStart=/usr/local/sbin/poa-revocation-server.py \
 
 # Адрес обязателен. При утрате db.conf служба не создаёт запасную базу.
 StateDirectory=poa-revocation
+StateDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+CoredumpFilter=0x0
+MemorySwapMax=0
 
 # Ключ отдаётся через учётные данные systemd, а не правами на файл.
 #
